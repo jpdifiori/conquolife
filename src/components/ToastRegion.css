@@ -1,0 +1,117 @@
+/* ==========================================================================
+   CONQUO TOAST REGION — Accessible Top-Layer Popover Stack
+   ========================================================================== */
+
+.conquo-toast-region {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: calc(96px + var(--sab));
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.conquo-toast[popover] {
+  position: relative;
+  inset: auto;
+  margin: 0;
+  width: min(356px, calc(100vw - 32px));
+  border: 1.5px solid #2E2E2E;
+  border-radius: 18px;
+  background: #1A1A1A;
+  color: #FFFFFF;
+  padding: 11px 12px 11px 16px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+  pointer-events: auto;
+  opacity: 1;
+  translate: 0 0;
+  transition:
+    opacity 0.2s ease-out,
+    translate 0.24s var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1)),
+    display 0.24s,
+    overlay 0.24s;
+  transition-behavior: allow-discrete;
+}
+
+.conquo-toast[popover]:is(:popover-open, .\:popover-open) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@supports not selector(:popover-open) {
+  .conquo-toast[popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+@starting-style {
+  .conquo-toast[popover]:popover-open {
+    opacity: 0;
+    translate: 0 12px;
+  }
+}
+
+.conquo-toast + .conquo-toast {
+  margin-top: 4px;
+}
+
+.conquo-toast__text {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-poppins);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  color: #FFFFFF;
+  overflow-wrap: anywhere;
+}
+
+.conquo-toast__action {
+  border: none;
+  border-radius: 999px;
+  background: var(--lime);
+  color: #1A1A1A;
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 0.75rem;
+  padding: 5px 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.conquo-toast__close {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: transparent;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.conquo-toast__action:focus-visible,
+.conquo-toast__close:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conquo-toast[popover] {
+    translate: none;
+    transition-duration: 0.1s;
+  }
+
+  @starting-style {
+    .conquo-toast[popover]:popover-open {
+      translate: none;
+    }
+  }
+}

@@ -1,0 +1,111 @@
+/* ==========================================================================
+   BUTTON — Primary, Ghost, Social, Disabled (Figma exact match)
+   ========================================================================== */
+
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 52px;
+  padding: 0 24px;
+  border-radius: 999px;
+  border: none;
+  font-family: var(--font-noto-sans);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  width: 100%;
+  -webkit-tap-highlight-color: transparent;
+  position: relative;
+  overflow: hidden;
+}
+
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0);
+  transition: background 0.2s;
+}
+
+.btn:active::after {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* Primary (lime) */
+.btn--primary {
+  background: var(--lime);
+  color: #1A1A1A;
+}
+
+.btn--primary:active {
+  transform: scale(0.985);
+}
+
+/* Disabled */
+.btn--disabled,
+.btn:disabled {
+  background: #EAEAEA;
+  color: #B8B8B8;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Ghost / Outline (Omitir in Figma screen 19) */
+.btn--ghost {
+  background: var(--white);
+  color: #1A1A1A;
+  border: 1.5px solid #1A1A1A;
+}
+
+.btn--ghost:active {
+  background: #F5F5F5;
+}
+
+/* Social (Google, Apple — centered icon + label like Figma screen 8) */
+.btn--social {
+  background: var(--white);
+  color: #1A1A1A;
+  border: 1px solid #D9D9D9;
+  justify-content: center;
+  padding: 0 20px;
+  gap: 10px;
+}
+
+.btn--social:active {
+  background: #F5F5F5;
+}
+
+.btn__icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.btn__text {
+  text-align: center;
+}
+
+/* ---- Inline layout: two buttons side-by-side ---- */
+.btn-row {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  margin-top: auto;
+}
+
+.btn-row .btn {
+  flex: 1;
+}
+
+/* Primary with right icon */
+.btn--icon-right {
+  justify-content: center;
+}
+
+.btn--icon-right .btn__icon {
+  order: 2;
+}

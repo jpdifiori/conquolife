@@ -1,0 +1,401 @@
+/* ==========================================================================
+   Registration Screens — Shared styles (Figma exact match)
+   ========================================================================== */
+
+.reg-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.reg-sheet-form {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  flex: 1;
+  gap: 20px;
+}
+
+.reg-sheet-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  gap: 16px;
+}
+
+/* ---- Shared section: icon circle at top of sheet ---- */
+.reg-icon-circle {
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: #F4F4F4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+
+.reg-icon-circle--lg {
+  width: 64px;
+  height: 64px;
+  margin-top: 12px;
+}
+
+.reg-icon-circle--lime {
+  background: var(--lime);
+}
+
+/* ---- Section title ---- */
+.reg-title {
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 28px;
+  color: #1A1A1A;
+  text-align: center;
+}
+
+.reg-title--spaced {
+  margin-top: 8px;
+}
+
+.reg-subtitle {
+  font-family: var(--font-noto-sans);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 21px;
+  color: #7E7E7E;
+  text-align: center;
+}
+
+/* ---- Form sections ---- */
+.reg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.reg-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 8px;
+}
+
+/* Loading spinner on buttons */
+.btn--loading {
+  position: relative;
+  color: transparent !important;
+}
+
+.btn--loading::before {
+  content: '';
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  border: 2px solid rgba(26, 26, 26, 0.25);
+  border-top-color: #1A1A1A;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ======================================================================
+   TERMS SCREEN (Pantalla 7)
+   ====================================================================== */
+
+.terms-text {
+  font-family: var(--font-noto-sans);
+  font-weight: 400;
+  font-size: 13px;
+  line-height: 20px;
+  color: #7E7E7E;
+  text-align: center;
+  max-width: 316px;
+}
+
+.terms-text a {
+  color: var(--purple-link);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.terms-login-row {
+  font-family: var(--font-noto-sans);
+  font-size: 13px;
+  color: #7E7E7E;
+  text-align: center;
+}
+
+.terms-login-btn {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-family: var(--font-noto-sans);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--purple-link);
+  cursor: pointer;
+}
+
+/* ======================================================================
+   AUTH METHOD SCREEN (Pantalla 8)
+   ====================================================================== */
+
+.auth-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* ======================================================================
+   VERIFY CODE SCREEN (Pantallas 12-14)
+   ====================================================================== */
+
+.verify-help-text {
+  font-family: var(--font-noto-sans);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 21px;
+  color: #7E7E7E;
+  text-align: center;
+}
+
+.verify-help-text strong {
+  font-weight: 700;
+  color: #5C5C5C;
+}
+
+/* ======================================================================
+   ACCOUNT DETAILS SCREEN (Pantallas 16-18)
+   ====================================================================== */
+
+.password-helper-text {
+  font-family: var(--font-noto-sans);
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 17px;
+  color: #7E7E7E;
+  text-align: center;
+  margin-top: -4px;
+}
+
+/* ======================================================================
+   PROFILE PHOTO SCREEN (Pantallas 19-22)
+   ====================================================================== */
+
+.photo-picker-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 12px 0;
+}
+
+.photo-picker-blob {
+  position: relative;
+  width: 236px;
+  height: 236px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.photo-picker-blob__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.photo-picker-placeholder {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.photo-picker-circle {
+  position: relative;
+  z-index: 1;
+  width: 186px;
+  height: 186px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3.5px solid #1A1A1A;
+  background: var(--white);
+}
+
+.photo-picker-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-picker-camera-btn {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--lime);
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 2;
+  box-shadow: 0 4px 12px rgba(26, 26, 26, 0.12);
+  transition: transform 0.18s ease;
+}
+
+.photo-picker-camera-btn:active {
+  transform: translateX(-50%) scale(0.92);
+}
+
+/* ---- Password Security Checklist & Existing Account Shortcut ---- */
+.password-security-list {
+  list-style: none;
+  margin: -4px 0 0;
+  padding: 10px 14px;
+  background: #FAF8FE;
+  border: 1px solid #ECE6FA;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.password-security-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  color: #7E7E7E;
+}
+
+.password-security-item > span:first-child {
+  font-weight: 700;
+  width: 14px;
+  text-align: center;
+}
+
+.password-security-item--ok {
+  color: #089E44;
+  font-weight: 600;
+}
+
+.reg-existing-account-btn {
+  align-self: center;
+  border: 1.5px solid #D5BAFF;
+  background: #F7F2FF;
+  color: #5C34B5;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12.5px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* ---- Google / Gmail OAuth Signup Styles ---- */
+.oauth-or-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 2px 0;
+}
+
+.oauth-or-divider > span {
+  flex: 1;
+  height: 1px;
+  background: #E8E4F0;
+}
+
+.oauth-or-divider > small {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  color: #8A8594;
+  white-space: nowrap;
+}
+
+.oauth-error-msg {
+  width: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #FFF2F1;
+  border: 1px solid #FFD2CE;
+  color: #C9352B;
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.google-verified-banner {
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #F4FEE1;
+  border: 1px solid #C8F272;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.google-verified-banner__avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #1A1A1A;
+  flex-shrink: 0;
+}
+
+.google-verified-banner__info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.google-verified-banner__info strong {
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 12px;
+  color: #1A1A1A;
+}
+
+.google-verified-banner__info span {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  color: #5C5C5C;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

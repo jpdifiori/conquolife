@@ -1,0 +1,112 @@
+/* ==========================================================================
+   TEXT INPUT — Figma-matching input field
+   ========================================================================== */
+
+.text-input {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.text-input__label {
+  font-family: var(--font-noto-sans);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 18px;
+  color: #3D3D3D;
+  padding-left: 2px;
+}
+
+.text-input__field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  height: 52px;
+  background: #F4F4F4;
+  border: 1.5px solid #DDDDDD;
+  border-radius: 16px;
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.text-input__field:focus-within {
+  border-color: #B9F24E;
+  background: var(--white);
+}
+
+.text-input__field--filled {
+  background: var(--white);
+  border-color: #D9D9D9;
+}
+
+.text-input__field--error {
+  border-color: #E74C3C;
+}
+
+.text-input__icon {
+  flex-shrink: 0;
+  color: #858585;
+  display: inline-flex;
+  align-items: center;
+}
+
+.text-input__field--filled .text-input__icon,
+.text-input__field:focus-within .text-input__icon {
+  color: #1A1A1A;
+}
+
+.text-input__input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-family: var(--font-noto-sans);
+  font-weight: 400;
+  /* 16px prevents iOS Safari viewport auto-zoom on focus */
+  font-size: 16px;
+  line-height: 22px;
+  color: #1A1A1A;
+  -webkit-user-select: text;
+  user-select: text;
+  min-width: 0;
+}
+
+.text-input__input::placeholder {
+  color: #9A9A9A;
+  font-size: 14px;
+}
+
+/* Right icon (password toggle) */
+.text-input__action {
+  flex-shrink: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  color: #1A1A1A;
+}
+
+.text-input__helper {
+  font-family: var(--font-noto-sans);
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 17px;
+  color: #858585;
+  text-align: center;
+  padding: 2px 8px 0;
+}
+
+.text-input__helper--error {
+  color: #E74C3C;
+}
+
+.text-input__input--otp {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: 0.34em;
+  text-align: center;
+}

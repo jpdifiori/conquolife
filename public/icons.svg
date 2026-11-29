@@ -1,0 +1,322 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <!-- ====================================================================
+       CONQUO OBJETIVOS — Master SVG Sprite (100% Exact Figma Vector Set)
+       Extracted & normalized from exported Figma SVGs + high-res screens
+       ==================================================================== -->
+
+  <!-- 1. BOTTOM NAV ICONS (Exact paths from Inicio _ Boceto 1.svg) -->
+
+  <!-- Inicio: Solar squircle house + smile -->
+  <symbol id="icon-home" viewBox="0 0 24 24" fill="none">
+    <path d="M2 12.204C2 9.915 2 8.771 2.519 7.823C3.038 6.874 3.987 6.286 5.884 5.108L7.884 3.867C9.889 2.622 10.892 2 12 2C13.108 2 14.111 2.622 16.116 3.867L18.116 5.108C20.013 6.286 20.962 6.874 21.481 7.823C22 8.771 22 9.915 22 12.204V13.725C22 17.626 22 19.576 20.828 20.788C19.657 22 17.771 22 14 22H10C6.229 22 4.343 22 3.172 20.788C2 19.576 2 17.626 2 13.725V12.204Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M9 16C9.85 16.63 10.885 17 12 17C13.115 17 14.15 16.63 15 16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Mis Desafíos: Exact Figma Rocket compound vector -->
+  <symbol id="icon-challenges" viewBox="0 0 24 24" fill="none">
+    <path d="M12.749 18.432C12.75 18.018 12.414 17.681 12 17.681C11.586 17.68 11.25 18.015 11.249 18.43L12.749 18.432ZM7.148 20.302L7.148 19.552L7.147 19.552L7.148 20.302ZM7.316 14.323C7.72 14.235 7.977 13.836 7.89 13.431C7.802 13.026 7.403 12.769 6.998 12.857L7.316 14.323ZM16.974 20.332V21.081C16.99 21.081 17.006 21.081 17.023 21.08L16.974 20.332ZM17.013 12.842C16.608 12.755 16.209 13.013 16.123 13.418C16.036 13.823 16.294 14.222 16.699 14.309L17.013 12.842ZM17.667 20.286L17.666 19.536L17.642 19.536L17.618 19.538L17.667 20.286ZM16.111 9.196L16.099 17.453L17.599 17.455L17.611 9.199L16.111 9.196ZM12.963 20.588L11.024 20.591L11.026 22.091L12.966 22.088L12.963 20.588ZM7.902 17.47L7.915 9.213L6.415 9.211L6.402 17.467L7.902 17.47ZM9.405 5.626L9.808 5.224L8.747 4.163L8.345 4.565L9.405 5.626ZM14.232 5.216L14.633 5.617L15.694 4.556L15.293 4.155L14.232 5.216ZM9.808 5.224C10.47 4.561 10.915 4.119 11.289 3.833C11.647 3.56 11.852 3.5 12.024 3.5L12.022 2C11.39 2.001 10.87 2.266 10.379 2.641C9.906 3.002 9.379 3.531 8.747 4.163L9.808 5.224ZM15.293 4.155C14.662 3.524 14.137 2.997 13.664 2.637C13.174 2.263 12.653 1.999 12.022 2L12.024 3.5C12.195 3.5 12.399 3.558 12.755 3.83C13.129 4.114 13.572 4.555 14.232 5.216L15.293 4.155ZM11.024 20.591C10.089 20.593 9.462 20.592 8.996 20.53C8.551 20.471 8.366 20.368 8.246 20.248L7.185 21.308C7.632 21.755 8.187 21.936 8.798 22.017C9.388 22.095 10.133 22.093 11.026 22.091L11.024 20.591ZM12.966 22.088C13.859 22.087 14.604 22.087 15.193 22.007C15.805 21.924 16.36 21.742 16.806 21.296L15.746 20.235C15.623 20.357 15.436 20.46 14.991 20.521C14.525 20.584 13.899 20.587 12.963 20.588L12.966 22.088ZM17.611 9.199C17.613 8.071 17.627 7.298 17.336 6.594L15.95 7.166C16.1 7.53 16.113 7.946 16.111 9.196L17.611 9.199ZM14.633 5.617C15.516 6.499 15.8 6.802 15.95 7.166L17.336 6.594C17.045 5.889 16.49 5.352 15.694 4.556L14.633 5.617ZM7.915 9.213C7.917 7.963 7.93 7.547 8.082 7.181L6.697 6.606C6.404 7.31 6.416 8.083 6.415 9.211L7.915 9.213ZM8.345 4.565C7.546 5.364 6.99 5.902 6.697 6.606L8.082 7.181C8.234 6.816 8.52 6.511 9.405 5.626L8.345 4.565ZM12.745 21.341L12.749 18.432L11.249 18.43L11.245 21.339L12.745 21.341ZM6.998 12.857L6.266 13.015L6.584 14.481L7.316 14.323L6.998 12.857ZM6.266 13.015C5.544 13.172 4.961 13.298 4.491 13.439C4.011 13.583 3.6 13.756 3.229 14.031L4.123 15.235C4.301 15.103 4.531 14.993 4.922 14.876C5.323 14.755 5.84 14.643 6.584 14.481L6.266 13.015ZM3.05 20.19C3.051 19.395 3.053 18.542 3.086 17.808C3.103 17.442 3.128 17.117 3.162 16.852C3.198 16.572 3.239 16.412 3.267 16.345L1.881 15.772C1.774 16.029 1.714 16.351 1.674 16.659C1.632 16.982 1.606 17.352 1.588 17.739C1.552 18.513 1.551 19.401 1.55 20.188L3.05 20.19ZM3.229 14.031C2.633 14.474 2.168 15.077 1.881 15.772L3.267 16.345C3.453 15.894 3.751 15.511 4.123 15.235L3.229 14.031ZM3.667 21.58L4.041 21.418L3.445 20.041L3.072 20.203L3.667 21.58ZM5.793 21.054L7.149 21.052L7.147 19.552L5.79 19.554L5.793 21.054ZM4.041 21.418C4.104 21.391 4.129 21.38 4.153 21.37L3.577 19.985C3.541 20 3.505 20.016 3.445 20.041L4.041 21.418ZM5.79 19.554C5.726 19.554 5.687 19.554 5.648 19.555L5.67 21.054C5.697 21.054 5.724 21.054 5.793 21.054L5.79 19.554ZM4.153 21.37C4.635 21.169 5.15 21.062 5.67 21.054L5.648 19.555C4.936 19.565 4.234 19.711 3.577 19.985L4.153 21.37ZM1.55 20.188C1.548 21.28 2.666 22.012 3.667 21.58L3.072 20.203C3.067 20.205 3.065 20.205 3.065 20.205C3.065 20.205 3.06 20.204 3.056 20.202C3.052 20.199 3.051 20.197 3.051 20.197C3.051 20.197 3.05 20.194 3.05 20.19L1.55 20.188ZM16.699 14.309L17.43 14.465L17.744 12.998L17.013 12.842L16.699 14.309ZM20.943 20.158L20.943 20.277L22.443 20.279L22.443 20.161L20.943 20.158ZM17.43 14.465C18.174 14.624 18.691 14.735 19.091 14.854C19.481 14.97 19.71 15.079 19.887 15.211L20.78 14.005C20.409 13.731 19.998 13.559 19.518 13.416C19.049 13.277 18.466 13.153 17.744 12.998L17.43 14.465ZM22.443 20.161C22.444 19.374 22.446 18.486 22.412 17.713C22.396 17.326 22.37 16.955 22.329 16.632C22.29 16.324 22.231 16.002 22.125 15.745L20.738 16.315C20.765 16.382 20.806 16.541 20.841 16.821C20.875 17.086 20.898 17.41 20.914 17.777C20.945 18.511 20.944 19.363 20.943 20.158L22.443 20.161ZM19.887 15.211C20.257 15.485 20.553 15.866 20.738 16.315L22.125 15.745C21.84 15.05 21.376 14.447 20.78 14.005L19.887 15.211ZM17.618 19.538L16.924 19.583L17.023 21.08L17.717 21.034L17.618 19.538ZM21.034 20.226C20.502 19.997 20.179 19.857 19.841 19.759L19.421 21.199C19.651 21.266 19.877 21.361 20.442 21.604L21.034 20.226ZM17.669 21.036C18.284 21.035 18.53 21.036 18.768 21.065L18.949 19.576C18.599 19.533 18.247 19.535 17.666 19.536L17.669 21.036ZM19.841 19.759C19.549 19.673 19.251 19.612 18.949 19.576L18.768 21.065C18.989 21.092 19.207 21.136 19.421 21.199L19.841 19.759ZM13.2 10.67C13.199 11.327 12.664 11.862 12.007 11.863L12.009 13.363C13.493 13.361 14.698 12.156 14.7 10.672L13.2 10.67ZM12.007 11.863C11.351 11.864 10.82 11.334 10.821 10.678L9.321 10.675C9.319 12.162 10.523 13.365 12.009 13.363L12.007 11.863ZM10.821 10.678C10.822 10.02 11.357 9.485 12.015 9.484L12.013 7.984C10.528 7.987 9.324 9.191 9.321 10.675L10.821 10.678ZM12.015 9.484C12.671 9.483 13.201 10.014 13.2 10.67L14.7 10.672C14.702 9.186 13.499 7.982 12.013 7.984L12.015 9.484ZM20.943 20.277C20.943 20.268 20.946 20.256 20.952 20.246C20.957 20.237 20.962 20.232 20.966 20.229C20.971 20.226 20.979 20.222 20.992 20.22C21.007 20.219 21.023 20.221 21.034 20.226L20.442 21.604C21.394 22.014 22.441 21.296 22.443 20.279L20.943 20.277ZM16.099 17.453C16.098 18.175 16.097 18.718 16.065 19.153C16.033 19.59 15.973 19.847 15.895 20.017L17.257 20.646C17.448 20.232 17.524 19.762 17.561 19.263C17.597 18.761 17.598 18.157 17.599 17.455L16.099 17.453ZM15.895 20.017C15.854 20.107 15.805 20.175 15.746 20.235L16.806 21.296C16.998 21.104 17.145 20.888 17.257 20.646L15.895 20.017ZM16.974 19.582H16.576L16.576 21.081H16.974V19.582ZM6.402 17.467C6.401 18.153 6.4 18.744 6.433 19.237C6.465 19.728 6.534 20.188 6.707 20.596L8.087 20.008C8.013 19.833 7.958 19.571 7.929 19.138C7.901 18.707 7.901 18.173 7.902 17.47L6.402 17.467ZM6.707 20.596C6.821 20.862 6.976 21.1 7.185 21.308L8.246 20.248C8.182 20.184 8.131 20.11 8.087 20.008L6.707 20.596ZM7.148 21.052L7.397 21.052L7.397 19.552L7.148 19.552L7.148 21.052Z" fill="currentColor"/>
+  </symbol>
+
+  <!-- Mi Progreso: Exact Solar 3/4 pie chart + offset top-right quarter wedge -->
+  <symbol id="icon-progress" viewBox="0 0 24 24" fill="none">
+    <path d="M6.222 4.542C6.667 4.245 7.133 3.988 7.617 3.771C8.989 3.157 9.675 2.85 10.588 3.441C11.5 4.032 11.5 5.002 11.5 6.941V8.441C11.5 10.327 11.5 11.27 12.086 11.856C12.672 12.441 13.614 12.441 15.5 12.441H17C18.94 12.441 19.909 12.441 20.501 13.354C21.092 14.266 20.785 14.952 20.17 16.324C19.954 16.808 19.696 17.275 19.399 17.719C18.355 19.282 16.871 20.499 15.136 21.218C13.4 21.937 11.49 22.125 9.647 21.759C7.804 21.392 6.111 20.487 4.782 19.159C3.454 17.83 2.549 16.138 2.183 14.295C1.816 12.452 2.004 10.542 2.723 8.806C3.442 7.07 4.66 5.586 6.222 4.542Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M21.446 7.01C20.634 4.949 18.992 3.307 16.931 2.495C15.389 1.888 14 3.284 14 4.941V8.941C14 9.493 14.448 9.941 15 9.941H19C20.657 9.941 22.053 8.551 21.446 7.01Z" stroke="currentColor" stroke-width="1.5"/>
+  </symbol>
+
+  <!-- Mi Diario: Exact Solar squircle spiral notebook from Inicio _ Boceto 1.svg (#12-#18) -->
+  <symbol id="icon-diary" viewBox="0 0 24 24" fill="none">
+    <path d="M3.5 8C3.5 5.172 3.5 3.757 4.379 2.879C5.257 2 6.672 2 9.5 2H15.5C18.328 2 19.743 2 20.621 2.879C21.5 3.757 21.5 5.172 21.5 8V16C21.5 18.828 21.5 20.243 20.621 21.121C19.743 22 18.328 22 15.5 22H9.5C6.672 22 5.257 22 4.379 21.121C3.5 20.243 3.5 18.828 3.5 16V8Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M8.5 2.5V22" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M2.5 8H4.5M2.5 12H4.5M2.5 16H4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M12 6.5H17M12 10H17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- 2. NAVIGATION, ACTIONS & CONQUI ICONS (Exact Solar / Figma vectors) -->
+
+  <!-- Close (X — Inicio _ Boceto 10.svg #25) -->
+  <symbol id="icon-close" viewBox="0 0 24 24" fill="none">
+    <path d="M17 7L7 17M7 7L17 17" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Three Horizontal Dots (Challenge / Activity / Conqui menu — Inicio _ Boceto 15797.svg #85-#87) -->
+  <symbol id="icon-dots" viewBox="0 0 24 24" fill="none">
+    <circle cx="6.17" cy="12" r="1.7" fill="currentColor"/>
+    <circle cx="12" cy="12" r="1.7" fill="currentColor"/>
+    <circle cx="17.83" cy="12" r="1.7" fill="currentColor"/>
+  </symbol>
+
+  <!-- Arrow Left (Chevron — Inicio _ Boceto 10.svg #26) -->
+  <symbol id="icon-arrow-left" viewBox="0 0 24 24" fill="none">
+    <path d="M15 4.5L7.5 12L15 19.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Arrow Right (Chevron — Mis Desafios con info 23.svg #119) -->
+  <symbol id="icon-arrow-right" viewBox="0 0 24 24" fill="none">
+    <path d="M9 5L15.5 12L9 19" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Chevron Down (Pause period pills — flow_07_s3.png) -->
+  <symbol id="icon-chevron-down" viewBox="0 0 24 24" fill="none">
+    <path d="M6.5 9.5L12 15L17.5 9.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Rounded Warning Triangle with Exclamation (Eliminar Desafío modal — flow_09_s6.png) -->
+  <symbol id="icon-warning-triangle" viewBox="0 0 80 80" fill="none">
+    <path d="M33.4 16.5C36.3 11.4 43.7 11.4 46.6 16.5L67.2 52.8C70.1 57.9 66.4 64.2 60.6 64.2H19.4C13.6 64.2 9.9 57.9 12.8 52.8L33.4 16.5Z" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M40 29V44.5" stroke="currentColor" stroke-width="4.4" stroke-linecap="round"/>
+    <circle cx="40" cy="53.2" r="2.6" fill="currentColor"/>
+  </symbol>
+
+  <!-- Full Arrow Forward (Inicio _ Boceto 1.svg #1) -->
+  <symbol id="icon-arrow-forward" viewBox="0 0 24 24" fill="none">
+    <path d="M4 12H20M14 6L20 12L14 18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Plus Circle (+ OBJETIVO pill — Mis Desafios con info 23.svg #130-#131) -->
+  <symbol id="icon-plus-circle" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M15 12H9M12 9V15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Plus (Toolbar / Buttons) -->
+  <symbol id="icon-plus" viewBox="0 0 24 24" fill="none">
+    <path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Headphones with 3 inner sound-wave bars (AYUDA pill — Inicio _ Boceto 10.svg #27-#32) -->
+  <symbol id="icon-headphones" viewBox="0 0 24 24" fill="none">
+    <path d="M20.334 16.166V11.999C20.334 7.397 16.603 3.666 12 3.666C7.398 3.666 3.667 7.397 3.667 11.999V16.999" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M8.667 14.656C8.667 14.174 8.667 13.933 8.609 13.741C8.476 13.299 8.129 12.963 7.697 12.859C7.51 12.814 7.28 12.833 6.821 12.871C6.023 12.937 5.625 12.97 5.3 13.096C4.55 13.385 3.979 14.032 3.761 14.837C3.667 15.185 3.667 15.604 3.667 16.44V16.595C3.667 17.452 3.667 17.881 3.77 18.244C3.971 18.956 4.452 19.545 5.093 19.864C5.42 20.026 5.825 20.093 6.635 20.227C7.172 20.316 7.441 20.36 7.659 20.315C8.087 20.227 8.441 19.911 8.591 19.482C8.667 19.265 8.667 18.98 8.667 18.411V14.656Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M15.333 14.656C15.333 14.174 15.333 13.933 15.391 13.741C15.524 13.299 15.871 12.963 16.303 12.859C16.49 12.814 16.72 12.833 17.179 12.871C17.977 12.937 18.375 12.97 18.7 13.096C19.45 13.385 20.021 14.032 20.239 14.837C20.333 15.185 20.333 15.604 20.333 16.44V16.595C20.333 17.452 20.333 17.881 20.231 18.244C20.029 18.956 19.548 19.545 18.907 19.864C18.58 20.026 18.175 20.093 17.365 20.227C16.828 20.316 16.559 20.36 16.342 20.315C15.913 20.227 15.559 19.911 15.409 19.482C15.333 19.265 15.333 18.98 15.333 18.411V14.656Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M12 7.416V11.583M14.5 8.666V10.333M9.5 8.666V10.333" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Microphone with 2 side grille slits (Inicio _ Boceto 10.svg #33-#37) -->
+  <symbol id="icon-mic" viewBox="0 0 24 24" fill="none">
+    <path d="M7.833 8.267C7.833 5.965 9.699 4.1 12 4.1C14.301 4.1 16.166 5.965 16.166 8.267V10.767C16.166 13.068 14.301 14.933 12 14.933C9.699 14.933 7.833 13.068 7.833 10.767V8.267Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M12.833 8.267H16.166M12.833 10.767H16.166" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M18.666 9.933V10.766C18.666 14.448 15.682 17.433 12 17.433C8.318 17.433 5.333 14.448 5.333 10.766V9.933M12 17.433V19.933" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Paper Plane Send (Inicio _ Boceto 15925.svg #110-#111) -->
+  <symbol id="icon-send" viewBox="0 0 24 24" fill="none">
+    <path d="M17.53 15.059L18.96 10.768C20.21 7.019 20.835 5.145 19.845 4.155C18.856 3.166 16.982 3.791 13.233 5.04L8.942 6.471C5.916 7.479 4.404 7.983 3.974 8.723C3.565 9.426 3.565 10.295 3.974 10.998C4.404 11.738 5.916 12.242 8.942 13.251C9.428 13.413 9.671 13.494 9.874 13.63C10.07 13.761 10.239 13.93 10.371 14.127C10.507 14.33 10.588 14.573 10.75 15.059C11.758 18.084 12.263 19.597 13.002 20.027C13.706 20.436 14.574 20.436 15.278 20.027C16.017 19.597 16.522 18.084 17.53 15.059Z" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M10.45 13.5L15.07 8.93" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Pencil + Underline (Edit Challenge / Title — Mis Desafios con info 23.svg #120-#121) -->
+  <symbol id="icon-pencil" viewBox="0 0 24 24" fill="none">
+    <path d="M5.334 20.334H18.667" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M5.549 15.535L5.37 16.07C5.286 16.324 5.352 16.604 5.541 16.793C5.73 16.983 6.011 17.049 6.265 16.964L6.799 16.786L8.987 16.057C9.503 15.885 9.761 15.798 10.004 15.683C10.29 15.546 10.561 15.379 10.811 15.184C11.024 15.018 11.216 14.826 11.601 14.441L17.282 8.76L17.899 8.142C18.923 7.119 18.923 5.459 17.899 4.435C16.876 3.411 15.216 3.411 14.192 4.435L13.574 5.053M13.574 5.053C13.574 5.053 13.651 6.366 14.81 7.524C15.968 8.683 17.282 8.76 17.282 8.76M13.574 5.053L7.893 10.734C7.508 11.118 7.316 11.311 7.151 11.523C6.955 11.773 6.788 12.044 6.652 12.33C6.536 12.573 6.45 12.831 6.278 13.348L5.549 15.535M5.549 15.535L6.799 16.786" stroke="currentColor" stroke-width="1.5"/>
+  </symbol>
+
+  <!-- Diagonal Pen without underline ("Crear una nueva nota" badge — home-diario.png) -->
+  <symbol id="icon-pen-diary" viewBox="0 0 24 24" fill="none">
+    <path d="M5.55 17.2L5.37 17.74C5.29 17.99 5.35 18.27 5.54 18.46C5.73 18.65 6.01 18.72 6.27 18.63L9 17.72C9.5 17.55 10.05 17.26 10.6 16.78L17.9 9.48C18.92 8.46 18.92 6.8 17.9 5.77C16.88 4.75 15.22 4.75 14.19 5.77L6.89 13.07C6.41 13.62 6.12 14.17 5.95 14.67L5.55 17.2Z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M13.55 6.42C13.7 7.65 14.62 8.57 15.85 8.72" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Pause Circle (Mis Desafios con info 23.svg #122-#124) -->
+  <symbol id="icon-pause-circle" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="8.333" stroke="currentColor" stroke-width="1.4"/>
+    <rect x="8.666" y="8.667" width="2.5" height="6.667" rx="1.1" stroke="currentColor" stroke-width="1.4"/>
+    <rect x="12.834" y="8.667" width="2.5" height="6.667" rx="1.1" stroke="currentColor" stroke-width="1.4"/>
+  </symbol>
+
+  <!-- Play Circle (Resume paused challenge) -->
+  <symbol id="icon-play-circle" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="8.333" stroke="currentColor" stroke-width="1.4"/>
+    <path d="M10.4 8.9c0-.58.64-.94 1.13-.63l4.6 2.95c.46.3.46.97 0 1.26l-4.6 2.95c-.49.31-1.13-.05-1.13-.63V8.9z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Trash Bin (Mis Desafios con info 23.svg #125-#129) -->
+  <symbol id="icon-trash" viewBox="0 0 24 24" fill="none">
+    <path d="M19.087 7H4.92" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M17.698 9.083L17.314 14.832C17.167 17.045 17.093 18.151 16.372 18.825C15.651 19.5 14.543 19.5 12.325 19.5H11.681C9.464 19.5 8.355 19.5 7.634 18.825C6.913 18.151 6.839 17.045 6.692 14.832L6.309 9.083" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <path d="M9.92 11.167L10.337 15.334M14.087 11.167L13.67 15.334" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M7.42 7C8.15 6.98 8.8 6.55 9.04 5.9L9.15 5.57C9.35 4.95 9.85 4.5 10.63 4.5H13.37C14.15 4.5 14.65 4.95 14.86 5.57L14.97 5.9C15.2 6.55 15.85 6.98 16.59 7" stroke="currentColor" stroke-width="1.5"/>
+  </symbol>
+
+  <!-- 3. REGISTRATION, AUTH & PROFILE ICONS (Exact Solar / Figma screens 8-22) -->
+
+  <!-- Email / Envelope (Solar squircle + floating inner curved V-flap — screen8 & screen12) -->
+  <symbol id="icon-email" viewBox="0 0 20 20" fill="none">
+    <rect x="2" y="3.8" width="16" height="12.4" rx="4" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M5.6 7.5l3.35 2.45a1.85 1.85 0 002.1 0L14.4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Email Verified (Large green squircle envelope + floating inner V-flap — screen15) -->
+  <symbol id="icon-email-verified" viewBox="0 0 80 80" fill="none">
+    <rect x="9" y="15" width="62" height="50" rx="17" stroke="currentColor" stroke-width="4.8"/>
+    <path d="M23 30l13.2 9.8a6.5 6.5 0 007.6 0L57 30" stroke="currentColor" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- User (Solar head circle + closed oval torso — screen8 & screen16) -->
+  <symbol id="icon-user" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="7.5" r="3.6" stroke="currentColor" stroke-width="1.6"/>
+    <ellipse cx="12" cy="17.2" rx="6.4" ry="3.6" stroke="currentColor" stroke-width="1.6"/>
+  </symbol>
+
+  <!-- User Outline Large (ProfilePhoto empty + Cuenta creada modal — screen19 & screen22) -->
+  <symbol id="icon-user-outline-lg" viewBox="0 0 96 96" fill="none">
+    <circle cx="48" cy="29" r="15.5" stroke="currentColor" stroke-width="5.5"/>
+    <ellipse cx="48" cy="68" rx="25.5" ry="14" stroke="currentColor" stroke-width="5.5"/>
+  </symbol>
+
+  <!-- Lock with 3 horizontal dots (screen12 & screen16) -->
+  <symbol id="icon-lock" viewBox="0 0 20 20" fill="none">
+    <rect x="3.2" y="8.4" width="13.6" height="8.8" rx="3" stroke="currentColor" stroke-width="1.4"/>
+    <path d="M6.4 8.4V6.1a3.6 3.6 0 017.2 0v2.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <circle cx="7.4" cy="12.8" r="0.85" fill="currentColor"/>
+    <circle cx="10" cy="12.8" r="0.85" fill="currentColor"/>
+    <circle cx="12.6" cy="12.8" r="0.85" fill="currentColor"/>
+  </symbol>
+
+  <!-- Eye (show password — screen16) -->
+  <symbol id="icon-eye" viewBox="0 0 20 20" fill="none">
+    <path d="M1.9 10C3.3 6.9 6.3 5 10 5s6.7 1.9 8.1 5c-1.4 3.1-4.4 5-8.1 5s-6.7-1.9-8.1-5z" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="10" cy="10" r="2.3" stroke="currentColor" stroke-width="1.45"/>
+  </symbol>
+
+  <!-- Eye Off (hide password) -->
+  <symbol id="icon-eye-off" viewBox="0 0 20 20" fill="none">
+    <path d="M2.8 2.8l14.4 14.4M8.4 8.4a2.3 2.3 0 003.2 3.2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M6.1 6.3C4 7.4 2.6 8.9 1.9 10c1.4 3.1 4.4 5 8.1 5 1.6 0 3.1-.45 4.4-1.2M16.2 12.9c.9-.85 1.55-1.85 1.9-2.9-1.4-3.1-4.4-5-8.1-5-.8 0-1.6.1-2.3.3" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Camera + Plus + Flash Dot (Profile avatar badge — screen19 & flow_02_s2) -->
+  <symbol id="icon-camera-plus" viewBox="0 0 24 24" fill="none">
+    <path d="M19.8 18.2a3 3 0 01-3 3H7.2a3 3 0 01-3-3v-7.4a3 3 0 013-3h1.15c.46 0 .9-.22 1.18-.59l.84-1.12c.28-.37.72-.59 1.18-.59h1.9c.46 0 .9.22 1.18.59l.84 1.12c.28.37.72.59 1.18.59h1.15a3 3 0 013 3v7.4z" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M12 11.4v5.2M9.4 14h5.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+    <circle cx="16.8" cy="10.4" r="0.85" fill="currentColor"/>
+  </symbol>
+
+  <!-- Camera -->
+  <symbol id="icon-camera" viewBox="0 0 24 24" fill="none">
+    <path d="M20 18.5a2.8 2.8 0 01-2.8 2.8H6.8A2.8 2.8 0 014 18.5v-7.7A2.8 2.8 0 016.8 8h1.5l1.4-2h4.6l1.4 2h1.5A2.8 2.8 0 0120 10.8v7.7z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="12" cy="14" r="3.4" stroke="currentColor" stroke-width="1.6"/>
+  </symbol>
+
+  <!-- Check Circle -->
+  <symbol id="icon-check-circle" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="1.7"/>
+    <path d="M8.2 12.2l2.6 2.6 5-5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Google Logo (screen8) -->
+  <symbol id="icon-google" viewBox="0 0 20 20">
+    <path d="M17.99 10.19c0-.65-.06-1.28-.17-1.88H10.2v3.56h4.37a3.73 3.73 0 01-1.62 2.45v2.03h2.62c1.54-1.41 2.42-3.5 2.42-6.16z" fill="#4285F4"/>
+    <path d="M10.2 18.5c2.19 0 4.03-.73 5.37-1.96l-2.62-2.03c-.73.49-1.66.77-2.75.77-2.11 0-3.9-1.43-4.54-3.35H2.95v2.1A8.1 8.1 0 0010.2 18.5z" fill="#34A853"/>
+    <path d="M5.66 11.93a4.88 4.88 0 010-3.11V6.72H2.95a8.1 8.1 0 000 7.31l2.71-2.1z" fill="#FBBC05"/>
+    <path d="M10.2 4.47c1.19 0 2.26.41 3.1 1.22l2.33-2.33C14.22 2.03 12.38 1.25 10.2 1.25a8.1 8.1 0 00-7.25 4.47l2.71 2.1c.64-1.92 2.43-3.35 4.54-3.35z" fill="#EA4335"/>
+  </symbol>
+
+  <!-- Apple Logo (screen8) -->
+  <symbol id="icon-apple" viewBox="0 0 20 20">
+    <path d="M14.94 10.69c-.02-2.2 1.8-3.27 1.88-3.32-1.02-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.65.8-3.34.8-.69 0-1.76-.78-2.9-.76-1.49.02-2.87.87-3.64 2.21-1.55 2.7-.4 6.7 1.12 8.89.74 1.07 1.62 2.27 2.78 2.23 1.11-.05 1.54-.72 2.88-.72 1.35 0 1.73.72 2.9.69 1.2-.02 1.96-1.09 2.69-2.17.85-1.24 1.2-2.44 1.22-2.5-.03-.01-2.33-.9-2.41-3.57zM12.73 4.01c.61-.75 1.03-1.78.91-2.81-.88.04-1.95.59-2.58 1.33-.56.65-1.06 1.7-.93 2.7.99.08 1.99-.5 2.6-1.22z" fill="currentColor"/>
+  </symbol>
+
+  <!-- 4. AREAS, RINGS LEGEND & DIARY ICONS (flow_05_s1, flow_13_s3..s8, flow_14_s1) -->
+
+  <!-- Heart Outline (Bienestar — flow_05_s1 & flow_13_s3) -->
+  <symbol id="icon-heart" viewBox="0 0 24 24" fill="none">
+    <path d="M12 19.8C12 19.8 4.2 15.1 4.2 9.6A4.5 4.5 0 018.7 5.1c1.5 0 2.65.72 3.3 1.75.65-1.03 1.8-1.75 3.3-1.75a4.5 4.5 0 014.5 4.5c0 5.5-7.8 10.2-7.8 10.2z" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Coin Dollar Circle (Finanzas daily activity card — flow_05_s1) -->
+  <symbol id="icon-coin" viewBox="0 0 24 24" fill="none">
+    <circle cx="12" cy="12" r="8.8" stroke="currentColor" stroke-width="1.75"/>
+    <path d="M14.3 9.3c-.4-.8-1.2-1.2-2.3-1.2-1.35 0-2.25.72-2.25 1.72 0 2.15 4.6 1.35 4.6 3.75 0 1.1-.92 1.88-2.35 1.88-1.15 0-2.05-.48-2.45-1.3M12 6.6v10.8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Stacked Coins (Finanzas concentric ring legend — flow_05_s1) -->
+  <symbol id="icon-coins-stack" viewBox="0 0 24 24" fill="none">
+    <ellipse cx="8" cy="11" rx="4.2" ry="1.8" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M3.8 11v3.2c0 1 1.88 1.8 4.2 1.8s4.2-.8 4.2-1.8V11" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M3.8 14.2v3.2c0 1 1.88 1.8 4.2 1.8s4.2-.8 4.2-1.8v-3.2" stroke="currentColor" stroke-width="1.5"/>
+    <ellipse cx="16" cy="6.8" rx="4.2" ry="1.8" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M11.8 6.8V10c0 1 1.88 1.8 4.2 1.8s4.2-.8 4.2-1.8V6.8" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M12.2 10.6c.7.7 2.1 1.2 3.8 1.2 2.32 0 4.2-.8 4.2-1.8v3.2c0 1-1.88 1.8-4.2 1.8-1.4 0-2.65-.3-3.4-.78" stroke="currentColor" stroke-width="1.5"/>
+    <path d="M12.2 14.2v3c0 1 1.7 1.8 3.8 1.8 2.32 0 4.2-.8 4.2-1.8v-4" stroke="currentColor" stroke-width="1.5"/>
+  </symbol>
+
+  <!-- Chat Bubbles with 3 dots (Relaciones card & ring legend — flow_05_s1) -->
+  <symbol id="icon-chat-bubbles" viewBox="0 0 24 24" fill="none">
+    <!-- Front round speech bubble with bottom-left tail & 3 dots -->
+    <path d="M9.8 7.6C13.22 7.6 16 10.1 16 13.2C16 16.3 13.22 18.8 9.8 18.8C8.65 18.8 7.57 18.52 6.64 18.02L4.1 18.7L4.82 16.52C4.05 15.58 3.6 14.44 3.6 13.2C3.6 10.1 6.38 7.6 9.8 7.6Z" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="7.6" cy="13.2" r="0.78" fill="currentColor"/>
+    <circle cx="9.8" cy="13.2" r="0.78" fill="currentColor"/>
+    <circle cx="12" cy="13.2" r="0.78" fill="currentColor"/>
+    <!-- Back speech bubble peeking at top-right with bottom-right tail -->
+    <path d="M10.4 7.5C11.35 5.85 13.25 4.75 15.45 4.75C18.62 4.75 21.2 7.08 21.2 9.95C21.2 11.12 20.77 12.2 20.05 13.07L20.7 15.1L18.35 14.45C17.65 14.82 16.85 15.05 16 15.12" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Tulip Blossom + Stem + 2 Curved Leaves (Relaciones Diary — flow_13_s3) -->
+  <symbol id="icon-tulip" viewBox="0 0 24 24" fill="none">
+    <path d="M12 12.6c-2.9 0-4.7-2.1-4.7-5.3 0-.95.22-1.95.6-2.7l2.1 1.9 2-2.4 2 2.4 2.1-1.9c.38.75.6 1.75.6 2.7 0 3.2-1.8 5.3-4.7 5.3z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M12 12.6v7.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M12 19.2c-3.2 0-5.4-1.9-5.8-4.6 2.6.1 4.8 1.8 5.8 4.6zM12 19.2c3.2 0 5.4-1.9 5.8-4.6-2.6.1-4.8 1.8-5.8 4.6z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Finance $ + Curved Up/Down Arrows (Finanzas Diary — flow_13_s3) -->
+  <symbol id="icon-finance-arrows" viewBox="0 0 24 24" fill="none">
+    <path d="M11.2 9.1c-.35-.85-1.15-1.35-2.25-1.35-1.35 0-2.3.72-2.3 1.75 0 2.2 4.65 1.4 4.65 3.85 0 1.15-.95 1.9-2.4 1.9-1.2 0-2.05-.5-2.45-1.35M9 6.3v11.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M13.6 10.6c1.8 0 2.9-.95 2.9-2.7V4.9M14.2 7.2L16.5 4.9l2.3 2.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M19.2 13.4c-1.8 0-2.9.95-2.9 2.7v3M14 16.8l2.3 2.3 2.3-2.3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Sparkle Star + Firework Rays (Favoritos Diary — flow_13_s3) -->
+  <symbol id="icon-sparkle-star" viewBox="0 0 24 24" fill="none">
+    <path d="M12 7.2l1.35 2.85 3.15.42-2.3 2.2.58 3.13L12 14.3l-2.78 1.5.58-3.13-2.3-2.2 3.15-.42L12 7.2z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+    <path d="M12 2.6v2.1M12 19.3v2.1M2.8 12h2.1M19.1 12h2.1M5.2 5.2l1.8 1.8M17 17l1.8 1.8M18.8 5.2L17 7M7 17l-1.8 1.8M8.5 3.6l.6 1.3M15.5 3.6l-.6 1.3M8.5 20.4l.6-1.3M15.5 20.4l-.6-1.3" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Grid + Plus (Black CTA button in Diary category picker — flow_13_s3) -->
+  <symbol id="icon-grid-plus" viewBox="0 0 24 24" fill="none">
+    <rect x="4" y="4" width="6.5" height="6.5" rx="1.8" stroke="currentColor" stroke-width="1.6"/>
+    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8" stroke="currentColor" stroke-width="1.6"/>
+    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8" stroke="currentColor" stroke-width="1.6"/>
+    <path d="M16.75 4.2v6.1M13.7 7.25h6.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Flash Notebook with Spine & Lightning Bolt (Notas Instantáneas — flow_14_s1) -->
+  <symbol id="icon-flash-book" viewBox="0 0 24 24" fill="none">
+    <path d="M4.8 8C4.8 5.3 4.8 3.95 5.65 3.1C6.5 2.25 7.85 2.25 10.55 2.25H15.45C18.15 2.25 19.5 2.25 20.35 3.1C21.2 3.95 21.2 5.3 21.2 8V16C21.2 18.7 21.2 20.05 20.35 20.9C19.5 21.75 18.15 21.75 15.45 21.75H10.55C7.85 21.75 6.5 21.75 5.65 20.9C4.8 20.05 4.8 18.7 4.8 16V8Z" stroke="currentColor" stroke-width="1.55"/>
+    <path d="M8.8 2.6v18.8" stroke="currentColor" stroke-width="1.45"/>
+    <path d="M3.3 7.5h2.2M3.3 12h2.2M3.3 16.5h2.2" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/>
+    <path d="M15.1 7.8L12.2 12.2h2.6l-.7 4 3.1-4.5h-2.6l.5-3.9z" fill="currentColor"/>
+  </symbol>
+
+  <!-- Artist Palette (3rd button in Diary Note Editor toolbar — flow_13_s8) -->
+  <symbol id="icon-palette" viewBox="0 0 24 24" fill="none">
+    <path d="M12 3.5a8.5 8.5 0 00-8.5 8.5c0 4.7 3.8 8.5 8.5 8.5 1.4 0 2.4-.95 2.4-2.2 0-.58-.22-1.1-.58-1.5-.34-.38-.52-.85-.52-1.35 0-1.15.95-2.05 2.15-2.05h1.55c2.2 0 3.5-1.65 3.5-3.85C20.5 6.55 16.65 3.5 12 3.5z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="8.2" cy="10.2" r="1.05" fill="currentColor"/>
+    <circle cx="11.6" cy="7.6" r="1.05" fill="currentColor"/>
+    <circle cx="15.4" cy="9.4" r="1.05" fill="currentColor"/>
+    <circle cx="8" cy="14.2" r="1.05" fill="currentColor"/>
+  </symbol>
+
+  <!-- Filter Funnel Bars (Mi Diario) -->
+  <symbol id="icon-filter" viewBox="0 0 24 24" fill="none">
+    <path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+  </symbol>
+
+  <!-- Favorite Star Outline & Solid (Mi Diario Note Detail — flow_15_s2) -->
+  <symbol id="icon-star-outline" viewBox="0 0 24 24" fill="none">
+    <path d="M12 3.6l2.45 5.1 5.62.76-4.1 3.92 1 5.6L12 16.3l-4.97 2.68 1-5.6-4.1-3.92 5.62-.76L12 3.6z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="icon-star-solid" viewBox="0 0 24 24" fill="none">
+    <path d="M12 3.6l2.45 5.1 5.62.76-4.1 3.92 1 5.6L12 16.3l-4.97 2.68 1-5.6-4.1-3.92 5.62-.76L12 3.6z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+  </symbol>
+
+  <!-- Shared Hand-Painted Brush Square Backdrop (flow_05_s1 & flow_13_s3) -->
+  <symbol id="icon-brush-square" viewBox="0 0 64 64" fill="none">
+    <path d="M9 7.5C21 5.8 44 5.5 55.2 7.2C57.8 7.6 58.6 11.4 58.4 17.5C58.1 27.2 59.2 44.8 57.6 54.6C57.1 57.4 54.2 58.6 48.5 58.4C37.2 58 19.6 58.9 9.8 57.3C6.8 56.8 5.6 53.6 5.9 47.4C6.3 37.5 5.4 21.8 6.7 11.8C7 9.1 7.6 7.8 9 7.5ZM13.5 10.6C24.5 9.8 39.8 9.6 50.8 10.4C40.2 8.7 23.8 8.9 13.5 10.6ZM55.1 20.2C55.9 29.8 55.8 41.2 54.7 50.4C56.4 41.6 56.5 29.4 55.1 20.2Z" fill="currentColor"/>
+  </symbol>
+
+  <!-- Logout Circle Arrow (Mi Perfil "Cerrar sesión" pill — Figma 2198:175797) -->
+  <symbol id="icon-logout-circle" viewBox="0 0 24 24" fill="none">
+    <path d="M15.2 6.2A7.5 7.5 0 1 0 15.2 17.8" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+    <path d="M10.5 12H20.5M17.5 9L20.5 12L17.5 15" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>

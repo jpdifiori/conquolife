@@ -1,0 +1,174 @@
+/* ==========================================================================
+   MODAL — Native <dialog> confirmation overlay (Figma screens 15 & 22)
+   ========================================================================== */
+
+dialog.modal-dialog {
+  border: none;
+  padding: 24px;
+  background: transparent;
+  max-width: 100%;
+  max-height: 100%;
+  margin: auto;
+  overflow: visible;
+  opacity: 0;
+  scale: 0.92;
+  translate: 0 14px;
+  transition:
+    opacity 0.22s ease-out,
+    scale 0.28s var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1)),
+    translate 0.28s var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1)),
+    display 0.28s,
+    overlay 0.28s;
+  transition-behavior: allow-discrete;
+}
+
+dialog.modal-dialog[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+}
+
+@starting-style {
+  dialog.modal-dialog[open] {
+    opacity: 0;
+    scale: 0.92;
+    translate: 0 14px;
+  }
+}
+
+dialog.modal-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.modal-dialog::backdrop {
+  background: rgba(26, 26, 26, 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  opacity: 0;
+  transition:
+    opacity 0.22s ease-out,
+    display 0.28s,
+    overlay 0.28s;
+  transition-behavior: allow-discrete;
+}
+
+dialog.modal-dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.modal-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal-dialog {
+    scale: none;
+    translate: none;
+    transition-duration: 0.1s;
+  }
+
+  @starting-style {
+    dialog.modal-dialog[open] {
+      scale: none;
+      translate: none;
+    }
+  }
+}
+
+.modal-card {
+  background: var(--white);
+  border-radius: 36px;
+  padding: 44px 32px 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  width: min(328px, calc(100vw - 48px));
+  position: relative;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.18);
+}
+
+.modal-card__close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1.5px solid #1A1A1A;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.modal-card__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.modal-card__title {
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 28px;
+  color: #08B84F;
+  text-align: center;
+}
+
+.modal-card__message {
+  font-family: var(--font-poppins);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 21px;
+  color: #1A1A1A;
+  text-align: center;
+}
+
+.modal-card__message strong {
+  font-weight: 700;
+}
+
+
+.modal-card__actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.modal-pill-btn {
+  min-width: 72px;
+  height: 36px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid #1A1A1A;
+  background: #1A1A1A;
+  color: #FFFFFF;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: scale 0.15s ease, opacity 0.15s ease;
+}
+
+.modal-pill-btn--ghost {
+  background: #FFFFFF;
+  color: #1A1A1A;
+}
+
+.modal-pill-btn:active {
+  scale: 0.95;
+}

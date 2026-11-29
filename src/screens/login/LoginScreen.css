@@ -1,0 +1,128 @@
+/* ==========================================================================
+   LOGIN SCREEN — Figma Flow 19 + Remembered Email & Verified Account Banner
+   ========================================================================== */
+
+.login-splash-bg {
+  position: absolute;
+  inset: 0;
+  background: var(--dark);
+  overflow: hidden;
+}
+
+.login-created-banner {
+  width: 100%;
+  background: #EEFFD0;
+  border: 1px solid #B9F24E;
+  border-radius: 16px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.login-created-banner > span {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: #1A1A1A;
+  color: #D1FF74;
+  font-weight: 700;
+  font-size: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.login-created-banner > p {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-weight: 500;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: #1A1A1A;
+  text-align: left;
+}
+
+.login-options-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 2px 0;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.login-remember-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.login-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-noto-sans);
+  font-size: 13px;
+  color: #3D3D3D;
+  cursor: pointer;
+  user-select: none;
+}
+
+.login-remember input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  accent-color: #1A1A1A;
+  cursor: pointer;
+}
+
+.login-clear-remember-btn {
+  border: none;
+  background: #F3EEFF;
+  color: #6B42C8;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.login-forgot-btn {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: var(--font-noto-sans);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--purple-link);
+  cursor: pointer;
+}
+
+.login-info-msg {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  color: #08B84F;
+  text-align: center;
+}
+
+.login-switch-text {
+  font-family: var(--font-noto-sans);
+  font-size: 13px;
+  color: #7E7E7E;
+  text-align: center;
+  margin-top: 4px;
+}
+
+.login-inline-link {
+  border: none;
+  background: none;
+  padding: 0 2px;
+  font-family: var(--font-noto-sans);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--purple-link);
+  cursor: pointer;
+}

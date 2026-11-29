@@ -1,0 +1,7 @@
+/* Screen 2 — Welcome */
+.welcome-screen {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  background: #D2B3FF; /* lilac fallback while image loads */
+}

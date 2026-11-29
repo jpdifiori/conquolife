@@ -1,0 +1,97 @@
+/* ==========================================================================
+   CONQUO PWA — Global Styles (Mobile-First, Desktop Device Frame)
+   ========================================================================== */
+
+:root {
+  /* Conquo Palette (from Figma) */
+  --white: #FFFFFF;
+  --dark: #1A1A1A;
+  --lilac: #D2B3FF;
+  --lime: #D1FF74;
+  --gray-light: #E8E8E8;
+  --gray-border: #D9D9D9;
+  --gray-text: #858585;
+  --purple-link: #8152D6;
+  --green-accent: #08B84F;
+
+  /* Typography */
+  --font-poppins: 'Poppins', sans-serif;
+  --font-noto-serif: 'Noto Serif', serif;
+  --font-noto-sans: 'Noto Sans', sans-serif;
+
+  /* Safe areas for notch devices */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+/* ---------- Reset ---------- */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  width: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  font-family: var(--font-poppins);
+  background: #111111;
+  color: var(--white);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  overscroll-behavior: none;
+}
+
+#root {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Prevent images from being draggable */
+img {
+  -webkit-user-drag: none;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Shared SVG sprite icon base (modern-web-guidance: non-shrinking, non-trapping) */
+.icon {
+  display: inline-block;
+  flex: none;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+/* ---------- Screen Container ---------- */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ---------- Shared: Full-screen background image (used by Splash, Welcome, Wizard) ----------
+   Figma frames are 393x852 and include a mock iOS status bar at the top (~54px).
+   Cropping top ~6.2% hides the mock status bar cleanly while preserving 100% of the artwork. */
+.screen-bg-img {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6.2%;
+  width: 100%;
+  height: 106.2%;
+  object-fit: cover;
+  object-position: center top;
+  pointer-events: none;
+}

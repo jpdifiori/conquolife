@@ -1,0 +1,589 @@
+export type BuiltinAreaSlug = 'relaciones' | 'bienestar' | 'finanzas';
+export type BuiltinAreaLabel = 'Relaciones' | 'Bienestar' | 'Finanzas';
+
+export type AreaSlug = BuiltinAreaSlug | (string & {});
+export type AreaLabel = BuiltinAreaLabel | (string & {});
+
+export interface UserCategory {
+  id: string;
+  user_id: string;
+  slug: string;
+  name: string;
+  description: string;
+  icon: string;
+  color: string;
+  subtopics?: SubtopicOption[];
+  created_at: string;
+}
+
+export interface UserPermissionsConfig {
+  location?: 'No permitir' | 'Al usar la app' | 'Siempre';
+  camera?: boolean;
+  photos_media?: 'No permitir' | 'Fotos seleccionadas' | 'Permitir todo';
+  microphone?: boolean;
+  contacts?: boolean;
+  bluetooth?: boolean;
+  health_activity?: 'No permitir' | 'Permitir lectura';
+  biometrics?: boolean;
+  app_tracking?: boolean;
+}
+
+export interface UserPreferences {
+  daily_reminders?: boolean;
+  weekly_summary?: boolean;
+  conqui_proactive?: boolean;
+  conqui_tone?: 'Adecuado' | 'Empático' | 'Directo' | 'Motivador';
+  sound_effects?: boolean;
+  native_language?: 'Español' | 'English' | 'Português';
+  permissions?: UserPermissionsConfig;
+}
+
+export type SubscriptionPlanId = 'free' | 'monthly' | 'annual';
+
+export interface ConquoUser {
+  id: string;
+  auth_id: string;
+  email: string;
+  first_name: string;
+  last_name: string;
+  avatar_url: string | null;
+  gender?: string | null;
+  birth_date?: string | null;
+  city?: string | null;
+  country?: string | null;
+  subscription_plan?: SubscriptionPlanId;
+  account_status?: 'active' | 'paused';
+  pause_duration?: string | null;
+  pause_reason?: string | null;
+  pause_start?: string | null;
+  paused_until?: string | null;
+  onboarding_completed_at: string | null;
+  preferences?: UserPreferences;
+}
+
+export interface Objective {
+  id: string;
+  user_id: string;
+  title?: string | null;
+  area: AreaSlug;
+  topic: string;
+  statement: string;
+  motivation: string | null;
+  status: 'active' | 'paused' | 'completed' | 'archived';
+  paused_at?: string | null;
+  pause_start?: string | null;
+  paused_until?: string | null;
+  cancellation_reason?: string | null;
+  archived_at?: string | null;
+  created_at: string;
+}
+
+export interface UserOnboardingState {
+  id: string;
+  user_id: string;
+  selected_area: AreaSlug | null;
+  selected_topic: string | null;
+  onboarding_step: number;
+  draft_state?: ObjectiveDraftSession | null;
+  updated_at: string;
+}
+
+export interface ObjectiveDraftSession {
+  step: 'area' | 'subtopic' | 'statement' | 'conqui' | 'ready';
+  area: AreaSlug;
+  topic: string;
+  rawObjective: string;
+  interviewGreeting?: string;
+  completedTurns?: {
+    stepNumber: number;
+    question: string;
+    answer: string;
+    acknowledgment?: string;
+  }[];
+  currentStepNumber?: number;
+  currentQuestion?: string;
+  quickSuggestions?: string[];
+  coachTip?: string;
+  interviewComplete?: boolean;
+  draft?: {
+    title: string;
+    statement: string;
+    motivation: string;
+    coachSummary?: string;
+    activities: {
+      title: string;
+      description?: string;
+      days_of_week: number[];
+      target_per_week: number;
+    }[];
+    resources: {
+      title: string;
+      content: string;
+    }[];
+  } | null;
+  savedAt: string;
+}
+
+export interface CreatorLaunchConfig {
+  area?: AreaSlug;
+  initialTopic?: string;
+  initialStatement?: string;
+  resumeDraft?: ObjectiveDraftSession;
+}
+
+export interface SupportTicket {
+  id: string;
+  user_id: string;
+  subject: string;
+  message: string;
+  attachment_name: string | null;
+  attachment_url?: string | null;
+  status: 'open' | 'in_progress' | 'resolved';
+  created_at: string;
+}
+
+export interface Activity {
+  id: string;
+  user_id: string;
+  challenge_id: string;
+  title: string;
+  description: string | null;
+  frequency_type: 'daily' | 'weekly' | 'custom';
+  days_of_week: number[];
+  target_per_week: number;
+  scheduled_time: string | null;
+  status: 'active' | 'paused';
+  pause_start?: string | null;
+  paused_until?: string | null;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface WeeklyResource {
+  id: string;
+  challenge_id: string;
+  title: string;
+  resource_type: string;
+  content: string | null;
+  week_number: number;
+  is_completed: boolean;
+}
+
+export interface Challenge {
+  id: string;
+  user_id: string;
+  objective_id: string;
+  title: string;
+  area: AreaSlug;
+  status: 'active' | 'paused' | 'completed';
+  duration_weeks: number;
+  started_at: string;
+  paused_at: string | null;
+  pause_start?: string | null;
+  paused_until?: string | null;
+  completed_at: string | null;
+  created_at: string;
+  objective?: Objective;
+  activities: Activity[];
+  resources: WeeklyResource[];
+}
+
+export interface PausePeriodPayload {
+  pause_start: string;
+  paused_until: string | null;
+}
+
+export interface ObjectiveEditPatch {
+  title: string;
+  statement: string;
+  motivation: string;
+  area: AreaSlug;
+  topic: string;
+}
+
+export interface ChallengeEditPatch extends ObjectiveEditPatch {
+  duration_weeks: number;
+}
+
+export interface ActivityLog {
+  id: string;
+  user_id: string;
+  challenge_id: string;
+  activity_id: string;
+  log_date: string; // YYYY-MM-DD
+  completed: boolean;
+  notes: string | null;
+  completed_at: string;
+}
+
+export interface DiaryNote {
+  id: string;
+  user_id: string;
+  note_type: 'guided' | 'flash';
+  category: AreaLabel | null;
+  title: string | null;
+  content: string | null;
+  answers: Record<string, string>;
+  intensity: 'baja' | 'media' | 'alta' | null;
+  is_favorite: boolean;
+  note_date: string;
+  created_at: string;
+}
+
+export interface ConquiMessage {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  created_at: string;
+}
+
+export interface UserGamification {
+  user_id: string;
+  xp: number;
+  level: number;
+  current_streak: number;
+  longest_streak: number;
+  last_activity_date: string | null;
+}
+
+export interface SubtopicOption {
+  id: string;
+  title: string;
+  description: string;
+}
+
+export const AREA_LABELS: Record<string, string> = {
+  relaciones: 'Relaciones',
+  bienestar: 'Bienestar',
+  finanzas: 'Finanzas',
+};
+
+export const AREA_SUBTOPICS: Record<string, SubtopicOption[]> = {
+  relaciones: [
+    { id: 'pareja', title: 'Tu pareja', description: 'Relación, convivencia y tiempo compartido de a dos.' },
+    { id: 'familia', title: 'Tu familia', description: 'Vínculos cercanos, hogar y entorno familiar.' },
+    { id: 'amistades', title: 'Tus amistades', description: 'Vida social, salidas y conexión con tus amigos.' },
+    { id: 'laboral', title: 'Tu entorno laboral', description: 'Comunicación, límites y vínculos en el trabajo.' },
+  ],
+  bienestar: [
+    { id: 'salud_fisica', title: 'Salud física', description: 'Movimiento, descanso, alimentación y energía diaria.' },
+    { id: 'salud_mental', title: 'Salud mental', description: 'Calma, manejo del estrés y claridad emocional.' },
+    { id: 'tiempo_libre', title: 'Tiempo libre', description: 'Espacios propios, disfrute, hobbies y desconexión.' },
+    { id: 'desarrollo', title: 'Desarrollo personal', description: 'Hábitos conscientes, aprendizaje y foco personal.' },
+  ],
+  finanzas: [
+    { id: 'ingresos', title: 'Ingresos económicos', description: 'Crecimiento profesional, proyectos y nuevas fuentes.' },
+    { id: 'gastos', title: 'Control de gastos', description: 'Compras conscientes, orden mensual y prioridades.' },
+    { id: 'ahorros', title: 'Ahorros', description: 'Fondo de tranquilidad y metas con propósito.' },
+    { id: 'inversiones', title: 'Inversiones', description: 'Hacer crecer tus recursos con constancia y visión.' },
+  ],
+};
+
+const BUILTIN_AREA_ICONS: Record<string, string> = {
+  bienestar: 'heart',
+  finanzas: 'coin',
+  relaciones: 'chat-bubbles',
+};
+
+/** Centralized slugifier for user-created categories */
+export function slugifyCategoryName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 40);
+}
+
+/** Centralized resolver for human-readable category label (built-in or user-created) */
+export function getAreaLabel(
+  slug?: string | null,
+  customCategories?: UserCategory[]
+): string {
+  if (!slug) return 'Bienestar';
+  if (AREA_LABELS[slug]) return AREA_LABELS[slug];
+  const found = customCategories?.find(c => c.slug === slug);
+  if (found?.name) return found.name;
+  const humanized = slug.replace(/[_-]+/g, ' ').trim();
+  return humanized ? humanized.charAt(0).toUpperCase() + humanized.slice(1) : slug;
+}
+
+/** Centralized resolver for category SVG sprite icon */
+export function getAreaIcon(
+  slug: string,
+  customCategories?: UserCategory[]
+): string {
+  if (BUILTIN_AREA_ICONS[slug]) return BUILTIN_AREA_ICONS[slug];
+  const found = customCategories?.find(c => c.slug === slug);
+  return found?.icon || 'sparkle-star';
+}
+
+/** Centralized resolver for subtopics of any built-in or custom category */
+export function getAreaSubtopics(
+  slug: string,
+  customCategories?: UserCategory[]
+): SubtopicOption[] {
+  if (AREA_SUBTOPICS[slug]) return AREA_SUBTOPICS[slug];
+  const found = customCategories?.find(c => c.slug === slug);
+  if (found?.subtopics && found.subtopics.length > 0) {
+    return found.subtopics;
+  }
+  const catLabel = getAreaLabel(slug, customCategories);
+  return [
+    {
+      id: `${slug}_habitos`,
+      title: `Hábitos en ${catLabel}`,
+      description: `Acciones semanales sostenibles para avanzar con constancia en ${catLabel.toLowerCase()}.`,
+    },
+    {
+      id: `${slug}_proyectos`,
+      title: `Proyectos y metas`,
+      description: `Objetivos concretos y medibles dentro de ${catLabel.toLowerCase()}.`,
+    },
+    {
+      id: `${slug}_aprendizaje`,
+      title: `Aprendizaje y práctica`,
+      description: `Tiempo dedicado a mejorar habilidades y claridad en ${catLabel.toLowerCase()}.`,
+    },
+  ];
+}
+
+/** Centralized builder for filter pill strips (TODOS + built-ins + custom categories) */
+export function buildCategoryFilterPills(
+  customCategories: UserCategory[] = []
+): { id: 'all' | AreaSlug; label: string }[] {
+  const base: { id: 'all' | AreaSlug; label: string }[] = [
+    { id: 'all', label: 'TODOS' },
+    { id: 'relaciones', label: 'RELACIONES' },
+    { id: 'bienestar', label: 'BIENESTAR' },
+    { id: 'finanzas', label: 'FINANZAS' },
+  ];
+  for (const cat of customCategories) {
+    if (!base.some(b => b.id === cat.slug)) {
+      base.push({ id: cat.slug, label: cat.name.toUpperCase() });
+    }
+  }
+  return base;
+}
+
+export type LevelIconKey = 'despertar' | 'constructor' | 'arquitecto' | 'maestro';
+
+export interface LevelDefinition {
+  level: number;
+  name: string;
+  subtitle: string;
+  minXp: number;
+  iconKey: LevelIconKey;
+}
+
+export const GAMIFICATION_LEVELS: LevelDefinition[] = [
+  { level: 1, name: 'Despertar', subtitle: 'Empieza a tomar conciencia', minXp: 0, iconKey: 'despertar' },
+  { level: 2, name: 'Constructor', subtitle: 'Empieza a actuar', minXp: 300, iconKey: 'constructor' },
+  { level: 3, name: 'Arquitecto', subtitle: 'Diseña su vida', minXp: 800, iconKey: 'arquitecto' },
+  { level: 4, name: 'Maestro', subtitle: 'Domina múltiples áreas', minXp: 1500, iconKey: 'maestro' },
+];
+
+export function resolveLevelFromXp(xp: number): LevelDefinition {
+  let current = GAMIFICATION_LEVELS[0];
+  for (const lvl of GAMIFICATION_LEVELS) {
+    if (xp >= lvl.minXp) current = lvl;
+  }
+  return current;
+}
+
+export function resolveNextLevelProgress(xp: number): {
+  currentLevel: LevelDefinition;
+  nextLevel: LevelDefinition | null;
+  xpToNext: number;
+  progressPct: number;
+} {
+  const currentLevel = resolveLevelFromXp(xp);
+  const nextIdx = GAMIFICATION_LEVELS.findIndex(l => l.level === currentLevel.level) + 1;
+  const nextLevel = nextIdx < GAMIFICATION_LEVELS.length ? GAMIFICATION_LEVELS[nextIdx] : null;
+  if (!nextLevel) {
+    return { currentLevel, nextLevel: null, xpToNext: 0, progressPct: 100 };
+  }
+  const span = Math.max(1, nextLevel.minXp - currentLevel.minXp);
+  const gained = Math.max(0, xp - currentLevel.minXp);
+  return {
+    currentLevel,
+    nextLevel,
+    xpToNext: Math.max(0, nextLevel.minXp - xp),
+    progressPct: Math.min(100, Math.round((gained / span) * 100)),
+  };
+}
+
+export function getLocalDateStr(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+const DAYS_ES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+const DAYS_SHORT_ES = ['Dom', 'Lun', 'Mar', 'Mie', 'Jue', 'Vie', 'Sab'];
+const MONTHS_ES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+
+/** Parses YYYY-MM-DD at local noon to prevent UTC midnight timezone drift */
+export function parseLocalDate(dateInput?: string | Date): Date {
+  if (!dateInput) return new Date();
+  if (dateInput instanceof Date) return dateInput;
+  return new Date(dateInput.length === 10 ? `${dateInput}T12:00:00` : dateInput);
+}
+
+export function formatSpanishLongDate(dateInput?: string | Date): string {
+  const d = parseLocalDate(dateInput);
+  return `${DAYS_ES[d.getDay()]} ${d.getDate()} de ${MONTHS_ES[d.getMonth()]} de ${d.getFullYear()}`;
+}
+
+export function formatDayMonthYear(dateInput?: string | Date): string {
+  const d = parseLocalDate(dateInput);
+  return `${d.getDate()} de ${MONTHS_ES[d.getMonth()]} de ${d.getFullYear()}`;
+}
+
+export function formatShortDayMonth(dateInput: string | Date): string {
+  const d = parseLocalDate(dateInput);
+  return `${DAYS_SHORT_ES[d.getDay()]} ${d.getDate()} de ${MONTHS_ES[d.getMonth()]}`;
+}
+
+export function formatMonthYearLabel(dateInput: string | Date): string {
+  const d = parseLocalDate(dateInput);
+  const m = MONTHS_ES[d.getMonth()];
+  return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${d.getFullYear()}`;
+}
+
+export function formatSlashDate(dateStr?: string | null): string {
+  if (!dateStr || dateStr.length < 10) return '--/--/----';
+  const [y, m, d] = dateStr.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+}
+
+/** Formats YYYY-MM-DD as D/M/YYYY matching Figma Flow 16 ("11/5/1982") */
+export function formatCompactSlashDate(dateStr?: string | null): string {
+  if (!dateStr || dateStr.length < 10) return '';
+  const [y, m, d] = dateStr.slice(0, 10).split('-');
+  return `${Number(d)}/${Number(m)}/${y}`;
+}
+
+/** Centralized age calculator from YYYY-MM-DD birth_date (reuses parseLocalDate) */
+export function calculateAgeFromBirthDate(
+  birthDateStr?: string | null,
+  referenceDate: Date = new Date()
+): number | null {
+  if (!birthDateStr || birthDateStr.length < 10) return null;
+  const birth = parseLocalDate(birthDateStr.slice(0, 10));
+  if (Number.isNaN(birth.getTime())) return null;
+  let age = referenceDate.getFullYear() - birth.getFullYear();
+  const monthDiff = referenceDate.getMonth() - birth.getMonth();
+  if (monthDiff < 0 || (monthDiff === 0 && referenceDate.getDate() < birth.getDate())) {
+    age -= 1;
+  }
+  return age >= 0 && age <= 130 ? age : null;
+}
+
+export interface MonthDayCell {
+  dateStr: string;
+  dayNumber: number;
+  inCurrentMonth: boolean;
+}
+
+/** Centralized Monday–Sunday month grid builder for embedded date pickers (Flow 7 & Flow 10) */
+export function getMonthCalendarGrid(year: number, monthIndex: number): MonthDayCell[] {
+  const firstOfMonth = new Date(year, monthIndex, 1, 12, 0, 0);
+  const firstDow = firstOfMonth.getDay();
+  const leadingOffset = firstDow === 0 ? 6 : firstDow - 1;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+
+  const cells: MonthDayCell[] = [];
+  for (let i = leadingOffset - 1; i >= 0; i--) {
+    const prevDate = new Date(year, monthIndex, -i, 12, 0, 0);
+    cells.push({
+      dateStr: getLocalDateStr(prevDate),
+      dayNumber: prevDate.getDate(),
+      inCurrentMonth: false,
+    });
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const cur = new Date(year, monthIndex, day, 12, 0, 0);
+    cells.push({
+      dateStr: getLocalDateStr(cur),
+      dayNumber: day,
+      inCurrentMonth: true,
+    });
+  }
+  while (cells.length % 7 !== 0) {
+    const nextIdx = cells.length - (leadingOffset + daysInMonth) + 1;
+    const nextDate = new Date(year, monthIndex + 1, nextIdx, 12, 0, 0);
+    cells.push({
+      dateStr: getLocalDateStr(nextDate),
+      dayNumber: nextDate.getDate(),
+      inCurrentMonth: false,
+    });
+  }
+  return cells;
+}
+
+export function shiftDateByDays(dateStr: string, deltaDays: number): string {
+  const d = parseLocalDate(dateStr);
+  d.setDate(d.getDate() + deltaDays);
+  return getLocalDateStr(d);
+}
+
+export interface WeekDaySlot {
+  dateStr: string;
+  dayOfWeek: number;
+  number: number;
+  shortLabel: string;
+  pillLabel: string;
+  fullLabel: string;
+}
+
+const DAY_PILL_ES = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
+
+/** Centralized Monday–Sunday week builder for any selected YYYY-MM-DD date */
+export function getWeekRangeForDate(anchorDateStr?: string): {
+  mondayStr: string;
+  sundayStr: string;
+  days: WeekDaySlot[];
+} {
+  const anchor = parseLocalDate(anchorDateStr || getLocalDateStr());
+  const dow = anchor.getDay();
+  const monday = new Date(anchor);
+  monday.setDate(anchor.getDate() + (dow === 0 ? -6 : 1 - dow));
+
+  const days: WeekDaySlot[] = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(monday);
+    d.setDate(monday.getDate() + i);
+    const dateStr = getLocalDateStr(d);
+    const w = d.getDay();
+    days.push({
+      dateStr,
+      dayOfWeek: w,
+      number: d.getDate(),
+      shortLabel: DAYS_SHORT_ES[w],
+      pillLabel: DAY_PILL_ES[w],
+      fullLabel: formatSpanishLongDate(d),
+    });
+  }
+
+  return {
+    mondayStr: days[0].dateStr,
+    sundayStr: days[6].dateStr,
+    days,
+  };
+}
+
+/** Resolves canonical YYYY-MM-DD date key for a DiaryNote */
+export function getDiaryNoteDateStr(note: Pick<DiaryNote, 'note_date' | 'created_at'>): string {
+  if (note.note_date && note.note_date.length >= 10) {
+    return note.note_date.slice(0, 10);
+  }
+  return getLocalDateStr(parseLocalDate(note.created_at));
+}

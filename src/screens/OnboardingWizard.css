@@ -1,0 +1,102 @@
+/* ==========================================================================
+   ONBOARDING WIZARD — 4-step Smart-Animate carousel (Screens 3-6)
+   ========================================================================== */
+
+.wizard-screen {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--dark);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.wizard-screen:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: -4px;
+}
+
+/* ---------- Carousel Track ---------- */
+.wizard-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.44s var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1));
+  will-change: transform;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.wizard-track--dragging {
+  transition: none;
+}
+
+.wizard-slide {
+  min-width: 100%;
+  height: 100%;
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* ---------- Fixed #1A1A1A stage masking baked PNG dots & morphing live Figma pills ---------- */
+.wizard-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10.6%;
+  background: #1A1A1A;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 4px;
+  z-index: 20;
+  cursor: default;
+}
+
+.wizard-dots {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.wizard-dot {
+  min-width: 24px;
+  height: 28px;
+  padding: 0 3px;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wizard-dot:focus-visible {
+  outline: 2px solid var(--lime);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.wizard-dot__pill {
+  display: block;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background-color: #FFFFFF;
+  transition:
+    width 0.36s var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1)),
+    background-color 0.25s ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: background-color 0.15s ease;
+  }
+}
+
+.wizard-dot.active .wizard-dot__pill {
+  width: 22px;
+  background-color: var(--lime);
+}

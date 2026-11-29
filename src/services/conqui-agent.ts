@@ -1,0 +1,690 @@
+/* ==========================================================================
+   Conqui Agent Orchestrator — Orquestador de los 3 Agentes de Objetivos
+   Enruta cada flujo al agente especialista dueño de su área:
+   - `relaciones` -> `relacionesAgent` (Vínculos Conscientes y Límites Sanos)
+   - `bienestar`  -> `bienestarAgent`  (Energía, Calma y Hábitos Sostenibles)
+   - `finanzas`   -> `finanzasAgent`   (Finanzas Conscientes y Prioridad Financiera)
+   ========================================================================== */
+
+import {
+  getAreaLabel,
+  type AreaSlug,
+  type BuiltinAreaSlug,
+  type Challenge,
+  type ConquiMessage,
+  type UserGamification,
+} from '../types/conquo';
+import { bienestarAgent } from './agents/bienestar-agent';
+import { finanzasAgent } from './agents/finanzas-agent';
+import {
+  buildAreaPortfolioDiagnosis,
+  callGeminiStructured,
+  callGeminiText,
+  sanitizeChallengeDraft,
+} from './agents/gemini-client';
+import { relacionesAgent } from './agents/relaciones-agent';
+import {
+  TOTAL_INTERVIEW_QUESTIONS,
+  type AreaObjectiveAgent,
+  type ConquiInterviewNext,
+  type ConquiInterviewStart,
+  type GeneratedChallengeDraft,
+  type InterviewTurnItem,
+  type ObjectiveRefinementSuggestion,
+} from './agents/types';
+
+export {
+  TOTAL_INTERVIEW_QUESTIONS,
+  bienestarAgent,
+  finanzasAgent,
+  relacionesAgent,
+  type AreaObjectiveAgent,
+  type ConquiInterviewNext,
+  type ConquiInterviewStart,
+  type GeneratedChallengeDraft,
+  type InterviewTurnItem,
+  type ObjectiveRefinementSuggestion,
+};
+
+/** Registro central de los 3 agentes especialistas dueños de cada área vital */
+export const OBJECTIVE_AGENTS: Record<BuiltinAreaSlug, AreaObjectiveAgent> = {
+  relaciones: relacionesAgent,
+  bienestar: bienestarAgent,
+  finanzas: finanzasAgent,
+};
+
+/**
+ * Construye dinámicamente un agente especialista de Conqui para cualquier categoría
+ * personalizada creada por el usuario (+ Nueva Categoría).
+ */
+function buildCustomAreaAgent(area: AreaSlug, customLabel?: string): AreaObjectiveAgent {
+  const label = customLabel || getAreaLabel(area);
+  const defaultGuide = {
+    focus: `Convertir tu intención en ${label} en micro-acciones semanales sostenibles y medibles.`,
+    commonPitfall: `Plantear metas vagas o demasiado exigentes desde el día uno en ${label.toLowerCase()}.`,
+    starterExamples: [
+      `Quiero dedicar al menos 3 bloques semanales enfocados a avanzar en ${label.toLowerCase()}.`,
+      `Quiero sostener un hábito concreto cada semana que me acerque a mi meta en ${label.toLowerCase()}.`,
+      `Quiero organizar mis prioridades y lograr avances visibles en ${label.toLowerCase()} durante estas 4 semanas.`,
+    ],
+  };
+
+  return {
+    area,
+    specialistTitle: `Coach Consciente de ${label}`,
+    methodologySummary: `Diseño conductual progresivo y micro-hábitos sostenibles aplicados a ${label}`,
+    systemPrompt: `Sos el Coach Especialista de Conqui para el área personalizada "${label}".
+Ayudás al usuario a aterrizar objetivos claros, motivadores y 100% bajo su control consciente dentro de "${label}", diseñando hábitos semanales realistas y libres de fricción.`,
+    subtopicGuides: { default: defaultGuide },
+    interviewStepGuides: {
+      1: `Explorá qué cambio concreto quiere ver o sentir en ${label} en las próximas 4 semanas.`,
+      2: `Identificá su punto de partida actual en ${label} y qué ya viene haciendo.`,
+      3: `Detectá el principal obstáculo o freno cotidiano que suele postergar su avance en ${label}.`,
+      4: `Definí en qué días y momentos reales de su semana tiene mejor energía para accionar.`,
+      5: `Elegí la primera micro-acción mínima con la que sabe que va a cumplir sí o sí esta semana.`,
+    },
+    fourWeekBlueprint: [
+      `Semana 1 · Arranque liviano: instalar el espacio y el primer hábito mínimo en ${label}.`,
+      `Semana 2 · Constancia: sostener el ritmo elegido reduciendo fricciones del entorno.`,
+      `Semana 3 · Profundidad: dar un paso de mayor calidad e intención en ${label}.`,
+      `Semana 4 · Consolidación: evaluar logros y dejar instalado tu sistema sostenible.`,
+    ],
+    fallbackQuestions: {
+      2: {
+        q: `¿Cómo describirías hoy tu punto de partida en ${label.toLowerCase()}?`,
+        chips: ['Recién arranco', 'Avanzo de a ratos', 'Quiero retomar constancia'],
+        tip: 'Partir de tu realidad actual hace que el plan funcione de verdad.',
+      },
+      3: {
+        q: '¿Qué suele interponerse cuando intentás sostener este hábito en la semana?',
+        chips: ['Falta de tiempo', 'Cansancio al final del día', 'No tener un horario fijo'],
+        tip: 'Anticipar el freno principal nos permite diseñar un plan a prueba de imprevistos.',
+      },
+      4: {
+        q: '¿Qué días de la semana sentís más realistas para dedicarle un bloque concreto?',
+        chips: ['Lunes, miércoles y viernes', 'Martes y jueves', 'Fines de semana'],
+        tip: 'Tres bloques breves bien elegidos superan a una meta diaria imposible.',
+      },
+      5: {
+        q: '¿Cuál sería una primera acción pequeña de 15–20 minutos para arrancar esta misma semana?',
+        chips: ['Bloquear 20 min en agenda', 'Preparar todo la noche anterior', 'Dar el primer paso práctico'],
+        tip: 'Empezar liviano garantiza tu primera victoria semanal.',
+      },
+    },
+    getSubtopicGuide: (topic: string) => ({
+      ...defaultGuide,
+      starterExamples: [
+        `Quiero avanzar con constancia semanal en ${topic.toLowerCase()} (${label}).`,
+        ...defaultGuide.starterExamples.slice(0, 2),
+      ],
+    }),
+    diagnosePortfolio: (challenges?: Challenge[]) => buildAreaPortfolioDiagnosis(area, challenges),
+  };
+}
+
+export function getObjectiveAgent(area: AreaSlug, customLabel?: string): AreaObjectiveAgent {
+  if (area === 'relaciones' || area === 'bienestar' || area === 'finanzas') {
+    return OBJECTIVE_AGENTS[area as BuiltinAreaSlug];
+  }
+  return buildCustomAreaAgent(area, customLabel);
+}
+
+/** Devuelve ideas iniciales curadas por el agente del área y subtema elegidos */
+export function getSubtopicStarterIdeas(
+  area: AreaSlug,
+  topic: string,
+  customLabel?: string
+): string[] {
+  return getObjectiveAgent(area, customLabel).getSubtopicGuide(topic).starterExamples;
+}
+
+/** Detecta qué agente(s) especialista(s) activar ante una consulta libre en ConquiTab */
+export function detectRelevantAreasForMessage(text: string): AreaSlug[] {
+  const lower = text.toLowerCase();
+  const matched: AreaSlug[] = [];
+
+  if (
+    /(pareja|novi[oa]|espos[oa]|familia|hij[oa]|padres|amig[oa]|vínculo|vinculo|jefe|equipo|límites|limites|comunicaci|discusi|relaci)/.test(
+      lower
+    )
+  ) {
+    matched.push('relaciones');
+  }
+  if (
+    /(salud|dormir|sueño|sueno|ansiedad|estrés|estres|energía|energia|entrenar|gimnasio|caminar|descans|pantalla|celular|tiempo libre|hobby|hábito|habito|lectura|foco|bienestar)/.test(
+      lower
+    )
+  ) {
+    matched.push('bienestar');
+  }
+  if (
+    /(plata|dinero|gasto|ahorr|inversi|sueldo|ingreso|deuda|tarjeta|presupuesto|cuota|finanza|cobrar|cliente|precio|comprar)/.test(
+      lower
+    )
+  ) {
+    matched.push('finanzas');
+  }
+
+  return matched.length > 0 ? matched : ['relaciones', 'bienestar', 'finanzas'];
+}
+
+/**
+ * Step 2 Helper: El agente especialista del área pule el borrador escrito por el usuario
+ * corrigiendo la trampa típica del subtema (`commonPitfall`) hacia acción consciente propia.
+ */
+export async function refineObjectiveStatementWithConqui(params: {
+  firstName: string;
+  area: AreaSlug;
+  topic: string;
+  rawObjective: string;
+}): Promise<ObjectiveRefinementSuggestion | null> {
+  const agent = getObjectiveAgent(params.area);
+  const areaLabel = getAreaLabel(params.area);
+  const subGuide = agent.getSubtopicGuide(params.topic);
+
+  return callGeminiStructured<ObjectiveRefinementSuggestion>({
+    systemInstruction: agent.systemPrompt,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Usuario: ${params.firstName}
+Área: ${areaLabel} — Subtema: ${params.topic}
+Foco experto del subtema: ${subGuide.focus}
+Trampa común a evitar: ${subGuide.commonPitfall}
+
+Borrador escrito por ${params.firstName}: "${params.rawObjective.trim()}"
+
+Reformulalo en primera persona ("Quiero..."), en positivo, humano, claro y 100% bajo el control consciente de ${params.firstName}, evitando la trampa común del subtema y respetando fielmente su intención original (máximo 24 palabras).
+En "reason", explicá en 1 oración cálida por qué esta formulación le va a ayudar a sostener mejor el objetivo.`,
+          },
+        ],
+      },
+    ],
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        refinedStatement: { type: 'STRING' },
+        reason: { type: 'STRING' },
+      },
+      required: ['refinedStatement', 'reason'],
+    },
+    temperature: 0.45,
+  });
+}
+
+/**
+ * Step 3 Start: El agente especialista del área analiza el objetivo inicial + portafolio activo
+ * y abre la entrevista personalizada con la Pregunta 1 de 5.
+ */
+export async function startObjectiveInterviewWithConqui(params: {
+  firstName: string;
+  area: AreaSlug;
+  topic: string;
+  rawObjective: string;
+  existingChallenges?: Challenge[];
+}): Promise<ConquiInterviewStart> {
+  const agent = getObjectiveAgent(params.area);
+  const areaLabel = getAreaLabel(params.area);
+  const subGuide = agent.getSubtopicGuide(params.topic);
+  const portfolio = agent.diagnosePortfolio(params.existingChallenges);
+
+  const aiResult = await callGeminiStructured<{
+    greeting: string;
+    question: string;
+    quickSuggestions: string[];
+    coachTip: string;
+  }>({
+    systemInstruction: agent.systemPrompt,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Usuario: ${params.firstName}
+Agente activo: ${agent.specialistTitle} (${agent.methodologySummary})
+Área: ${areaLabel} — Subtema: ${params.topic}
+Foco experto del subtema: ${subGuide.focus}
+Trampa habitual a detectar: ${subGuide.commonPitfall}
+Objetivo inicial escrito por ${params.firstName}: "${params.rawObjective.trim()}"
+
+${portfolio.schedulingDirective}
+
+TAREA — APERTURA DE ENTREVISTA DEL AGENTE DE ${areaLabel.toUpperCase()} (PREGUNTA 1 DE ${TOTAL_INTERVIEW_QUESTIONS}):
+1. En "greeting": Saludá a ${params.firstName} ("Hola ${params.firstName}! 👋✨"), validá con criterio experto un detalle puntual de lo que escribió sobre ${params.topic.toLowerCase()} (demostrando comprensión real) y contale que vas a hacerle ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave para diseñar su desafío a medida ("Van ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇"). Usá saltos de línea limpios.
+2. En "question": Formulá ÚNICAMENTE la Pregunta 1 (sin emoji numérico adelante, la interfaz ya lo agrega) siguiendo esta directriz de tu especialidad:
+   ${agent.interviewStepGuides[1]}
+   Máximo 22 palabras, cercana y concreta.
+3. En "quickSuggestions": 3 respuestas breves en primera persona (máx 9 palabras c/u) pensadas específicamente para esa pregunta.
+4. En "coachTip": 1 oración breve desde tu rol de ${agent.specialistTitle} explicando qué destraba esta pregunta.`,
+          },
+        ],
+      },
+    ],
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        greeting: { type: 'STRING' },
+        question: { type: 'STRING' },
+        quickSuggestions: { type: 'ARRAY', items: { type: 'STRING' } },
+        coachTip: { type: 'STRING' },
+      },
+      required: ['greeting', 'question', 'quickSuggestions', 'coachTip'],
+    },
+    temperature: 0.55,
+  });
+
+  if (aiResult && aiResult.question) {
+    return {
+      greeting: aiResult.greeting,
+      question: aiResult.question.replace(/^[1-5]️⃣\s*/, '').trim(),
+      quickSuggestions: (aiResult.quickSuggestions || []).slice(0, 3),
+      coachTip: aiResult.coachTip,
+      agentBadge: agent.specialistTitle,
+    };
+  }
+
+  return {
+    greeting: `Hola ${params.firstName}! 👋✨\n\n¡Qué buen foco elegiste trabajar en ${params.topic.toLowerCase()}! 🚀\n\nDesde mi mirada en ${areaLabel.toLowerCase()}, quiero profundizar en algunos detalles para armar un desafío realmente a tu medida.\n\nVan ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇`,
+    question: `¿Qué situación concreta de tu día a día te hizo sentir que hoy querés transformar esto en ${params.topic.toLowerCase()}?`,
+    quickSuggestions: subGuide.starterExamples.map(s => s.slice(0, 44)),
+    coachTip: `Aterrizar una escena real nos permite diseñar hábitos concretos en ${areaLabel.toLowerCase()}.`,
+    agentBadge: agent.specialistTitle,
+  };
+}
+
+/**
+ * Step 3 Adaptive Turn: El agente especialista del área conduce las preguntas 2 a 5
+ * siguiendo su propio arco diagnóstico (`interviewStepGuides[2..5]`).
+ */
+export async function nextObjectiveQuestionWithConqui(params: {
+  firstName: string;
+  area: AreaSlug;
+  topic: string;
+  rawObjective: string;
+  completedTurns: InterviewTurnItem[];
+  currentStepNumber: number;
+  currentQuestion: string;
+  userMessage: string;
+  existingChallenges?: Challenge[];
+}): Promise<ConquiInterviewNext> {
+  const agent = getObjectiveAgent(params.area);
+  const areaLabel = getAreaLabel(params.area);
+  const subGuide = agent.getSubtopicGuide(params.topic);
+  const portfolio = agent.diagnosePortfolio(params.existingChallenges);
+
+  const nextStepTarget = Math.min(params.currentStepNumber + 1, 5) as 2 | 3 | 4 | 5;
+  const isFinalAnswer = params.currentStepNumber >= TOTAL_INTERVIEW_QUESTIONS;
+
+  const transcript = params.completedTurns
+    .map(
+      t =>
+        `Pregunta ${t.stepNumber}: ${t.question}\nRespuesta de ${params.firstName}: ${t.answer}`
+    )
+    .join('\n\n');
+
+  const aiResult = await callGeminiStructured<ConquiInterviewNext>({
+    systemInstruction: agent.systemPrompt,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Usuario: ${params.firstName}
+Agente especialista activo: ${agent.specialistTitle}
+Área: ${areaLabel} — Subtema: ${params.topic} (${subGuide.focus})
+Objetivo inicial: "${params.rawObjective.trim()}"
+${portfolio.schedulingDirective}
+
+HISTORIAL PREVIO DE LA ENTREVISTA:
+${transcript || '(Sin turnos previos)'}
+
+PREGUNTA ACTUAL (${params.currentStepNumber} de ${TOTAL_INTERVIEW_QUESTIONS}): "${params.currentQuestion}"
+NUEVO MENSAJE DE ${params.firstName}: "${params.userMessage.trim()}"
+
+INSTRUCCIONES PARA TU RESPUESTA JSON:
+1. Analizá si "${params.userMessage.trim()}" responde a la pregunta actual o si ${params.firstName} está pidiendo orientación/ejemplos ("no sé", "¿cómo sería?", etc.):
+   - Si pidió ayuda sin responder todavía: poné "advanceStep": false, "isComplete": false, orientalo con calidez y ejemplos concretos de ${areaLabel.toLowerCase()} en "acknowledgment", y reformulá simple la pregunta ${params.currentStepNumber} en "question".
+   - Si respondió: poné "advanceStep": true.
+2. Si "advanceStep" es true:
+   ${
+     isFinalAnswer
+       ? `- Acaba de responder la pregunta ${TOTAL_INTERVIEW_QUESTIONS} de ${TOTAL_INTERVIEW_QUESTIONS}: poné "isComplete": true, "question": "", "quickSuggestions": [], "coachTip": "". En "acknowledgment" validá con calidez su respuesta final en 1 oración corta.`
+       : `- Poné "isComplete": false.
+   - En "acknowledgment": Validá con criterio experto de ${areaLabel.toLowerCase()} en 1 sola oración breve (máx 16 palabras) lo que acaba de compartir ${params.firstName}.
+   - En "question": Formulá la Pregunta ${nextStepTarget} de ${TOTAL_INTERVIEW_QUESTIONS} (SIN emoji numérico adelante) aplicando la directriz de tu especialidad:
+     ${agent.interviewStepGuides[nextStepTarget]}
+     Adaptala directamente a lo que ${params.firstName} acaba de decir. Máximo 24 palabras.
+   - En "quickSuggestions": 3 respuestas breves en primera persona (máx 9 palabras c/u) a medida de esta pregunta.
+   - En "coachTip": 1 oración breve explicando por qué este punto es clave en ${areaLabel.toLowerCase()}.`
+   }`,
+          },
+        ],
+      },
+    ],
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        acknowledgment: { type: 'STRING' },
+        advanceStep: { type: 'BOOLEAN' },
+        isComplete: { type: 'BOOLEAN' },
+        question: { type: 'STRING' },
+        quickSuggestions: { type: 'ARRAY', items: { type: 'STRING' } },
+        coachTip: { type: 'STRING' },
+      },
+      required: [
+        'acknowledgment',
+        'advanceStep',
+        'isComplete',
+        'question',
+        'quickSuggestions',
+        'coachTip',
+      ],
+    },
+    temperature: 0.55,
+  });
+
+  if (aiResult) {
+    const cleanQuestion = (aiResult.question || '').replace(/^[1-5]️⃣\s*/, '').trim();
+    const forceComplete = aiResult.advanceStep && isFinalAnswer;
+    return {
+      acknowledgment: aiResult.acknowledgment || '',
+      advanceStep: aiResult.advanceStep,
+      isComplete: forceComplete || aiResult.isComplete,
+      question: forceComplete ? '' : cleanQuestion,
+      quickSuggestions: forceComplete ? [] : (aiResult.quickSuggestions || []).slice(0, 3),
+      coachTip: aiResult.coachTip || '',
+    };
+  }
+
+  if (isFinalAnswer) {
+    return {
+      acknowledgment: '¡Excelente claridad! Ya tengo todo lo necesario para diseñar tu plan.',
+      advanceStep: true,
+      isComplete: true,
+      question: '',
+      quickSuggestions: [],
+      coachTip: '',
+    };
+  }
+
+  const fb = agent.fallbackQuestions[nextStepTarget];
+  return {
+    acknowledgment: 'Clarísimo, ese detalle nos marca muy bien el rumbo.',
+    advanceStep: true,
+    isComplete: false,
+    question: fb.q,
+    quickSuggestions: fb.chips,
+    coachTip: fb.tip,
+  };
+}
+
+/**
+ * Step 4 Synthesis: El agente especialista del área construye el Desafío de 4 Semanas
+ * aplicando su propio `fourWeekBlueprint`, evitando trampas comunes y balanceando días.
+ */
+export async function generateChallengeDraftWithAI(params: {
+  firstName: string;
+  area: AreaSlug;
+  topic: string;
+  rawObjective: string;
+  qaHistory: { question: string; answer: string }[];
+  existingChallenges?: Challenge[];
+}): Promise<GeneratedChallengeDraft> {
+  const agent = getObjectiveAgent(params.area);
+  const areaLabel = getAreaLabel(params.area);
+  const subGuide = agent.getSubtopicGuide(params.topic);
+  const portfolio = agent.diagnosePortfolio(params.existingChallenges);
+
+  const qaText = params.qaHistory
+    .map(
+      (item, idx) =>
+        `${idx + 1}. Pregunta: ${item.question}\n   Respuesta de ${params.firstName}: ${item.answer}`
+    )
+    .join('\n');
+
+  const blueprintText = agent.fourWeekBlueprint
+    .map((line, i) => `- Semana ${i + 1}: ${line}`)
+    .join('\n');
+
+  const aiDraft = await callGeminiStructured<GeneratedChallengeDraft>({
+    systemInstruction: agent.systemPrompt,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Como ${agent.specialistTitle}, diseñá el Plan de Desafío Consciente de 4 semanas para ${params.firstName}.
+
+DATOS DEL OBJETIVO:
+- Área: ${areaLabel} · Subtema: ${params.topic}
+- Foco experto del subtema: ${subGuide.focus}
+- Trampa común que tu diseño DEBE evitar: ${subGuide.commonPitfall}
+- Enunciado inicial del usuario: "${params.rawObjective.trim()}"
+${qaText ? `\nENTREVISTA DIAGNÓSTICA COMPLETADA:\n${qaText}` : '\n(Diseño directo a partir del enunciado inicial)'}
+
+${portfolio.schedulingDirective}
+
+ARQUITECTURA DE PROGRESIÓN DE 4 SEMANAS DE TU ESPECIALIDAD:
+${blueprintText}
+
+REGLAS ESTRICTAS DE SALIDA:
+1. "title": Título personal, inspirador y accionable (3 a 5 palabras, ej. "Mi relación con Andrea", "Corte laboral y calma nocturna", "Ahorro consciente al cobrar").
+2. "statement": El objetivo final definido con precisión en 1 oración positiva, medible y 100% bajo control de ${params.firstName}.
+3. "motivation": Frase emocional en segunda persona ("Hacer esto te va a dar...") conectada con lo que ${params.firstName} busca sentir.
+4. "coachSummary": Devolución breve (1 a 2 oraciones cálidas a ${params.firstName}) desde tu mirada de ${agent.specialistTitle}, explicando por qué elegiste estas 3 micro-acciones y esta frecuencia para superar su freno principal.
+5. "activities": Exactamente 3 micro-actividades semanales concretas y sin duplicados respecto a sus otros desafíos activos:
+   - "title": Acción clara y específica (máx 65 caracteres).
+   - "description": Micro-guía práctica de 1 oración sobre cómo ejecutarla con mínima fricción.
+   - "days_of_week": Array de enteros (0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb) respetando sus días preferidos o los días más livianos (${portfolio.leastLoadedDays.join(', ')}).
+   - "target_per_week": Cantidad de días en "days_of_week".
+6. "resources": Exactamente 4 guías semanales siguiendo la Arquitectura de Progresión de 4 Semanas de ${areaLabel} adaptada al caso puntual de ${params.firstName}.`,
+          },
+        ],
+      },
+    ],
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING' },
+        statement: { type: 'STRING' },
+        motivation: { type: 'STRING' },
+        coachSummary: { type: 'STRING' },
+        activities: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+              description: { type: 'STRING' },
+              days_of_week: { type: 'ARRAY', items: { type: 'INTEGER' } },
+              target_per_week: { type: 'INTEGER' },
+            },
+            required: ['title', 'description', 'days_of_week', 'target_per_week'],
+          },
+        },
+        resources: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+              content: { type: 'STRING' },
+            },
+            required: ['title', 'content'],
+          },
+        },
+      },
+      required: ['title', 'statement', 'motivation', 'coachSummary', 'activities', 'resources'],
+    },
+    temperature: 0.5,
+  });
+
+  if (aiDraft && aiDraft.title && Array.isArray(aiDraft.activities) && aiDraft.activities.length > 0) {
+    return sanitizeChallengeDraft(aiDraft);
+  }
+
+  return sanitizeChallengeDraft({
+    title: `${params.topic}: acción consciente`,
+    statement: params.rawObjective.trim(),
+    motivation: `Sostener estos pasos en ${params.topic.toLowerCase()} te va a dar la tranquilidad, claridad y coherencia que buscás.`,
+    coachSummary: `${params.firstName}, desde ${agent.specialistTitle} armé 3 micro-acciones distribuidas en tus días más livianos para empezar sin fricción.`,
+    activities: [
+      {
+        title: `Dedicar 20 min de foco real a: ${params.rawObjective.trim().slice(0, 42)}`,
+        description: 'Elegí un horario fijo y eliminá distracciones antes de arrancar.',
+        days_of_week: portfolio.leastLoadedDays,
+        target_per_week: portfolio.leastLoadedDays.length,
+      },
+      {
+        title: `Aplicar una decisión consciente en ${params.topic.toLowerCase()}`,
+        description: 'Priorizá lo que depende 100% de tu elección cotidiana.',
+        days_of_week: [2, 4],
+        target_per_week: 2,
+      },
+      {
+        title: 'Revisión breve de cierre semanal (10 min)',
+        description: 'Registrá en Mi Diario qué funcionó y qué ajustar.',
+        days_of_week: [6],
+        target_per_week: 1,
+      },
+    ],
+    resources: agent.fourWeekBlueprint.map((desc, idx) => ({
+      title: `Semana ${idx + 1}`,
+      content: desc,
+    })),
+  });
+}
+
+/**
+ * Step 4 Interactive Refinement: El agente especialista del área ajusta el plan en vivo.
+ */
+export async function refineChallengeDraftWithConqui(params: {
+  firstName: string;
+  area: AreaSlug;
+  topic: string;
+  currentDraft: GeneratedChallengeDraft;
+  instruction: string;
+}): Promise<GeneratedChallengeDraft | null> {
+  const agent = getObjectiveAgent(params.area);
+  const areaLabel = getAreaLabel(params.area);
+
+  const refined = await callGeminiStructured<GeneratedChallengeDraft>({
+    systemInstruction: agent.systemPrompt,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Usuario: ${params.firstName} · Agente: ${agent.specialistTitle} · Área: ${areaLabel} (${params.topic})
+PLAN ACTUAL:
+${JSON.stringify(params.currentDraft, null, 2)}
+
+PEDIDO DE AJUSTE DE ${params.firstName}:
+"${params.instruction.trim()}"
+
+Devolvé el plan completo actualizado aplicando ese pedido con criterio experto de ${areaLabel}, y actualizá "coachSummary" explicándole brevemente a ${params.firstName} qué ajustaste.`,
+          },
+        ],
+      },
+    ],
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING' },
+        statement: { type: 'STRING' },
+        motivation: { type: 'STRING' },
+        coachSummary: { type: 'STRING' },
+        activities: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+              description: { type: 'STRING' },
+              days_of_week: { type: 'ARRAY', items: { type: 'INTEGER' } },
+              target_per_week: { type: 'INTEGER' },
+            },
+            required: ['title', 'description', 'days_of_week', 'target_per_week'],
+          },
+        },
+        resources: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+              content: { type: 'STRING' },
+            },
+            required: ['title', 'content'],
+          },
+        },
+      },
+      required: ['title', 'statement', 'motivation', 'coachSummary', 'activities', 'resources'],
+    },
+    temperature: 0.5,
+  });
+
+  return refined ? sanitizeChallengeDraft(refined) : null;
+}
+
+/**
+ * Chat General (`ConquiTab`): Orquesta dinámicamente el/los agente(s) especialista(s)
+ * relevante(s) según el tema que trae el usuario (Relaciones, Bienestar y/o Finanzas).
+ */
+export async function generateConquiChatReply(params: {
+  firstName: string;
+  text: string;
+  history: ConquiMessage[];
+  challenges?: Challenge[];
+  gamification?: UserGamification;
+  recentDiarySummary?: string;
+}): Promise<string> {
+  const relevantAreas = detectRelevantAreasForMessage(params.text);
+  const specialistBlocks = relevantAreas
+    .map(slug => {
+      const a = getObjectiveAgent(slug);
+      return `[${a.specialistTitle}] Metodología: ${a.methodologySummary}\n${a.systemPrompt}`;
+    })
+    .join('\n\n---\n\n');
+
+  const portfolio = buildAreaPortfolioDiagnosis(relevantAreas[0], params.challenges);
+  const xpCtx = params.gamification
+    ? `Nivel actual: ${params.gamification.level} · XP: ${params.gamification.xp} · Racha activa: ${params.gamification.current_streak} días.`
+    : '';
+  const diaryCtx = params.recentDiarySummary
+    ? `REFLEXIONES RECIENTES EN MI DIARIO:\n${params.recentDiarySummary}`
+    : '';
+
+  const contents = [
+    ...params.history.slice(-10).map(m => ({
+      role: (m.role === 'assistant' ? 'model' : 'user') as 'user' | 'model',
+      parts: [{ text: m.content }],
+    })),
+    { role: 'user' as const, parts: [{ text: params.text.trim() }] },
+  ];
+
+  const reply = await callGeminiText({
+    systemInstruction: `Sos Conqui, la IA de Conquo respaldada por 3 Agentes Especialistas (Relaciones, Bienestar y Finanzas).
+Para responder este mensaje de ${params.firstName}, activás el criterio experto de:
+${specialistBlocks}
+
+CONTEXTO REAL DE ${params.firstName.toUpperCase()} EN CONQUO:
+${portfolio.schedulingDirective}
+${xpCtx}
+${diaryCtx}
+
+INSTRUCCIONES DE CONVERSACIÓN:
+- Ayudá a ${params.firstName} a definir objetivos claros, destrabar frenos reales o aterrizar micro-acciones según la especialidad activa.
+- Si quiere armar un objetivo nuevo completo con seguimiento semanal, guialo y recordale que también puede tocar el botón de su área arriba ("Relaciones", "Bienestar" o "Finanzas") para abrir el creador guiado con lo que acaban de charlar ya pre-cargado.
+- Respondé en español rioplatense cálido, claro y concreto (2 a 4 bloques breves).`,
+    contents,
+    temperature: 0.65,
+  });
+
+  return (
+    reply ||
+    `¡Te escucho, ${params.firstName}! Contame si querés enfocar hoy en Relaciones, Bienestar o Finanzas y diseñamos juntos un objetivo claro y sostenible.`
+  );
+}

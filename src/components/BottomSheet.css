@@ -1,0 +1,123 @@
+/* ==========================================================================
+   BOTTOM SHEET — Shared Registration Background + White Sheet
+   ========================================================================== */
+
+.reg-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.reg-bg--hero {
+  background: #1A1A1A;
+}
+
+.reg-bg--lavender {
+  background: var(--lilac);
+}
+
+/* ---------- Bottom Sheet ---------- */
+.bottom-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: var(--white);
+  border-radius: 28px 28px 0 0;
+  box-shadow: 0px -4px 24px rgba(26, 26, 26, 0.14);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 28px calc(36px + var(--sab));
+  gap: 20px;
+  overflow-y: auto;
+  z-index: 2;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: sheetSlideUp 0.36s var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1));
+  }
+}
+
+.bottom-sheet--short {
+  min-height: 49%;
+  max-height: 58%;
+}
+
+.bottom-sheet--tall {
+  top: 24px;
+  min-height: calc(100% - 24px);
+}
+
+@keyframes sheetSlideUp {
+  from {
+    transform: translateY(36px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Handle bar (pill) */
+.bottom-sheet__handle {
+  display: flex;
+  justify-content: center;
+  padding: 12px 0 6px;
+  flex-shrink: 0;
+}
+
+.bottom-sheet__handle-pill {
+  width: 36px;
+  height: 4px;
+  background: #E2E2E2;
+  border-radius: 999px;
+}
+
+/* Circular outline Close button (exact Figma match) */
+.bottom-sheet__close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1.5px solid #1A1A1A;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s;
+  z-index: 3;
+  padding: 0;
+}
+
+.bottom-sheet__close:active {
+  background: #F2F2F2;
+}
+
+.bottom-sheet__close svg {
+  color: #1A1A1A;
+}
+
+/* Back button (chevron left) */
+.bottom-sheet__back {
+  position: absolute;
+  top: 20px;
+  left: 16px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  z-index: 3;
+}
+
+.bottom-sheet__back svg {
+  color: #1A1A1A;
+}

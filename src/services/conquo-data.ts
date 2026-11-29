@@ -1,0 +1,939 @@
+/* ==========================================================================
+   Conquo Data Service — Centralized CRUD + Gemini AI in schema conquo_obj
+   ========================================================================== */
+
+import { conquoDb } from '../lib/supabase';
+import {
+  generateChallengeDraftWithAI,
+  generateConquiChatReply,
+  type GeneratedChallengeDraft,
+  type InterviewTurnItem,
+} from './conqui-agent';
+import {
+  getAreaLabel,
+  getLocalDateStr,
+  resolveLevelFromXp,
+  slugifyCategoryName,
+  type Activity,
+  type ActivityLog,
+  type AreaLabel,
+  type AreaSlug,
+  type Challenge,
+  type ConquiMessage,
+  type DiaryNote,
+  type Objective,
+  type ObjectiveDraftSession,
+  type SubtopicOption,
+  type SupportTicket,
+  type UserCategory,
+  type UserGamification,
+  type UserOnboardingState,
+  type WeeklyResource,
+} from '../types/conquo';
+
+export { generateChallengeDraftWithAI, type GeneratedChallengeDraft };
+
+export interface DashboardBundle {
+  userCategories: UserCategory[];
+  objectives: Objective[];
+  challenges: Challenge[];
+  activityLogs: ActivityLog[];
+  diaryNotes: DiaryNote[];
+  gamification: UserGamification;
+  onboardingDraft: ObjectiveDraftSession | null;
+}
+
+/** Loads all user domain data in parallel from conquo_obj */
+export async function fetchDashboardBundle(userId: string): Promise<DashboardBundle> {
+  const db = conquoDb();
+
+  const [catRes, objRes, chRes, actRes, resRes, logsRes, notesRes, gamRes, onbRes] =
+    await Promise.all([
+      db
+        .from('user_categories')
+        .select('id, user_id, slug, name, description, icon, color, subtopics, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true }),
+      db
+        .from('objectives')
+        .select(
+          'id, user_id, title, area, topic, statement, motivation, status, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
+        )
+        .eq('user_id', userId)
+        .neq('status', 'archived')
+        .order('created_at', { ascending: false }),
+    db
+      .from('challenges')
+      .select('id, user_id, objective_id, title, area, status, duration_weeks, started_at, paused_at, pause_start, paused_until, completed_at, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+    db
+      .from('activities')
+      .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, pause_start, paused_until, sort_order, created_at')
+      .eq('user_id', userId)
+      .order('sort_order', { ascending: true }),
+    db
+      .from('weekly_resources')
+      .select('id, challenge_id, title, resource_type, content, week_number, is_completed')
+      .eq('user_id', userId)
+      .order('week_number', { ascending: true }),
+    db
+      .from('activity_logs')
+      .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
+      .eq('user_id', userId),
+    db
+      .from('diary_notes')
+      .select('id, user_id, note_type, category, title, content, answers, intensity, is_favorite, note_date, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+    db
+      .from('user_gamification')
+      .select('user_id, xp, level, current_streak, longest_streak, last_activity_date')
+      .eq('user_id', userId)
+      .maybeSingle(),
+    db
+      .from('user_onboarding')
+      .select('selected_area, selected_topic, onboarding_step, draft_state')
+      .eq('user_id', userId)
+      .maybeSingle(),
+  ]);
+
+  const objectives = (objRes.data || []) as Objective[];
+  const activities = (actRes.data || []) as Activity[];
+  const resources = (resRes.data || []) as WeeklyResource[];
+  const objMap = new Map(objectives.map(o => [o.id, o]));
+
+  const challenges: Challenge[] = ((chRes.data || []) as Omit<Challenge, 'activities' | 'resources'>[]).map(ch => ({
+    ...ch,
+    objective: objMap.get(ch.objective_id),
+    activities: activities.filter(a => a.challenge_id === ch.id),
+    resources: resources.filter(r => r.challenge_id === ch.id),
+  }));
+
+  const gamification: UserGamification = (gamRes.data as UserGamification) || {
+    user_id: userId,
+    xp: 0,
+    level: 1,
+    current_streak: 0,
+    longest_streak: 0,
+    last_activity_date: null,
+  };
+
+  const rawDraftState = (onbRes.data?.draft_state || null) as ObjectiveDraftSession | null;
+  const onboardingDraft =
+    rawDraftState &&
+    rawDraftState.area &&
+    (rawDraftState.rawObjective ||
+      (rawDraftState.completedTurns && rawDraftState.completedTurns.length > 0) ||
+      rawDraftState.draft)
+      ? rawDraftState
+      : null;
+
+  return {
+    userCategories: (catRes.data || []) as UserCategory[],
+    objectives,
+    challenges,
+    activityLogs: (logsRes.data || []) as ActivityLog[],
+    diaryNotes: (notesRes.data || []) as DiaryNote[],
+    gamification,
+    onboardingDraft,
+  };
+}
+
+/** Creates a custom user category in conquo_obj.user_categories (+ Nueva Categoría) */
+export async function createUserCategoryInDb(
+  userId: string,
+  params: {
+    name: string;
+    description?: string;
+    icon?: string;
+    color?: string;
+    subtopicTitles?: string[];
+  }
+): Promise<{ category: UserCategory | null; error?: string }> {
+  const cleanName = params.name.trim();
+  const baseSlug = slugifyCategoryName(cleanName);
+  if (!baseSlug || baseSlug.length < 2) {
+    return { category: null, error: 'Ingresá un nombre válido para la categoría.' };
+  }
+  if (baseSlug === 'relaciones' || baseSlug === 'bienestar' || baseSlug === 'finanzas') {
+    return { category: null, error: 'Esa categoría principal ya existe en Conquo.' };
+  }
+
+  const subtopics: SubtopicOption[] = (params.subtopicTitles || [])
+    .map(t => t.trim())
+    .filter(Boolean)
+    .map((title, idx) => ({
+      id: `${baseSlug}_sub_${idx + 1}`,
+      title,
+      description: `Objetivos y acciones enfocadas en ${title.toLowerCase()}.`,
+    }));
+
+  const { data, error } = await conquoDb()
+    .from('user_categories')
+    .upsert(
+      {
+        user_id: userId,
+        slug: baseSlug,
+        name: cleanName,
+        description:
+          params.description?.trim() ||
+          `Objetivos y hábitos conscientes personalizados para ${cleanName}.`,
+        icon: params.icon || 'sparkle-star',
+        color: params.color || '#9664F4',
+        subtopics,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,slug' }
+    )
+    .select('id, user_id, slug, name, description, icon, color, subtopics, created_at')
+    .single();
+
+  if (error || !data) {
+    console.error('[Conquo Data] Error creando categoría:', error);
+    return { category: null, error: 'No se pudo guardar la categoría. Intentá nuevamente.' };
+  }
+
+  return { category: data as UserCategory };
+}
+
+/** Deletes a user-created custom category from conquo_obj.user_categories */
+export async function deleteUserCategoryInDb(categoryId: string): Promise<boolean> {
+  const { error } = await conquoDb().from('user_categories').delete().eq('id', categoryId);
+  return !error;
+}
+
+/** Awards (or deducts) XP and recomputes deterministic consecutive-day streaks via SQL RPC */
+export async function adjustUserXp(userId: string, deltaXp: number): Promise<UserGamification> {
+  const db = conquoDb();
+  const today = getLocalDateStr();
+
+  const { data: rpcGam, error: rpcErr } = await db.rpc('recompute_user_gamification', {
+    p_user_id: userId,
+    p_delta_xp: deltaXp,
+    p_reference_date: today,
+  });
+
+  if (!rpcErr && rpcGam) {
+    return rpcGam as UserGamification;
+  }
+
+  const { data: current } = await db
+    .from('user_gamification')
+    .select('user_id, xp, level, current_streak, longest_streak, last_activity_date')
+    .eq('user_id', userId)
+    .maybeSingle();
+
+  const prevXp = current?.xp || 0;
+  const nextXp = Math.max(0, prevXp + deltaXp);
+  const lvl = resolveLevelFromXp(nextXp).level;
+
+  const payload = {
+    user_id: userId,
+    xp: nextXp,
+    level: lvl,
+    current_streak: current?.current_streak || 0,
+    longest_streak: current?.longest_streak || 0,
+    last_activity_date: deltaXp > 0 ? today : (current?.last_activity_date || null),
+    updated_at: new Date().toISOString(),
+  };
+
+  const { data: saved } = await db
+    .from('user_gamification')
+    .upsert(payload, { onConflict: 'user_id' })
+    .select('user_id, xp, level, current_streak, longest_streak, last_activity_date')
+    .single();
+
+  return (saved as UserGamification) || payload;
+}
+
+/** Persists a newly created Objective + Challenge + Activities + Weekly Resources (+ Conqui interview log) atomically via SQL RPC */
+export async function createObjectiveAndChallenge(
+  userId: string,
+  params: {
+    area: AreaSlug;
+    topic: string;
+    rawObjective?: string;
+    interviewGreeting?: string;
+    interviewTurns?: InterviewTurnItem[];
+    draft: GeneratedChallengeDraft;
+  }
+): Promise<Challenge | null> {
+  const db = conquoDb();
+  const areaLabel = getAreaLabel(params.area);
+
+  const msgRows: {
+    role: 'user' | 'assistant';
+    content: string;
+    metadata: Record<string, unknown>;
+  }[] = [];
+
+  if (params.rawObjective) {
+    msgRows.push({
+      role: 'user',
+      content: `[${areaLabel} · ${params.topic}] ${params.rawObjective.trim()}`,
+      metadata: { step: 'raw_objective' },
+    });
+  }
+  if (params.interviewGreeting) {
+    msgRows.push({
+      role: 'assistant',
+      content: params.interviewGreeting,
+      metadata: { step: 'greeting' },
+    });
+  }
+  for (const turn of params.interviewTurns || []) {
+    msgRows.push({
+      role: 'assistant',
+      content: turn.question,
+      metadata: { step: `question_${turn.stepNumber}` },
+    });
+    msgRows.push({
+      role: 'user',
+      content: turn.answer,
+      metadata: { step: `answer_${turn.stepNumber}` },
+    });
+  }
+  if (params.draft.coachSummary) {
+    msgRows.push({
+      role: 'assistant',
+      content: params.draft.coachSummary,
+      metadata: { step: 'coach_summary' },
+    });
+  }
+
+  const { data: bundleData, error: rpcErr } = await db.rpc('create_objective_bundle', {
+    p_user_id: userId,
+    p_area: params.area,
+    p_topic: params.topic,
+    p_title: params.draft.title,
+    p_statement: params.draft.statement,
+    p_motivation: params.draft.motivation,
+    p_activities: params.draft.activities.map(a => ({
+      title: a.title,
+      description: a.description || null,
+      days_of_week: a.days_of_week,
+      target_per_week: a.target_per_week || a.days_of_week.length || 3,
+    })),
+    p_resources: params.draft.resources.map(r => ({
+      title: r.title,
+      content: r.content,
+    })),
+    p_messages: msgRows,
+  });
+
+  if (!rpcErr && bundleData?.challenge) {
+    return {
+      ...(bundleData.challenge as Omit<Challenge, 'activities' | 'resources'>),
+      objective: bundleData.objective as Objective,
+      activities: (bundleData.activities || []) as Activity[],
+      resources: (bundleData.resources || []) as WeeklyResource[],
+    };
+  }
+
+  console.error('[Conquo Data] Error en RPC create_objective_bundle:', rpcErr);
+  return null;
+}
+
+/** Upserts user's current objective area/topic selection step & in-progress draft in conquo_obj.user_onboarding */
+export async function upsertUserOnboardingProgress(
+  userId: string,
+  updates: {
+    selected_area?: AreaSlug;
+    selected_topic?: string;
+    onboarding_step?: number;
+    draft_state?: ObjectiveDraftSession | Record<string, never>;
+  }
+): Promise<UserOnboardingState | null> {
+  const { data, error } = await conquoDb()
+    .from('user_onboarding')
+    .upsert(
+      {
+        user_id: userId,
+        ...updates,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    )
+    .select('id, user_id, selected_area, selected_topic, onboarding_step, draft_state, updated_at')
+    .single();
+
+  if (error || !data) return null;
+  return data as UserOnboardingState;
+}
+
+/** Clears saved in-progress objective draft in conquo_obj.user_onboarding */
+export async function clearUserOnboardingDraft(userId: string): Promise<void> {
+  await upsertUserOnboardingProgress(userId, { draft_state: {} });
+}
+
+/** Graduates/completes a 4-week challenge (+200 XP) and marks parent objective completed */
+export async function completeChallengeInDb(
+  userId: string,
+  challengeId: string,
+  objectiveId?: string
+): Promise<{ ok: boolean; completedAt: string; gamification?: UserGamification }> {
+  const db = conquoDb();
+  const completedAt = new Date().toISOString();
+
+  const { error } = await db
+    .from('challenges')
+    .update({
+      status: 'completed',
+      completed_at: completedAt,
+      paused_at: null,
+      updated_at: completedAt,
+    })
+    .eq('id', challengeId);
+
+  if (error) return { ok: false, completedAt };
+
+  if (objectiveId) {
+    await db
+      .from('objectives')
+      .update({ status: 'completed', updated_at: completedAt })
+      .eq('id', objectiveId);
+  }
+
+  const gamification = await adjustUserXp(userId, 200);
+  return { ok: true, completedAt, gamification };
+}
+
+/**
+ * Centralized updater for conquo_obj.objectives (edit fields & pause/resume period).
+ * Optionally synchronizes linked challenges so Objective <-> Challenge stay 100% consistent.
+ */
+export async function updateObjectiveFields(
+  objectiveId: string,
+  updates: {
+    title?: string;
+    area?: AreaSlug;
+    topic?: string;
+    statement?: string;
+    motivation?: string | null;
+    status?: 'active' | 'paused' | 'completed';
+    pause_start?: string | null;
+    paused_until?: string | null;
+  },
+  options?: { syncChallenges?: boolean }
+): Promise<boolean> {
+  const db = conquoDb();
+  const nowIso = new Date().toISOString();
+  const payload: Record<string, unknown> = {
+    ...updates,
+    updated_at: nowIso,
+  };
+  if (updates.status === 'paused') payload.paused_at = nowIso;
+  if (updates.status === 'active') {
+    payload.paused_at = null;
+    if (updates.pause_start === undefined) payload.pause_start = null;
+    if (updates.paused_until === undefined) payload.paused_until = null;
+  }
+
+  const { error } = await db.from('objectives').update(payload).eq('id', objectiveId);
+  if (error) return false;
+
+  if (options?.syncChallenges) {
+    const chPayload: Record<string, unknown> = { updated_at: nowIso };
+    if (updates.area !== undefined) chPayload.area = updates.area;
+    if (updates.status !== undefined) {
+      chPayload.status = updates.status;
+      if (updates.status === 'paused') {
+        chPayload.paused_at = nowIso;
+        chPayload.pause_start = updates.pause_start ?? null;
+        chPayload.paused_until = updates.paused_until ?? null;
+      } else if (updates.status === 'active') {
+        chPayload.paused_at = null;
+        chPayload.pause_start = null;
+        chPayload.paused_until = null;
+      }
+    }
+    if (Object.keys(chPayload).length > 1) {
+      await db.from('challenges').update(chPayload).eq('objective_id', objectiveId);
+    }
+  }
+
+  return true;
+}
+
+/** Update challenge fields (title, area, duration, pause status/period) & linked objective fields (Flows 7 & 8) */
+export async function updateChallengeFields(
+  challengeId: string,
+  updates: {
+    title?: string;
+    area?: AreaSlug;
+    duration_weeks?: number;
+    status?: 'active' | 'paused' | 'completed';
+    pause_start?: string | null;
+    paused_until?: string | null;
+  },
+  objectiveUpdate?: {
+    objectiveId: string;
+    title?: string;
+    area?: AreaSlug;
+    topic?: string;
+    statement?: string;
+    motivation?: string | null;
+    status?: 'active' | 'paused' | 'completed';
+    pause_start?: string | null;
+    paused_until?: string | null;
+  }
+): Promise<boolean> {
+  const db = conquoDb();
+  const nowIso = new Date().toISOString();
+  const payload: Record<string, unknown> = {
+    ...updates,
+    updated_at: nowIso,
+  };
+  if (updates.status === 'paused') payload.paused_at = nowIso;
+  if (updates.status === 'active') {
+    payload.paused_at = null;
+    if (updates.pause_start === undefined) payload.pause_start = null;
+    if (updates.paused_until === undefined) payload.paused_until = null;
+  }
+
+  const { error } = await db
+    .from('challenges')
+    .update(payload)
+    .eq('id', challengeId);
+
+  if (error) return false;
+
+  if (objectiveUpdate?.objectiveId) {
+    const { objectiveId, ...restObj } = objectiveUpdate;
+    if (Object.keys(restObj).length > 0) {
+      const okObj = await updateObjectiveFields(objectiveId, restObj, { syncChallenges: false });
+      if (!okObj) return false;
+    }
+  }
+
+  return true;
+}
+
+/** Centralized archival/deletion for an Objective (and any linked challenges) — Flow 9 */
+export async function deleteObjectiveById(
+  objectiveId: string,
+  cancellationReason?: string
+): Promise<boolean> {
+  const db = conquoDb();
+  await db.from('challenges').delete().eq('objective_id', objectiveId);
+
+  const trimmedReason = cancellationReason?.trim();
+  if (trimmedReason) {
+    const nowIso = new Date().toISOString();
+    const { error } = await db
+      .from('objectives')
+      .update({
+        status: 'archived',
+        cancellation_reason: trimmedReason,
+        archived_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq('id', objectiveId);
+    return !error;
+  }
+
+  const { error } = await db.from('objectives').delete().eq('id', objectiveId);
+  return !error;
+}
+
+/** Deletes active challenge and archives (with exit reason) or deletes its parent objective — Flow 9 */
+export async function deleteChallengeById(
+  challengeId: string,
+  objectiveId?: string,
+  cancellationReason?: string
+): Promise<boolean> {
+  const db = conquoDb();
+  const { error } = await db.from('challenges').delete().eq('id', challengeId);
+  if (error) return false;
+
+  if (objectiveId) {
+    // Only archive/delete parent objective if no sibling challenges remain under it
+    const { count } = await db
+      .from('challenges')
+      .select('id', { count: 'exact', head: true })
+      .eq('objective_id', objectiveId);
+
+    if (!count || count === 0) {
+      return deleteObjectiveById(objectiveId, cancellationReason);
+    }
+  }
+  return true;
+}
+
+/** Toggles completion of a 4-week roadmap resource in conquo_obj.weekly_resources (+20/-20 XP) */
+export async function toggleWeeklyResourceCompleted(
+  userId: string,
+  resourceId: string,
+  nextCompleted: boolean
+): Promise<{ ok: boolean; gamification?: UserGamification }> {
+  const { error } = await conquoDb()
+    .from('weekly_resources')
+    .update({ is_completed: nextCompleted })
+    .eq('id', resourceId);
+
+  if (error) return { ok: false };
+  const gamification = await adjustUserXp(userId, nextCompleted ? 20 : -20);
+  return { ok: true, gamification };
+}
+
+/** Creates a support/help ticket in conquo_obj.support_tickets — Flow 18 SOPORTE & Mi Perfil */
+export async function createSupportTicketInDb(
+  userId: string,
+  params: {
+    subject: string;
+    message: string;
+    attachment_name?: string | null;
+    attachment_url?: string | null;
+  }
+): Promise<SupportTicket | null> {
+  const { data, error } = await conquoDb()
+    .from('support_tickets')
+    .insert({
+      user_id: userId,
+      subject: params.subject.trim(),
+      message: params.message.trim(),
+      attachment_name: params.attachment_name || null,
+      attachment_url: params.attachment_url || null,
+      status: 'open',
+    })
+    .select('id, user_id, subject, message, attachment_name, attachment_url, status, created_at')
+    .single();
+
+  if (error || !data) {
+    console.error('[Conquo Data] Error creando ticket de soporte:', error);
+    return null;
+  }
+  return data as SupportTicket;
+}
+
+/** Adds a new activity to an existing challenge — Flow 4 */
+export async function addActivityToChallenge(
+  userId: string,
+  challengeId: string,
+  params: {
+    title: string;
+    days_of_week: number[];
+    description?: string | null;
+    scheduled_time?: string | null;
+    sortOrder?: number;
+  }
+): Promise<Activity | null> {
+  const { data, error } = await conquoDb()
+    .from('activities')
+    .insert({
+      user_id: userId,
+      challenge_id: challengeId,
+      title: params.title.trim(),
+      description: params.description?.trim() || null,
+      frequency_type: 'weekly',
+      days_of_week: params.days_of_week,
+      target_per_week: params.days_of_week.length || 3,
+      scheduled_time: params.scheduled_time || null,
+      status: 'active',
+      sort_order: params.sortOrder ?? 99,
+    })
+    .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, sort_order, created_at')
+    .single();
+
+  if (error || !data) return null;
+  return data as Activity;
+}
+
+/** Pause, reactivate, or edit an individual activity — Flow 10 */
+export async function updateActivityStatus(
+  activityId: string,
+  status: 'active' | 'paused',
+  period?: { pause_start?: string | null; paused_until?: string | null }
+): Promise<boolean> {
+  return updateActivityFields(activityId, {
+    status,
+    pause_start: status === 'active' ? null : period?.pause_start ?? null,
+    paused_until: status === 'active' ? null : period?.paused_until ?? null,
+  });
+}
+
+export async function updateActivityFields(
+  activityId: string,
+  updates: {
+    title?: string;
+    description?: string | null;
+    days_of_week?: number[];
+    scheduled_time?: string | null;
+    status?: 'active' | 'paused';
+    pause_start?: string | null;
+    paused_until?: string | null;
+  }
+): Promise<boolean> {
+  const payload: Record<string, unknown> = {
+    ...updates,
+    updated_at: new Date().toISOString(),
+  };
+  if (updates.days_of_week) {
+    payload.target_per_week = updates.days_of_week.length || 1;
+  }
+  const { error } = await conquoDb()
+    .from('activities')
+    .update(payload)
+    .eq('id', activityId);
+  return !error;
+}
+
+export async function deleteActivityById(activityId: string): Promise<boolean> {
+  const { error } = await conquoDb().from('activities').delete().eq('id', activityId);
+  return !error;
+}
+
+/** Saves or updates "Mis reseñas" note for a daily activity log — Flow 11 */
+export async function saveActivityReviewNote(params: {
+  userId: string;
+  challengeId: string;
+  activityId: string;
+  logDate: string;
+  notes: string;
+}): Promise<ActivityLog | null> {
+  const { data } = await conquoDb()
+    .from('activity_logs')
+    .upsert(
+      {
+        user_id: params.userId,
+        challenge_id: params.challengeId,
+        activity_id: params.activityId,
+        log_date: params.logDate,
+        completed: true,
+        notes: params.notes.trim(),
+        completed_at: new Date().toISOString(),
+      },
+      { onConflict: 'activity_id,log_date' }
+    )
+    .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
+    .single();
+
+  return (data as ActivityLog) || null;
+}
+
+/** Toggle daily activity completion on a given YYYY-MM-DD date — Flow 11 & Flow 12 */
+export async function toggleActivityLogForDate(params: {
+  userId: string;
+  challengeId: string;
+  activityId: string;
+  logDate: string;
+  currentlyCompleted: boolean;
+}): Promise<{ log: ActivityLog | null; gamification: UserGamification }> {
+  const db = conquoDb();
+  const today = getLocalDateStr();
+
+  // Guard against completing habits in the future
+  if (params.logDate > today && !params.currentlyCompleted) {
+    const gamification = await adjustUserXp(params.userId, 0);
+    return { log: null, gamification };
+  }
+
+  if (params.currentlyCompleted) {
+    await db
+      .from('activity_logs')
+      .delete()
+      .eq('activity_id', params.activityId)
+      .eq('log_date', params.logDate);
+
+    const gamification = await adjustUserXp(params.userId, -50);
+    return { log: null, gamification };
+  }
+
+  const { data } = await db
+    .from('activity_logs')
+    .upsert(
+      {
+        user_id: params.userId,
+        challenge_id: params.challengeId,
+        activity_id: params.activityId,
+        log_date: params.logDate,
+        completed: true,
+        completed_at: new Date().toISOString(),
+      },
+      { onConflict: 'activity_id,log_date' }
+    )
+    .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
+    .single();
+
+  const gamification = await adjustUserXp(params.userId, 50);
+  return { log: (data as ActivityLog) || null, gamification };
+}
+
+/** Creates a Guided or Flash Diary Note in conquo_obj.diary_notes — Flows 13, 14, 15 */
+export async function createDiaryNoteInDb(
+  userId: string,
+  params: {
+    note_type: 'guided' | 'flash';
+    category: AreaLabel | null;
+    title?: string;
+    content?: string;
+    answers?: Record<string, string>;
+    intensity?: 'baja' | 'media' | 'alta' | null;
+    note_date?: string;
+  }
+): Promise<{ note: DiaryNote | null; gamification?: UserGamification }> {
+  const { data, error } = await conquoDb()
+    .from('diary_notes')
+    .insert({
+      user_id: userId,
+      note_type: params.note_type,
+      category: params.category,
+      title: params.title || null,
+      content: params.content || null,
+      answers: params.answers || {},
+      intensity: params.intensity || null,
+      note_date: params.note_date || getLocalDateStr(),
+    })
+    .select('id, user_id, note_type, category, title, content, answers, intensity, is_favorite, note_date, created_at')
+    .single();
+
+  if (error || !data) {
+    console.error('[Conquo Data] Error guardando nota:', error);
+    return { note: null };
+  }
+
+  const gamification = await adjustUserXp(userId, 30);
+  return { note: data as DiaryNote, gamification };
+}
+
+/** Updates a Diary Note (e.g. categorizing a Flash Note, tags, or toggling Favorite) */
+export async function updateDiaryNoteFields(
+  noteId: string,
+  updates: {
+    category?: AreaLabel | null;
+    is_favorite?: boolean;
+    title?: string;
+    content?: string;
+    answers?: Record<string, string>;
+  }
+): Promise<boolean> {
+  const { error } = await conquoDb()
+    .from('diary_notes')
+    .update({ ...updates, updated_at: new Date().toISOString() })
+    .eq('id', noteId);
+  return !error;
+}
+
+/** Deletes a Diary Note */
+export async function deleteDiaryNoteById(noteId: string): Promise<boolean> {
+  const { error } = await conquoDb().from('diary_notes').delete().eq('id', noteId);
+  return !error;
+}
+
+/** Loads or creates the user's primary Conqui IA conversation & messages — Flows 17 & 18 */
+export async function loadOrCreateConquiChat(
+  userId: string,
+  firstName: string
+): Promise<{ conversationId: string; messages: ConquiMessage[] }> {
+  const db = conquoDb();
+
+  const { data: convs } = await db
+    .from('conqui_conversations')
+    .select('id, topic')
+    .eq('user_id', userId)
+    .order('updated_at', { ascending: false })
+    .limit(10);
+
+  const generalConv = (convs || []).find(
+    c => !c.topic || c.topic === 'chat_general'
+  );
+
+  let conversationId = generalConv?.id as string | undefined;
+
+  if (!conversationId) {
+    const { data: created } = await db
+      .from('conqui_conversations')
+      .insert({ user_id: userId, title: 'Chat con Conqui', topic: 'chat_general' })
+      .select('id')
+      .single();
+    conversationId = created?.id;
+  }
+
+  if (!conversationId) {
+    return { conversationId: '', messages: [] };
+  }
+
+  const { data: existingMsgs } = await db
+    .from('conqui_messages')
+    .select('id, conversation_id, user_id, role, content, created_at')
+    .eq('conversation_id', conversationId)
+    .order('created_at', { ascending: true });
+
+  if (existingMsgs && existingMsgs.length > 0) {
+    return { conversationId, messages: existingMsgs as ConquiMessage[] };
+  }
+
+  const greeting = `Qué lindo tenerte acá, ${firstName}. 🚀✨\n\nSoy Conqui, la IA experta en objetivos conscientes de Conquo. Mi misión es pasarte en limpio las ideas, ordenar el caos y diseñar desafíos que funcionen de verdad. 🧠💼\n\nTraé lo que tengas en mente y hablemos de corrido... ¡Podés preguntarme lo que quieras! 💬👇`;
+
+  const { data: seeded } = await db
+    .from('conqui_messages')
+    .insert({
+      conversation_id: conversationId,
+      user_id: userId,
+      role: 'assistant',
+      content: greeting,
+    })
+    .select('id, conversation_id, user_id, role, content, created_at')
+    .single();
+
+  return {
+    conversationId,
+    messages: seeded ? [seeded as ConquiMessage] : [],
+  };
+}
+
+/** Sends a message to Conqui IA (persisting both user & Gemini reply in conquo_obj.conqui_messages) */
+export async function sendMessageToConqui(params: {
+  userId: string;
+  firstName: string;
+  conversationId: string;
+  text: string;
+  history: ConquiMessage[];
+  challenges?: Challenge[];
+  gamification?: UserGamification;
+  recentDiarySummary?: string;
+}): Promise<{ userMsg: ConquiMessage | null; assistantMsg: ConquiMessage | null }> {
+  const db = conquoDb();
+
+  const { data: userMsg } = await db
+    .from('conqui_messages')
+    .insert({
+      conversation_id: params.conversationId,
+      user_id: params.userId,
+      role: 'user',
+      content: params.text.trim(),
+    })
+    .select('id, conversation_id, user_id, role, content, created_at')
+    .single();
+
+  const replyText = await generateConquiChatReply({
+    firstName: params.firstName,
+    text: params.text,
+    history: params.history,
+    challenges: params.challenges,
+    gamification: params.gamification,
+    recentDiarySummary: params.recentDiarySummary,
+  });
+
+  const { data: assistantMsg } = await db
+    .from('conqui_messages')
+    .insert({
+      conversation_id: params.conversationId,
+      user_id: params.userId,
+      role: 'assistant',
+      content: replyText,
+    })
+    .select('id, conversation_id, user_id, role, content, created_at')
+    .single();
+
+  await db
+    .from('conqui_conversations')
+    .update({ updated_at: new Date().toISOString() })
+    .eq('id', params.conversationId);
+
+  return {
+    userMsg: (userMsg as ConquiMessage) || null,
+    assistantMsg: (assistantMsg as ConquiMessage) || null,
+  };
+}

@@ -1,0 +1,36 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Dependencies & Build
+node_modules
+dist
+dist-ssr
+
+# Environment variables (never commit real credentials)
+.env
+.env.*
+*.local
+!.env.example
+
+# Vercel, Supabase temp & Design reference exports
+.vercel
+supabase/.temp
+scratch/
+public/images/diseño/
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
