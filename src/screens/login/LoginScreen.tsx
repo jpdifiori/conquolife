@@ -3,6 +3,7 @@ import { BottomSheet } from '../../components/BottomSheet';
 import { Button } from '../../components/Button';
 import { TextInput } from '../../components/TextInput';
 import { Icon } from '../../components/Icon';
+import { InstallAppCta } from '../../components/InstallAppBanner';
 import { runDirectionalViewTransition } from '../../lib/motion';
 import {
   clearRememberedEmail,
@@ -194,6 +195,8 @@ export function LoginScreen({
               Crear cuenta
             </button>
           </p>
+
+          <InstallAppCta variant="sheet" id="btn-install-app-login" />
         </BottomSheet>
       </div>
     );
@@ -346,6 +349,8 @@ export function LoginScreen({
             </p>
           </div>
         </form>
+
+        <InstallAppCta variant="sheet" id="btn-install-app-login" />
       </BottomSheet>
     </div>
   );

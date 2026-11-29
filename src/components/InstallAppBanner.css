@@ -1,0 +1,290 @@
+/* ==========================================================================
+   PWA Mobile Install Button & Native <dialog> Guided Sheet
+   ========================================================================== */
+
+/* Splash / Welcome floating bottom pill */
+.pwa-install-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+}
+
+.pwa-install-pill[aria-disabled="true"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.pwa-install-pill:active {
+  transform: scale(0.96);
+}
+
+.pwa-install-pill--splash {
+  position: absolute;
+  left: 50%;
+  bottom: calc(22px + var(--sab));
+  transform: translateX(-50%);
+  z-index: 12;
+  white-space: nowrap;
+  padding: 11px 20px;
+  background: rgba(26, 26, 26, 0.92);
+  color: #D1FF74;
+  border: 1.5px solid #D1FF74;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(8px);
+}
+
+.pwa-install-pill--splash:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+.pwa-install-pill--sheet {
+  width: 100%;
+  margin-top: 10px;
+  padding: 11px 18px;
+  background: #F6F0FF;
+  color: #1A1A1A;
+  border: 1.5px solid #D2B3FF;
+}
+
+.pwa-install-pill__emoji {
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* Mi Perfil dedicated install card row */
+.pwa-install-profile-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 20px;
+  border: 1.5px solid #D2B3FF;
+  background: linear-gradient(135deg, #1A1A1A 0%, #2B1F42 100%);
+  color: #FFFFFF;
+  cursor: pointer;
+  text-align: left;
+  box-shadow: 0 8px 22px rgba(26, 26, 26, 0.12);
+  transition: transform 0.15s ease;
+}
+
+.pwa-install-profile-row:active {
+  transform: scale(0.985);
+}
+
+.pwa-install-profile-row__left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.pwa-install-profile-row__badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: rgba(209, 255, 116, 0.16);
+  border: 1px solid rgba(209, 255, 116, 0.45);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.pwa-install-profile-row__texts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pwa-install-profile-row__texts strong {
+  font-family: var(--font-poppins);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.pwa-install-profile-row__texts span {
+  font-family: var(--font-noto-sans);
+  font-size: 11.5px;
+  color: #DFC9FF;
+}
+
+.pwa-install-profile-row__cta {
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: #D1FF74;
+  color: #1A1A1A;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+/* Native <dialog> Guided Sheet (MANDATORY scroll containment per dialog guide) */
+.pwa-guide-dialog {
+  border: none;
+  padding: 0;
+  margin: auto auto 0 auto;
+  width: min(100%, 430px);
+  max-width: 430px;
+  background: transparent;
+  color: #1A1A1A;
+}
+
+.pwa-guide-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+.pwa-guide-dialog::backdrop {
+  background: rgba(26, 26, 26, 0.56);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.pwa-guide-card {
+  background: #FFFFFF;
+  border-radius: 28px 28px 0 0;
+  padding: 22px 22px calc(24px + var(--sab));
+  box-shadow: 0 -12px 36px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.pwa-guide-card__header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.pwa-guide-card__app-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(26, 26, 26, 0.18);
+}
+
+.pwa-guide-card__title {
+  font-family: var(--font-noto-serif);
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1.25;
+  color: #1A1A1A;
+  margin: 0 0 4px;
+}
+
+.pwa-guide-card__subtitle {
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #555555;
+  margin: 0;
+}
+
+.pwa-guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pwa-guide-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: #F8F4FF;
+  border: 1px solid #E7D8FF;
+}
+
+.pwa-guide-step__num {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #1A1A1A;
+  color: #D1FF74;
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.pwa-guide-step__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.pwa-guide-step__body strong {
+  font-family: var(--font-poppins);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1A1A1A;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pwa-guide-step__body span {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  color: #4A4A4A;
+}
+
+.pwa-guide-inline-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: #FFFFFF;
+  border: 1px solid #D2B3FF;
+  color: #6B3FE0;
+}
+
+.pwa-guide-card__footer {
+  margin: 2px 0 0;
+}
+
+.pwa-guide-card__close-btn {
+  width: 100%;
+  height: 48px;
+  border: none;
+  border-radius: 999px;
+  background: #1A1A1A;
+  color: #FFFFFF;
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.pwa-guide-card__close-btn:focus-visible,
+.pwa-install-pill:focus-visible,
+.pwa-install-profile-row:focus-visible {
+  outline: 2.5px solid #7B4CE2;
+  outline-offset: 2px;
+}

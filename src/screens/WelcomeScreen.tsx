@@ -1,3 +1,4 @@
+import { InstallAppCta } from '../components/InstallAppBanner';
 import './WelcomeScreen.css';
 
 interface WelcomeScreenProps {
@@ -13,6 +14,7 @@ export function WelcomeScreen({ onNext }: WelcomeScreenProps) {
         className="screen-bg-img"
         draggable={false}
       />
+      <InstallAppCta variant="splash" id="btn-install-app-welcome" />
     </div>
   );
 }

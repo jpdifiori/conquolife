@@ -2,7 +2,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import './styles/animations.css';
+import { initPwaInstallListeners } from './lib/pwa-install';
 import { App } from './App';
+
+initPwaInstallListeners();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

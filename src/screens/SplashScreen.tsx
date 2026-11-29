@@ -1,3 +1,4 @@
+import { InstallAppCta } from '../components/InstallAppBanner';
 import './SplashScreen.css';
 
 interface SplashScreenProps {
@@ -27,6 +28,7 @@ export function SplashScreen({ onNext, onLogin }: SplashScreenProps) {
           Iniciar sesión
         </button>
       )}
+      <InstallAppCta variant="splash" id="btn-install-app-splash" />
     </div>
   );
 }

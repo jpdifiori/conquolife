@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Icon } from '../../components/Icon';
+import { InstallAppCta } from '../../components/InstallAppBanner';
 import { Modal } from '../../components/Modal';
 import { ConquiTab } from './tabs/ConquiTab';
 import { animateElementClose } from '../../lib/motion';
@@ -620,6 +621,8 @@ export function ProfileScreen({
         </div>
 
         <h2 className="profile-screen__name">{fullName}</h2>
+
+        <InstallAppCta variant="profile" id="btn-install-app-profile" />
 
         {isAccountPaused && (
           <div className="profile-screen__paused-banner" role="status">
