@@ -1,10 +1,23 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string;
+export const SUPABASE_URL = (
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
+  (import.meta.env.NEXT_PUBLIC_SUPABASE_URL as string | undefined) ||
+  ''
+)
+  .trim()
+  .replace(/\/$/, '');
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.warn('[Conquo] Faltan VITE_SUPABASE_URL o VITE_SUPABASE_ANON_KEY en .env.local');
+export const SUPABASE_ANON_KEY = (
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
+  (import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string | undefined) ||
+  ''
+).trim();
+
+if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+  console.warn(
+    '[Conquo] Faltan VITE_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_URL o ANON_KEY en el entorno'
+  );
 }
 
 export const INITIAL_BOOT_SEARCH =
@@ -16,7 +29,7 @@ const isOAuthBridgeCallback =
   typeof window !== 'undefined' &&
   new URLSearchParams(window.location.search).get('oauth_bridge') === 'prod';
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,

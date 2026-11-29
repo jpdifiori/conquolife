@@ -7,6 +7,8 @@ import type { User } from '@supabase/supabase-js';
 import {
   supabase,
   conquoDb,
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
   INITIAL_BOOT_HASH,
   INITIAL_BOOT_SEARCH,
 } from '../lib/supabase';
@@ -20,8 +22,6 @@ const REMEMBER_PREF_KEY = 'conquo_remember_email_enabled';
 const PENDING_OAUTH_FLOW_KEY = 'conquo_pending_oauth_flow';
 const PROD_GOOGLE_OAUTH_ORIGIN = 'https://nzgytmmuevkusjceehbn.supabase.co';
 
-const SUPABASE_URL = ((import.meta.env.VITE_SUPABASE_URL as string) || '').replace(/\/$/, '');
-const SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string) || '';
 let oauthBootConsumed = false;
 let oauthCallbackInProgress = false;
 let cachedOAuthStartedAt = 0;
