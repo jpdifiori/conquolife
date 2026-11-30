@@ -1217,8 +1217,8 @@ export function HomeScreen({
       {/* Accessible Top-Layer Toast Stack (popover="manual") */}
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
 
-      {/* White Rounded Conqui Peek Handle Bar Above BottomNav (Figma 2198:176642) */}
-      {!showProfile && activeTab === 'inicio' && !creatorLaunch && (
+      {/* White Rounded Conqui Peek Handle Bar Above BottomNav (Figma 2198:176642 & Mi Diario) */}
+      {!showProfile && (activeTab === 'inicio' || activeTab === 'diario') && !creatorLaunch && (
         <button
           type="button"
           className="home-conqui-peek"

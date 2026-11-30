@@ -549,38 +549,40 @@ export function DiarioTab({
         </section>
       )}
 
-      {/* Hand-drawn lavender outline clouds (Figma home-diario.png) */}
+      {/* Hand-drawn lavender outline clouds (Figma home-diario.png exact match) */}
       <div className="diario-tab__clouds" aria-hidden="true">
-        <svg viewBox="0 0 393 380" fill="none" className="diario-tab__cloud-svg">
+        <svg
+          viewBox="0 0 393 430"
+          fill="none"
+          preserveAspectRatio="xMidYMin meet"
+          className="diario-tab__cloud-svg"
+        >
+          {/* Main upper-left lavender cloud with inner loop */}
           <path
-            d="M-18 68C16 26 88 22 118 64C144 36 206 42 218 98C258 76 306 106 298 158C290 212 222 232 146 218C118 192 84 198 92 230C102 260 32 276 -22 248"
-            stroke="#E0C7FF"
-            strokeWidth="26"
+            d="M-16 48C14 8 82 2 118 46C146 14 218 20 226 78C268 58 314 92 304 148C294 204 222 222 138 208C104 202 88 168 106 152C124 136 144 162 124 198C104 234 38 250 -18 222"
+            stroke="#DEC2FF"
+            strokeWidth="25"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+          {/* Lower-right medium cloud */}
           <path
-            d="M52 332C44 298 72 272 98 286C114 264 146 268 154 292C176 280 198 302 186 334"
-            stroke="#EFE3FF"
-            strokeWidth="12"
+            d="M238 398C216 352 226 266 278 278C294 234 358 228 378 272C402 258 422 292 406 336C392 376 356 392 342 342C326 388 286 404 274 352"
+            stroke="#ECD9FF"
+            strokeWidth="20"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
+          {/* Lower-left soft cloud */}
           <path
-            d="M236 336C220 278 272 226 320 256C344 220 392 226 408 272C388 318 356 344 338 298C318 338 282 350 268 304"
-            stroke="#ECE0FF"
-            strokeWidth="16"
+            d="M58 382C40 344 58 296 96 308C112 280 156 284 166 314C192 302 206 338 188 380"
+            stroke="#F2E6FF"
+            strokeWidth="13"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
         </svg>
       </div>
-
-      {notes.length === 0 && (
-        <div className="diario-tab__peek-sheet" aria-hidden="true">
-          <div className="diario-tab__peek-pill" />
-        </div>
-      )}
 
       {/* ====================================================================
           NOTE CREATION WIZARD SHEET (Figma Flow 13: flow_13_s3..s8.png)

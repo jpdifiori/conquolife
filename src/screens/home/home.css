@@ -14,6 +14,8 @@
 
 .home-content {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overflow-x: hidden;
   padding-bottom: 126px; /* Space for Conqui Peek Sheet + BottomNav */
@@ -26,6 +28,10 @@
 }
 
 .home-tab-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   min-height: 100%;
 }
 
@@ -293,14 +299,18 @@
    ====================================================================== */
 
 .diario-tab {
+  flex: 1;
+  width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 28px 20px 40px;
+  padding: 28px 20px 146px;
+  margin-bottom: -126px;
   gap: 24px;
   position: relative;
   min-height: 100%;
   overflow: hidden;
+  background: linear-gradient(180deg, #F6EEFF 0%, #FAF5FF 55%, #FFFFFF 100%);
 }
 
 .diario-tab__heading {
@@ -1652,7 +1662,7 @@
 
 .diario-tab__clouds {
   position: absolute;
-  top: 195px;
+  top: 178px;
   left: 0;
   right: 0;
   bottom: 0;
@@ -1664,6 +1674,7 @@
 .diario-tab__cloud-svg {
   width: 100%;
   height: auto;
+  display: block;
 }
 
 .diario-tab__peek-sheet {
@@ -3676,6 +3687,11 @@
 .diario-tab > .obj-sheet-backdrop {
   position: fixed;
   inset: 0;
+  z-index: 66;
+}
+
+.home-screen:has(.diario-tab > .obj-sheet-backdrop) .home-conqui-peek {
+  display: none;
 }
 
 .fig-diary-sheet {
