@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { Icon } from '../../components/Icon';
 import { InstallAppCta } from '../../components/InstallAppBanner';
+import { identifyClientDevice } from '../../lib/pwa-install';
 import { Modal } from '../../components/Modal';
 import { ConquiTab } from './tabs/ConquiTab';
 import { animateElementClose } from '../../lib/motion';
@@ -21,6 +22,8 @@ import {
   getMonthCalendarGrid,
   parseLocalDate,
   shiftDateByDays,
+  SUBSCRIPTION_BENEFITS,
+  SUBSCRIPTION_PLANS,
   type Challenge,
   type ConquoUser,
   type SubscriptionPlanId,
@@ -153,7 +156,7 @@ const FAQ_CATEGORIES: { id: string; title: string; items: { q: string; a: string
     items: [
       {
         q: '¿Qué diferencia hay entre el plan Mensual y el Anual?',
-        a: 'Ambos planes desbloquean desafíos ilimitados, Conqui IA 24/7 y analíticas completas. El plan Anual ($164.99) incluye un ahorro del 10 % frente al pago mensual ($14.99).',
+        a: `Ambos planes desbloquean objetivos, desafíos y tareas puntuales ilimitadas, Conqui IA 24/7 y analíticas completas. El plan Anual (${SUBSCRIPTION_PLANS.annual.currencyCode} ${SUBSCRIPTION_PLANS.annual.priceFormatted}/año) incluye un ahorro del ${SUBSCRIPTION_PLANS.annual.savingsPct} % frente al pago mensual (${SUBSCRIPTION_PLANS.monthly.currencyCode} ${SUBSCRIPTION_PLANS.monthly.priceFormatted}/mes).`,
       },
       {
         q: '¿Qué pasa con mi suscripción si pauso mi cuenta?',
@@ -195,13 +198,6 @@ const FAQ_CATEGORIES: { id: string; title: string; items: { q: string; a: string
       },
     ],
   },
-];
-
-const PLAN_BENEFITS = [
-  'Objetivos y desafíos conscientes ilimitados',
-  'Acompañamiento personalizado 24/7 con Conqui IA',
-  'Diario emocional guiado y notas instantáneas',
-  'Métricas de progreso, niveles y exportación a calendario',
 ];
 
 function SectionBrushBadge({ label, compact = false }: { label: string; compact?: boolean }) {
@@ -718,7 +714,9 @@ export function ProfileScreen({
             <span className="profile-screen__row-label">Suscripción</span>
             {user?.subscription_plan && user.subscription_plan !== 'free' && (
               <span className="profile-screen__row-pill">
-                {user.subscription_plan === 'annual' ? 'Anual' : 'Mensual'}
+                {user.subscription_plan === 'annual'
+                  ? `Anual · USD ${SUBSCRIPTION_PLANS.annual.priceFormatted}`
+                  : `Mensual · USD ${SUBSCRIPTION_PLANS.monthly.priceFormatted}`}
               </span>
             )}
             <Icon name="arrow-right" size={18} className="profile-screen__row-arrow" />
@@ -769,8 +767,24 @@ export function ProfileScreen({
         {/* Section 2: APLICACIÓN */}
         <SectionBrushBadge label="APLICACIÓN" compact />
 
-        {/* Card 4: Política de privacidad / Condiciones del servicio */}
+        {/* Card 4: Dispositivo actual / Política de privacidad / Condiciones del servicio */}
         <div className="profile-screen__card">
+          <div
+            className="profile-screen__row"
+            id="profile-device-row"
+            style={{ cursor: 'default' }}
+          >
+            <span className="profile-screen__row-label">Dispositivo actual</span>
+            <span className="profile-screen__row-pill">
+              {(() => {
+                const dev = identifyClientDevice();
+                return `${dev.label}${dev.isStandalone ? ' · App' : ''}`;
+              })()}
+            </span>
+          </div>
+
+          <div className="profile-screen__divider" />
+
           <button
             type="button"
             className="profile-screen__row"
@@ -1597,7 +1611,8 @@ export function ProfileScreen({
               Elegí un <strong>plan.</strong>
             </h3>
             <p className="profile-sheet__subtitle">
-              Sumate al plan que mejor se adapte a tu momento actual.
+              Sumate al plan que mejor se adapte a tu momento actual. Precios expresados en dólares
+              (USD).
             </p>
 
             <form
@@ -1607,6 +1622,7 @@ export function ProfileScreen({
                 if (!resolvedUserId || saving) return;
                 setSaving(true);
                 const nextPlan: SubscriptionPlanId = selectedPlan;
+                const planDef = SUBSCRIPTION_PLANS[selectedPlan];
                 const updated = await updateConquoUserProfile(resolvedUserId, {
                   subscription_plan: nextPlan,
                 });
@@ -1619,7 +1635,9 @@ export function ProfileScreen({
                     message: (
                       <>
                         Activaste el plan{' '}
-                        <strong>{nextPlan === 'annual' ? 'Anual' : 'Mensual'}.</strong>
+                        <strong>
+                          {planDef.name} (USD {planDef.priceFormatted}).
+                        </strong>
                       </>
                     ),
                     icon: 'check-circle',
@@ -1647,12 +1665,18 @@ export function ProfileScreen({
                       checked={selectedPlan === 'monthly'}
                       onChange={() => setSelectedPlan('monthly')}
                     />
+                    <span className="profile-plan-card__currency">USD</span>
                   </div>
-                  <div className="profile-plan-card__price">$14.99</div>
-                  <div className="profile-plan-card__period">Mensual</div>
+                  <div className="profile-plan-card__price">
+                    {SUBSCRIPTION_PLANS.monthly.priceFormatted}
+                  </div>
+                  <div className="profile-plan-card__period">
+                    {SUBSCRIPTION_PLANS.monthly.periodLabel}
+                  </div>
+                  <div className="profile-plan-card__note">Por mes · sin permanencia</div>
                 </label>
 
-                {/* Plan Anual (Lime card + Ahorra 10% + MEJOR OPCIÓN) */}
+                {/* Plan Anual (Lime card + Ahorra 13% + MEJOR OPCIÓN) */}
                 <label
                   htmlFor="plan-annual"
                   className={`profile-plan-card profile-plan-card--annual ${
@@ -1668,11 +1692,22 @@ export function ProfileScreen({
                       checked={selectedPlan === 'annual'}
                       onChange={() => setSelectedPlan('annual')}
                     />
-                    <span className="profile-plan-card__save-badge">Ahorra 10%</span>
+                    <span className="profile-plan-card__save-badge">
+                      {SUBSCRIPTION_PLANS.annual.savingsBadge}
+                    </span>
                   </div>
-                  <div className="profile-plan-card__price">$164.99</div>
-                  <div className="profile-plan-card__period">Anual</div>
-                  <div className="profile-plan-card__best-banner">MEJOR OPCIÓN</div>
+                  <div className="profile-plan-card__price">
+                    {SUBSCRIPTION_PLANS.annual.priceFormatted}
+                  </div>
+                  <div className="profile-plan-card__period">
+                    {SUBSCRIPTION_PLANS.annual.periodLabel} · USD
+                  </div>
+                  <div className="profile-plan-card__note">
+                    Equivale a {SUBSCRIPTION_PLANS.annual.monthlyEquivalentFormatted}
+                  </div>
+                  <div className="profile-plan-card__best-banner">
+                    {SUBSCRIPTION_PLANS.annual.bestBanner}
+                  </div>
                 </label>
               </fieldset>
 
@@ -1683,11 +1718,7 @@ export function ProfileScreen({
                   disabled={saving}
                   className="profile-cta-pill profile-cta-pill--ready"
                 >
-                  {saving
-                    ? 'Activando...'
-                    : selectedPlan === 'annual'
-                      ? 'Vamos por el Anual'
-                      : 'Vamos por el Mensual'}
+                  {saving ? 'Activando...' : SUBSCRIPTION_PLANS[selectedPlan].ctaLabel}
                 </button>
               </div>
             </form>
@@ -1695,7 +1726,7 @@ export function ProfileScreen({
             <SectionBrushBadge label="INCLUYE" compact />
 
             <div className="profile-screen__card profile-benefits-card">
-              {PLAN_BENEFITS.map((benefit, idx) => (
+              {SUBSCRIPTION_BENEFITS.map((benefit, idx) => (
                 <div key={benefit}>
                   {idx > 0 && <div className="profile-screen__divider" />}
                   <div className="profile-benefit-row">
@@ -2529,8 +2560,11 @@ export function ProfileScreen({
               </p>
               <h5>3. Suscripciones y renovación</h5>
               <p>
-                Los planes Mensual y Anual otorgan acceso completo a las herramientas avanzadas de
-                la aplicación y pueden administrarse o pausarse desde «Suscripción» en Mi Perfil.
+                Contamos con dos opciones de suscripción: Plan Mensual (USD{' '}
+                {SUBSCRIPTION_PLANS.monthly.priceFormatted}/mes) y Plan Anual (USD{' '}
+                {SUBSCRIPTION_PLANS.annual.priceFormatted}/año). Ambos otorgan acceso completo a las
+                herramientas de la aplicación y pueden administrarse o pausarse desde «Suscripción»
+                en Mi Perfil.
               </p>
             </div>
           </div>

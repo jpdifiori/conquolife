@@ -29,7 +29,7 @@
 }
 
 .home-tab-panel {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -300,7 +300,7 @@
    ====================================================================== */
 
 .diario-tab {
-  flex: 1;
+  flex: 1 0 auto;
   width: 100%;
   display: flex;
   flex-direction: column;
@@ -310,7 +310,7 @@
   gap: 24px;
   position: relative;
   min-height: 100%;
-  overflow: hidden;
+  overflow: clip;
   background: linear-gradient(180deg, #F6EEFF 0%, #FAF5FF 55%, #FFFFFF 100%);
 }
 
@@ -1711,7 +1711,7 @@
   display: flex;
   flex-direction: column;
   z-index: 30;
-  overflow: hidden;
+  overflow: clip;
   opacity: 1;
   transition:
     translate 0.24s var(--ease-out-expo, cubic-bezier(0.22, 1, 0.36, 1)),
@@ -1775,8 +1775,9 @@
 
 .profile-screen__body {
   flex: 1;
-  min-height: 0;
+  min-block-size: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
@@ -1784,6 +1785,10 @@
   padding: 24px 18px 124px;
   width: 100%;
   box-sizing: border-box;
+}
+
+.profile-screen__body > * {
+  flex-shrink: 0;
 }
 
 /* Avatar container matching Figma home-perfil.png */
@@ -1858,12 +1863,13 @@
 /* Option cards styling */
 .profile-screen__card {
   width: 100%;
+  flex-shrink: 0;
   background: #FFFFFF;
   border: none;
   border-radius: 18px;
   box-shadow: 0 4px 18px rgba(26, 26, 26, 0.04);
   margin-bottom: 16px;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .profile-screen__row {
@@ -2159,9 +2165,10 @@
 }
 
 .fig-challenge-card {
+  flex-shrink: 0;
   background: #FFFFFF;
   border-radius: 20px;
-  overflow: hidden;
+  overflow: clip;
   box-shadow: 0 6px 20px rgba(26, 26, 26, 0.05);
   cursor: pointer;
 }
@@ -2359,10 +2366,11 @@
 }
 
 .fig-level-card {
+  flex-shrink: 0;
   margin: 0 18px;
   background: #FFFFFF;
   border-radius: 26px;
-  overflow: hidden;
+  overflow: clip;
   box-shadow: 0 8px 24px rgba(26, 26, 26, 0.05);
 }
 
@@ -3409,6 +3417,10 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.fig-subsheet > * {
+  flex-shrink: 0;
 }
 
 .fig-subsheet__title {
@@ -4566,11 +4578,12 @@ button.fig-act-week-check-col {
 
 /* ---- 1. Combined Dual-Tone Diary + Instant Flash Note Card ---- */
 .fig-home-diary-flash-card {
+  flex-shrink: 0;
   margin: 0 18px;
   border-radius: 26px;
   border: 1.5px solid #DFCAFF;
   background: #FFFFFF;
-  overflow: hidden;
+  overflow: clip;
   box-shadow: 0 8px 24px rgba(150, 100, 244, 0.06);
 }
 
@@ -6078,10 +6091,11 @@ button.fig-act-week-check-col {
 /* Expandable Inline Card ("Género", "Cumpleaños", "Tono Conqui", "Pausar cuenta") */
 .profile-expand-card {
   width: 100%;
+  flex-shrink: 0;
   background: #FFFFFF;
   border-radius: 14px;
   box-shadow: 0 3px 12px rgba(26, 26, 26, 0.04);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .profile-expand-card__trigger {
@@ -6424,7 +6438,8 @@ button.fig-act-week-check-col {
   flex-direction: column;
   cursor: pointer;
   box-shadow: 0 6px 18px rgba(26, 26, 26, 0.05);
-  overflow: hidden;
+  flex-shrink: 0;
+  overflow: clip;
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
@@ -6478,6 +6493,18 @@ button.fig-act-week-check-col {
   outline-offset: 2px;
 }
 
+.profile-plan-card__currency {
+  background: #F3EEFC;
+  color: #5E39B0;
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 0.05em;
+  padding: 3px 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
 .profile-plan-card__save-badge {
   background: #FFFFFF;
   color: #1A1A1A;
@@ -6491,11 +6518,11 @@ button.fig-act-week-check-col {
 
 .profile-plan-card__price {
   font-family: var(--font-poppins);
-  font-weight: 600;
-  font-size: 24px;
+  font-weight: 700;
+  font-size: 26px;
   line-height: 1.15;
   color: #1A1A1A;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .profile-plan-card__period {
@@ -6503,6 +6530,14 @@ button.fig-act-week-check-col {
   font-weight: 700;
   font-size: 13px;
   color: #1A1A1A;
+}
+
+.profile-plan-card__note {
+  font-family: var(--font-noto-sans);
+  font-size: 11px;
+  line-height: 1.35;
+  color: rgba(26, 26, 26, 0.72);
+  margin-top: 3px;
 }
 
 .profile-plan-card__best-banner {

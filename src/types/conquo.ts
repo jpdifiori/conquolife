@@ -28,6 +28,14 @@ export interface UserPermissionsConfig {
   app_tracking?: boolean;
 }
 
+export interface UserLastDeviceInfo {
+  kind: 'desktop' | 'tablet' | 'mobile';
+  os: string;
+  label: string;
+  is_standalone: boolean;
+  detected_at: string;
+}
+
 export interface UserPreferences {
   daily_reminders?: boolean;
   weekly_summary?: boolean;
@@ -36,9 +44,65 @@ export interface UserPreferences {
   sound_effects?: boolean;
   native_language?: 'Español' | 'English' | 'Português';
   permissions?: UserPermissionsConfig;
+  last_device?: UserLastDeviceInfo;
 }
 
 export type SubscriptionPlanId = 'free' | 'monthly' | 'annual';
+
+export interface SubscriptionPlanOption {
+  id: Exclude<SubscriptionPlanId, 'free'>;
+  name: string;
+  priceUsd: number;
+  priceFormatted: string;
+  currencyCode: 'USD';
+  periodLabel: string;
+  periodUnit: string;
+  monthlyEquivalentFormatted?: string;
+  savingsPct?: number;
+  savingsBadge?: string;
+  bestBanner?: string;
+  ctaLabel: string;
+  landingTagline: string;
+}
+
+export const SUBSCRIPTION_PLANS: Record<
+  Exclude<SubscriptionPlanId, 'free'>,
+  SubscriptionPlanOption
+> = {
+  monthly: {
+    id: 'monthly',
+    name: 'Mensual',
+    priceUsd: 6.99,
+    priceFormatted: '$6.99',
+    currencyCode: 'USD',
+    periodLabel: 'Mensual',
+    periodUnit: 'USD / mes',
+    ctaLabel: 'Vamos por el Mensual',
+    landingTagline: 'Flexibilidad mes a mes, sin permanencia. Pausá o cancelá cuando quieras.',
+  },
+  annual: {
+    id: 'annual',
+    name: 'Anual',
+    priceUsd: 73.0,
+    priceFormatted: '$73.00',
+    currencyCode: 'USD',
+    periodLabel: 'Anual',
+    periodUnit: 'USD / año',
+    monthlyEquivalentFormatted: 'USD $6.08 / mes',
+    savingsPct: 13,
+    savingsBadge: 'Ahorra 13%',
+    bestBanner: 'MEJOR OPCIÓN',
+    ctaLabel: 'Vamos por el Anual',
+    landingTagline: 'Tu año completo de evolución consciente al mejor valor.',
+  },
+};
+
+export const SUBSCRIPTION_BENEFITS: readonly string[] = [
+  'Objetivos, desafíos y tareas puntuales ilimitadas',
+  'Acompañamiento personalizado 24/7 con Conqui IA',
+  'Diario emocional guiado y Notas Flash por voz',
+  'Categorías personalizadas (+), niveles y calendario .ics',
+];
 
 export interface ConquoUser {
   id: string;

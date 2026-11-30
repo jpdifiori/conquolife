@@ -4,7 +4,7 @@ import { WelcomeScreen } from './screens/WelcomeScreen';
 import { LandingScreen } from './screens/landing/LandingScreen';
 import { LoginScreen } from './screens/login/LoginScreen';
 import { DesktopAuthShowcase } from './components/DesktopAuthShowcase';
-import { isRunningStandalone } from './lib/pwa-install';
+import { identifyClientDevice, isRunningStandalone } from './lib/pwa-install';
 import { useDesktopLayout } from './lib/viewport';
 import { supabase } from './lib/supabase';
 import { runDirectionalViewTransition, type NavDirection } from './lib/motion';
@@ -16,6 +16,7 @@ import {
   saveRememberedEmail,
   signOutConquo,
   syncConquoUser,
+  updateConquoUserProfile,
 } from './services/auth';
 import type { ConquoUser } from './types/conquo';
 import './App.css';
@@ -291,6 +292,36 @@ export function App() {
     }
   }, [authReady, screen, conquoUser]);
 
+  // Identify & record the client device opening the app on authenticated sessions
+  useEffect(() => {
+    if (!conquoUser?.id) return;
+    const dev = identifyClientDevice();
+    const prevDev = conquoUser.preferences?.last_device;
+    if (
+      prevDev &&
+      prevDev.kind === dev.kind &&
+      prevDev.os === dev.os &&
+      prevDev.is_standalone === dev.isStandalone
+    ) {
+      return;
+    }
+    const nextPrefs = {
+      ...(conquoUser.preferences || {}),
+      last_device: {
+        kind: dev.kind,
+        os: dev.os,
+        label: dev.label,
+        is_standalone: dev.isStandalone,
+        detected_at: new Date().toISOString(),
+      },
+    };
+    void updateConquoUserProfile(conquoUser.id, { preferences: nextPrefs }).then(updated => {
+      if (updated) {
+        setConquoUser(updated);
+      }
+    });
+  }, [conquoUser?.id, conquoUser?.preferences]);
+
   const isOAuthBootUrl =
     typeof window !== 'undefined' &&
     (window.location.hash.includes('access_token=') ||
@@ -362,13 +393,17 @@ function AppStageShell({
   navigateTo,
   handleLogout,
 }: AppStageShellProps) {
-  const { isMobileDevice, isWideDesktop, isDesktop } = useDesktopLayout();
+  const { device, isWideDesktop, isDesktop } = useDesktopLayout();
   const layoutMode = isDesktop ? 'desktop' : 'mobile';
-  const deviceKind = isMobileDevice ? 'mobile' : 'desktop';
 
   if (!authReady) {
     return (
-      <div className="app-container" data-layout={layoutMode} data-device={deviceKind}>
+      <div
+        className="app-container"
+        data-layout={layoutMode}
+        data-device={device.kind}
+        data-os={device.os}
+      >
         <div className="app-screen-stage">
           <SplashScreen onNext={() => {}} />
         </div>
@@ -551,7 +586,12 @@ function AppStageShell({
   );
 
   return (
-    <div className="app-container" data-layout={layoutMode} data-device={deviceKind}>
+    <div
+      className="app-container"
+      data-layout={layoutMode}
+      data-device={device.kind}
+      data-os={device.os}
+    >
       <div className="app-screen-stage">
         <Suspense fallback={<SplashScreen onNext={() => {}} />}>
           {screen !== 'home' &&

@@ -2,6 +2,14 @@
    PWA Mobile Install Button & Native <dialog> Guided Sheet
    ========================================================================== */
 
+/* Never display mobile install CTA when accessed from a PC / Desktop computer */
+:root[data-device="desktop"] .pwa-install-pill,
+:root[data-device="desktop"] .pwa-install-profile-row,
+.app-container[data-device="desktop"] .pwa-install-pill,
+.app-container[data-device="desktop"] .pwa-install-profile-row {
+  display: none !important;
+}
+
 /* Splash / Welcome floating bottom pill */
 .pwa-install-pill {
   display: inline-flex;
@@ -61,6 +69,8 @@
 /* Mi Perfil dedicated install card row */
 .pwa-install-profile-row {
   width: 100%;
+  flex-shrink: 0;
+  margin-bottom: 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;

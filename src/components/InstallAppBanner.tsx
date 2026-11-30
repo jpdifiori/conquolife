@@ -8,6 +8,15 @@ import {
 import './InstallAppBanner.css';
 
 const SERVER_SNAPSHOT: PwaInstallSnapshot = {
+  device: {
+    kind: 'desktop',
+    os: 'other',
+    platform: 'desktop',
+    isPC: true,
+    isMobileOrTablet: false,
+    isStandalone: false,
+    label: 'PC · Escritorio',
+  },
   isStandalone: false,
   platform: 'desktop',
   canNativePrompt: false,
@@ -23,6 +32,8 @@ let cachedSnapshot: PwaInstallSnapshot = SERVER_SNAPSHOT;
 function getStableClientSnapshot(): PwaInstallSnapshot {
   const next = getPwaInstallSnapshot();
   if (
+    cachedSnapshot.device.kind === next.device.kind &&
+    cachedSnapshot.device.os === next.device.os &&
     cachedSnapshot.isStandalone === next.isStandalone &&
     cachedSnapshot.platform === next.platform &&
     cachedSnapshot.canNativePrompt === next.canNativePrompt &&
@@ -111,7 +122,7 @@ export function InstallAppCta({ variant = 'splash', id }: InstallAppCtaProps) {
     [busy]
   );
 
-  if (!snapshot.shouldShowInstallCta) {
+  if (!snapshot.shouldShowInstallCta || snapshot.device.isPC || !snapshot.device.isMobileOrTablet) {
     return null;
   }
 

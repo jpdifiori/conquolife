@@ -3,7 +3,8 @@
    ========================================================================== */
 
 /* Real mobile/touch devices in landscape (> 480px) keep native full-bleed mobile container */
-.app-container[data-device="mobile"] {
+.app-container[data-device="mobile"],
+.app-container[data-device="tablet"] {
   width: 100%;
   height: 100dvh;
   max-width: none;
@@ -318,6 +319,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   z-index: 25;
+}
+
+.desktop-sidebar > :not(.desktop-sidebar__spacer) {
+  flex-shrink: 0;
 }
 
 .desktop-sidebar__brand {
@@ -734,6 +739,10 @@
   background: linear-gradient(180deg, #F4ECFF 0%, #FAF7FF 240px, #F8F7FC 100%);
 }
 
+.desktop-workspace:has(.fig-subsheet-backdrop, .obj-sheet-backdrop, .conqui-sheet-backdrop) {
+  z-index: 95;
+}
+
 .desktop-workspace__header {
   display: flex;
   align-items: center;
@@ -1048,12 +1057,53 @@
   flex: 1;
   min-block-size: 0;
   z-index: 10;
+  animation: none;
+  translate: none;
+}
+
+.app-container[data-layout="desktop"] .profile-screen__header {
+  padding: 14px 32px;
+  height: auto;
+  min-height: 64px;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(210, 179, 255, 0.3);
+}
+
+.app-container[data-layout="desktop"] .profile-screen__back {
+  position: static;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  transition: background-color 0.15s ease;
+}
+
+.app-container[data-layout="desktop"] .profile-screen__back:hover {
+  background: rgba(210, 179, 255, 0.2);
+}
+
+.app-container[data-layout="desktop"] .profile-screen__title {
+  font-size: 24px;
+  line-height: 1.25;
+  text-align: left;
 }
 
 .app-container[data-layout="desktop"] .profile-screen__body {
-  max-width: 680px;
-  margin-inline: auto;
-  padding: 32px 24px 56px;
+  width: 100%;
+  max-width: none;
+  scrollbar-gutter: stable;
+  padding: 36px 34px 64px;
+}
+
+.app-container[data-layout="desktop"] .profile-screen__card,
+.app-container[data-layout="desktop"] .profile-screen__paused-banner,
+.app-container[data-layout="desktop"] .pwa-install-profile-row {
+  max-width: 640px;
+}
+
+.app-container[data-layout="desktop"] .profile-screen__row:hover {
+  background-color: #FAF7FF;
 }
 
 /* ==========================================================================
@@ -1089,12 +1139,49 @@
 }
 
 .app-container[data-layout="desktop"] .fig-subsheet {
-  width: min(480px, 92vw);
-  max-height: 86dvh;
+  width: min(500px, 92vw);
+  max-height: 90dvh;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-radius: 28px;
   padding: 22px 26px 26px;
   box-shadow: 0 28px 80px rgba(16, 10, 32, 0.28);
+}
+
+.app-container[data-layout="desktop"] #profile-subscription-sheet {
+  width: min(540px, 92vw);
+  gap: 8px;
+  padding: 16px 28px 20px;
+}
+
+.app-container[data-layout="desktop"] #profile-subscription-sheet .profile-sheet__top {
+  min-height: 24px;
+  margin-bottom: 0;
+}
+
+.app-container[data-layout="desktop"] #profile-subscription-sheet .profile-sheet__serif-title {
+  margin: 0 0 8px;
+}
+
+.app-container[data-layout="desktop"] #profile-subscription-sheet .profile-sheet__subtitle {
+  margin: -2px auto 10px;
+  max-width: 380px;
+}
+
+.app-container[data-layout="desktop"] #profile-subscription-sheet .profile-plan-card__top {
+  margin-bottom: 10px;
+}
+
+.app-container[data-layout="desktop"] #profile-subscription-sheet .profile-benefit-row {
+  padding: 9px 16px;
+}
+
+.app-container[data-layout="desktop"] .fig-subsheet.profile-sheet--tall {
+  min-height: 0;
+}
+
+.app-container[data-layout="desktop"] .fig-subsheet .obj-sheet__handle-pill {
+  display: none;
 }
 
 /* Docked Right Conqui IA Copilot (overrides modal rules inside .desktop-conqui-dock) */

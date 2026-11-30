@@ -119,13 +119,19 @@
 
 .obj-sheet__body {
   flex: 1;
+  min-block-size: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: 8px 22px 20px;
   gap: 16px;
+}
+
+.obj-sheet__body:not(.obj-sheet__body--chat) > * {
+  flex-shrink: 0;
 }
 
 .obj-sheet__body--chat {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { InstallAppCta } from '../../components/InstallAppBanner';
+import { SUBSCRIPTION_BENEFITS, SUBSCRIPTION_PLANS } from '../../types/conquo';
 import './LandingScreen.css';
 
 interface LandingScreenProps {
@@ -399,6 +400,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
             <a href="#conqui-ia">Conqui IA</a>
             <a href="#categorias">Categorías +</a>
             <a href="#testimonios">Testimonios</a>
+            <a href="#planes">Planes</a>
           </nav>
 
           <div className="landing-nav__actions">
@@ -471,18 +473,13 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                   className="landing-btn landing-btn--lime landing-btn--lg"
                   onClick={onRegister}
                 >
-                  <span>Registrarse gratis</span>
+                  <span>Comenzar ahora</span>
                   <span aria-hidden="true">→</span>
                 </button>
 
-                <button
-                  type="button"
-                  id="btn-hero-login"
-                  className="landing-btn landing-btn--glass-lg"
-                  onClick={onLogin}
-                >
-                  Ingresar
-                </button>
+                <a href="#planes" className="landing-btn landing-btn--glass-lg">
+                  Ver planes
+                </a>
               </div>
 
               <div className="landing-hero__mobile-install">
@@ -497,8 +494,9 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                   <span style={{ background: '#08B84F' }}>LF</span>
                 </div>
                 <p>
-                  <strong>+4 áreas personalizables</strong> · Alta segura con Email OTP o Google en
-                  segundos.
+                  <strong>Planes claros: USD {SUBSCRIPTION_PLANS.monthly.priceFormatted}/mes o USD{' '}
+                  {SUBSCRIPTION_PLANS.annual.priceFormatted}/año</strong> · Alta rápida con Email o
+                  Google.
                 </p>
               </div>
             </div>
@@ -629,10 +627,10 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
         <div className="landing-lime-strip" aria-label="Pilares de Conquo">
           <div className="landing-lime-strip__inner">
             <span>✦ ENTREVISTA IA EN 5 PASOS</span>
+            <span>✦ OBJETIVOS, DESAFÍOS Y TAREAS</span>
             <span>✦ CATEGORÍAS PERSONALIZADAS (+)</span>
-            <span>✦ OBJETIVOS Y DESAFÍOS UNIFICADOS</span>
             <span>✦ DIARIO EMOCIONAL Y NOTAS DE VOZ</span>
-            <span>✦ 4 NIVELES DE EVOLUCIÓN</span>
+            <span>✦ VERSIÓN WEB DESKTOP Y MOBILE</span>
           </div>
         </div>
 
@@ -885,7 +883,129 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
         </section>
 
         {/* ==================================================================
-            7. FINAL VIBRANT CTA BANNER
+            7. PRICING / SUBSCRIPTION PLANS SECTION (#planes)
+            ================================================================== */}
+        <section className="landing-section landing-pricing-section" id="planes">
+          <div className="landing-container">
+            <div className="landing-section__head">
+              <span className="landing-kicker landing-kicker--dark">
+                SUSCRIPCIÓN SIMPLE Y TRANSPARENTE
+              </span>
+              <h2 className="landing-h2">
+                Elegí el <em>plan</em> que mejor se adapte<br />a tu momento actual.
+              </h2>
+              <p className="landing-lead">
+                Dos opciones en dólares (USD), con acceso total a todas las herramientas de Conquo
+                en tu computadora y en tu celular.
+              </p>
+            </div>
+
+            <div className="landing-pricing-grid">
+              {/* Plan Mensual */}
+              <article className="landing-plan-card" id="landing-plan-monthly">
+                <div className="landing-plan-card__head">
+                  <span className="landing-plan-card__pill">FLEXIBLE MES A MES</span>
+                  <span className="landing-plan-card__currency">USD</span>
+                </div>
+
+                <div className="landing-plan-card__price-row">
+                  <strong className="landing-plan-card__price">
+                    {SUBSCRIPTION_PLANS.monthly.priceFormatted}
+                  </strong>
+                  <span className="landing-plan-card__unit">
+                    {SUBSCRIPTION_PLANS.monthly.periodUnit}
+                  </span>
+                </div>
+
+                <h3 className="landing-plan-card__name">
+                  Plan {SUBSCRIPTION_PLANS.monthly.name}
+                </h3>
+                <p className="landing-plan-card__tagline">
+                  {SUBSCRIPTION_PLANS.monthly.landingTagline}
+                </p>
+
+                <ul className="landing-plan-card__list">
+                  {SUBSCRIPTION_BENEFITS.map(item => (
+                    <li key={item}>
+                      <span aria-hidden="true">✓</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <button
+                  type="button"
+                  id="btn-landing-plan-monthly"
+                  className="landing-btn landing-btn--dark landing-plan-card__cta"
+                  onClick={onRegister}
+                >
+                  {SUBSCRIPTION_PLANS.monthly.ctaLabel} →
+                </button>
+              </article>
+
+              {/* Plan Anual (Featured Lime Card) */}
+              <article
+                className="landing-plan-card landing-plan-card--annual"
+                id="landing-plan-annual"
+              >
+                <div className="landing-plan-card__ribbon">
+                  {SUBSCRIPTION_PLANS.annual.bestBanner}
+                </div>
+
+                <div className="landing-plan-card__head">
+                  <span className="landing-plan-card__pill landing-plan-card__pill--dark">
+                    PLAN RECOMENDADO
+                  </span>
+                  <span className="landing-plan-card__save">
+                    {SUBSCRIPTION_PLANS.annual.savingsBadge}
+                  </span>
+                </div>
+
+                <div className="landing-plan-card__price-row">
+                  <strong className="landing-plan-card__price">
+                    {SUBSCRIPTION_PLANS.annual.priceFormatted}
+                  </strong>
+                  <span className="landing-plan-card__unit">
+                    {SUBSCRIPTION_PLANS.annual.periodUnit}
+                  </span>
+                </div>
+
+                <div className="landing-plan-card__equiv">
+                  Equivale a <strong>{SUBSCRIPTION_PLANS.annual.monthlyEquivalentFormatted}</strong>{' '}
+                  facturado anualmente
+                </div>
+
+                <h3 className="landing-plan-card__name">
+                  Plan {SUBSCRIPTION_PLANS.annual.name}
+                </h3>
+                <p className="landing-plan-card__tagline">
+                  {SUBSCRIPTION_PLANS.annual.landingTagline}
+                </p>
+
+                <ul className="landing-plan-card__list">
+                  {SUBSCRIPTION_BENEFITS.map(item => (
+                    <li key={item}>
+                      <span aria-hidden="true">✓</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <button
+                  type="button"
+                  id="btn-landing-plan-annual"
+                  className="landing-btn landing-btn--dark landing-plan-card__cta"
+                  onClick={onRegister}
+                >
+                  {SUBSCRIPTION_PLANS.annual.ctaLabel} →
+                </button>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================================================================
+            8. FINAL VIBRANT CTA BANNER
             ================================================================== */}
         <section className="landing-final-cta">
           <div className="landing-container">
@@ -898,8 +1018,9 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
               </h2>
 
               <p>
-                Creá tu cuenta gratis con verificación de seguridad por correo o con tu cuenta de
-                Google, o ingresá directo si ya sos parte de Conquo.
+                Creá tu cuenta en segundos con verificación de seguridad por correo o con Google y
+                elegí tu plan Mensual (USD {SUBSCRIPTION_PLANS.monthly.priceFormatted}) o Anual (USD{' '}
+                {SUBSCRIPTION_PLANS.annual.priceFormatted}).
               </p>
 
               <div className="landing-final-cta__buttons">
@@ -944,6 +1065,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
               Ingresar
             </button>
             <a href="#funcionalidades">Funcionalidades</a>
+            <a href="#planes">Planes</a>
             <a href="#testimonios">Testimonios</a>
           </div>
         </div>
