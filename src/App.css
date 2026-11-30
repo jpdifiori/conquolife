@@ -8,6 +8,7 @@
   height: 100dvh;
   background: var(--dark);
   overflow: hidden;
+  overflow: clip;
   /* Establish local containing block for position: fixed children (BottomNav, overlays) */
   transform: translateZ(0);
 }

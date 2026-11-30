@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 
 export type NavDirection =
@@ -160,6 +160,85 @@ export function useSheetExit(onClose: () => void) {
   }, [onClose]);
 
   return { backdropRef, requestClose };
+}
+
+/**
+ * Safely scrolls a dedicated chat scrollport (`overflow-y: auto`) without ever calling
+ * `Element.scrollIntoView()`, which can programmatically shift `overflow: hidden` ancestor
+ * containers while sheet entrance animations (`@starting-style` `translate: 0 100%`) are running.
+ */
+export function scrollChatContainer(
+  container: HTMLElement | null,
+  position: 'top' | 'bottom',
+  smooth = true
+): void {
+  if (!container) return;
+  const behavior: ScrollBehavior = smooth && !prefersReducedMotion() ? 'smooth' : 'instant';
+  const top = position === 'bottom' ? container.scrollHeight : 0;
+  container.scrollTo({ top, behavior });
+}
+
+/**
+ * Centralized hook for Conqui chat scrollports:
+ * - Starts cleanly at `scrollTop = 0` when showing only the initial welcome prompt (`keepAtTop`),
+ *   so the mascot hero + greeting + topic options are never cut off.
+ * - Scrolls directly inside `streamRef` (never shifting ancestor sheets) on new turns.
+ * - Keeps the latest turn visible when the mobile virtual keyboard shrinks `100dvh` (`ResizeObserver`).
+ */
+export function useChatStreamScroll(options: {
+  hasContent: boolean;
+  keepAtTop: boolean;
+  depKey: string | number;
+}) {
+  const { hasContent, keepAtTop, depKey } = options;
+  const chatStreamRef = useRef<HTMLDivElement>(null);
+  const hydratedRef = useRef<boolean>(false);
+  const keepAtTopRef = useRef<boolean>(keepAtTop);
+  keepAtTopRef.current = keepAtTop;
+
+  useEffect(() => {
+    if (!hasContent) return;
+    const el = chatStreamRef.current;
+    if (!el) return;
+
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      requestAnimationFrame(() => {
+        scrollChatContainer(el, keepAtTop ? 'top' : 'bottom', false);
+      });
+      return;
+    }
+
+    if (!keepAtTop) {
+      requestAnimationFrame(() => {
+        scrollChatContainer(el, 'bottom', true);
+      });
+    }
+  }, [hasContent, keepAtTop, depKey]);
+
+  useEffect(() => {
+    const el = chatStreamRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let prevHeight = el.clientHeight;
+    const ro = new ResizeObserver(() => {
+      const nextHeight = el.clientHeight;
+      if (nextHeight === prevHeight) return;
+      const heightShrank = nextHeight < prevHeight;
+      prevHeight = nextHeight;
+      const inputFocused = Boolean(
+        document.activeElement &&
+          (document.activeElement.tagName === 'INPUT' ||
+            document.activeElement.tagName === 'TEXTAREA')
+      );
+      if (!keepAtTopRef.current || (heightShrank && inputFocused)) {
+        scrollChatContainer(el, 'bottom', false);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  return chatStreamRef;
 }
 
 

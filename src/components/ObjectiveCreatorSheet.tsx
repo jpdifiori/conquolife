@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
-import { prefersReducedMotion, useSheetExit } from '../lib/motion';
+import { prefersReducedMotion, useChatStreamScroll, useSheetExit } from '../lib/motion';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../lib/speech';
 import { buildAllAreas } from '../data/areas';
 import {
@@ -236,7 +236,6 @@ export function ObjectiveCreatorSheet({
   // Voice dictation (Web Speech API)
   const [listening, setListening] = useState<boolean>(false);
   const recognitionRef = useRef<SpeechSessionHandle | null>(null);
-  const chatEndRef = useRef<HTMLDivElement>(null);
 
   // Step 4 Editable Draft ("¡Tu desafío está listo!")
   const [draft, setDraft] = useState<GeneratedChallengeDraft | null>(
@@ -255,11 +254,11 @@ export function ObjectiveCreatorSheet({
   const subtopicGuide = activeAgent.getSubtopicGuide(topic);
   const starterIdeas = topic ? getSubtopicStarterIdeas(area, topic, areaLabel) : [];
 
-  useEffect(() => {
-    if (step === 'conqui') {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [step, chatEntries, thinkingTurn, interviewComplete, showHelpPanel]);
+  const chatStreamRef = useChatStreamScroll({
+    hasContent: step === 'conqui' && chatEntries.length > 0,
+    keepAtTop: completedTurns.length === 0 && !thinkingTurn && !interviewComplete,
+    depKey: `${step}:${chatEntries.length}:${thinkingTurn ? 1 : 0}:${interviewComplete ? 1 : 0}:${showHelpPanel ? 1 : 0}`,
+  });
 
   useEffect(() => {
     return () => {
@@ -932,29 +931,6 @@ export function ObjectiveCreatorSheet({
         {/* STEP 3: Conqui Expert Agent Interview (Figma f03_obj_10 .. f03_end_29) */}
         {step === 'conqui' && (
           <div key="step-conqui" className={`obj-sheet__body obj-sheet__body--chat ${stepAnimClass}`}>
-            <div className="obj-conqui-hero">
-              <div className="obj-conqui-mascot-cloud">
-                <span className="obj-conqui-symbols" aria-hidden="true">
-                  <span>!</span>
-                  <span>#</span>
-                  <span>?</span>
-                  <span>@</span>
-                  <span>*</span>
-                </span>
-                <div className="obj-conqui-mascot">
-                  <div className="obj-conqui-mascot__eye" />
-                </div>
-                <span className="obj-conqui-dots" aria-hidden="true">• • •</span>
-              </div>
-
-              <span className="obj-agent-pill">{activeAgent.specialistTitle}</span>
-
-              <h2 className="obj-sheet__serif-heading">
-                <strong>Conqui quiere saber más</strong><br />
-                sobre <strong>tu objetivo.</strong>
-              </h2>
-            </div>
-
             {/* Contextual Coaching Help Drawer (when tapping 🎧 AYUDA) */}
             {showHelpPanel && (
               <div className="obj-help-drawer">
@@ -992,7 +968,30 @@ export function ObjectiveCreatorSheet({
             )}
 
             {/* Live Conversational Stream */}
-            <div className="obj-chat-stream">
+            <div ref={chatStreamRef} className="obj-chat-stream">
+              <div className="obj-conqui-hero">
+                <div className="obj-conqui-mascot-cloud">
+                  <span className="obj-conqui-symbols" aria-hidden="true">
+                    <span>!</span>
+                    <span>#</span>
+                    <span>?</span>
+                    <span>@</span>
+                    <span>*</span>
+                  </span>
+                  <div className="obj-conqui-mascot">
+                    <div className="obj-conqui-mascot__eye" />
+                  </div>
+                  <span className="obj-conqui-dots" aria-hidden="true">• • •</span>
+                </div>
+
+                <span className="obj-agent-pill">{activeAgent.specialistTitle}</span>
+
+                <h2 className="obj-sheet__serif-heading">
+                  <strong>Conqui quiere saber más</strong><br />
+                  sobre <strong>tu objetivo.</strong>
+                </h2>
+              </div>
+
               {chatEntries.map(entry => {
                 if (entry.sender === 'user') {
                   return (
@@ -1066,8 +1065,6 @@ export function ObjectiveCreatorSheet({
                   </button>
                 </div>
               )}
-
-              <div ref={chatEndRef} />
             </div>
 
             {/* Contextual quick-reply ideas above input bar (1-tap inspiration) */}

@@ -10,6 +10,7 @@
   flex-direction: column;
   background: linear-gradient(180deg, #F5EEFF 25%, #FFFFFF 100%);
   overflow: hidden;
+  overflow: clip;
 }
 
 .home-content {

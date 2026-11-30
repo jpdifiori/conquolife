@@ -1,21 +1,29 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Icon } from '../../../components/Icon';
 import { Button } from '../../../components/Button';
+import { buildAllAreas } from '../../../data/areas';
 import { uploadSupportAttachment } from '../../../lib/media';
-import { useSheetExit } from '../../../lib/motion';
+import { useChatStreamScroll, useSheetExit } from '../../../lib/motion';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../../../lib/speech';
 import {
   createSupportTicketInDb,
   loadOrCreateConquiChat,
   sendMessageToConqui,
 } from '../../../services/conquo-data';
-import type { AreaSlug, Challenge, ConquiMessage, UserGamification } from '../../../types/conquo';
+import type {
+  AreaSlug,
+  Challenge,
+  ConquiMessage,
+  UserCategory,
+  UserGamification,
+} from '../../../types/conquo';
 
 interface ConquiTabProps {
   userId: string;
   authId?: string;
   firstName: string;
   challenges?: Challenge[];
+  customCategories?: UserCategory[];
   gamification?: UserGamification;
   recentDiarySummary?: string;
   initialPrompt?: string | null;
@@ -36,6 +44,7 @@ export function ConquiTab({
   authId,
   firstName,
   challenges = [],
+  customCategories = [],
   gamification,
   recentDiarySummary,
   initialPrompt,
@@ -45,6 +54,7 @@ export function ConquiTab({
   onClose,
 }: ConquiTabProps) {
   const { backdropRef, requestClose } = useSheetExit(onClose);
+  const allAreas = useMemo(() => buildAllAreas(customCategories), [customCategories]);
   const [conversationId, setConversationId] = useState<string>('');
   const [messages, setMessages] = useState<ConquiMessage[]>([]);
   const [inputText, setInputText] = useState<string>('');
@@ -70,7 +80,11 @@ export function ConquiTab({
   const supportMessageRef = useRef<HTMLTextAreaElement>(null);
   const supportFileRef = useRef<HTMLInputElement>(null);
 
-  const streamEndRef = useRef<HTMLDivElement>(null);
+  const chatStreamRef = useChatStreamScroll({
+    hasContent: messages.length > 0 || sending,
+    keepAtTop: messages.length <= 1 && !sending,
+    depKey: `${conversationId}:${messages.length}:${sending ? 1 : 0}:${showSupportForm ? 1 : 0}`,
+  });
 
   useEffect(() => {
     let active = true;
@@ -84,10 +98,6 @@ export function ConquiTab({
       recRef.current?.stop();
     };
   }, [userId, firstName]);
-
-  useEffect(() => {
-    streamEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, sending]);
 
   const handleSend = async (rawText?: string) => {
     const text = (rawText ?? inputText).trim();
@@ -405,54 +415,45 @@ export function ConquiTab({
         </div>
 
         <div key="conqui-chat-body" className="obj-sheet__body obj-sheet__body--chat">
-          <div className="obj-conqui-hero">
-            <div className="obj-conqui-mascot-cloud">
-              <span className="obj-conqui-symbols" aria-hidden="true">
-                <span>!</span>
-                <span>#</span>
-                <span>?</span>
-                <span>@</span>
-                <span>*</span>
-              </span>
-              <div className="obj-conqui-mascot">
-                <div className="obj-conqui-mascot__eye" />
+          <div ref={chatStreamRef} className="obj-chat-stream">
+            <div className="obj-conqui-hero">
+              <div className="obj-conqui-mascot-cloud">
+                <span className="obj-conqui-symbols" aria-hidden="true">
+                  <span>!</span>
+                  <span>#</span>
+                  <span>?</span>
+                  <span>@</span>
+                  <span>*</span>
+                </span>
+                <div className="obj-conqui-mascot">
+                  <div className="obj-conqui-mascot__eye" />
+                </div>
+                <span className="obj-conqui-dots" aria-hidden="true">• • •</span>
               </div>
-              <span className="obj-conqui-dots" aria-hidden="true">• • •</span>
+
+              <h2 className="obj-sheet__serif-heading">
+                ¡Hola! {firstName},<br />
+                <strong>¿Cómo estás?</strong>
+              </h2>
+
+              {onStartAreaObjective && (
+                <div className="conqui-agent-row">
+                  {allAreas.map(areaItem => (
+                    <button
+                      key={areaItem.id}
+                      type="button"
+                      className="obj-statement-ai-btn"
+                      onClick={() =>
+                        onStartAreaObjective(areaItem.id, resolveChatIdeaForObjective())
+                      }
+                    >
+                      <Icon name={areaItem.icon || 'sparkle-star'} size={14} /> {areaItem.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <h2 className="obj-sheet__serif-heading">
-              ¡Hola! {firstName},<br />
-              <strong>¿Cómo estás?</strong>
-            </h2>
-
-            {onStartAreaObjective && (
-              <div className="conqui-agent-row">
-                <button
-                  type="button"
-                  className="obj-statement-ai-btn"
-                  onClick={() => onStartAreaObjective('relaciones', resolveChatIdeaForObjective())}
-                >
-                  <Icon name="chat-bubbles" size={14} /> Relaciones
-                </button>
-                <button
-                  type="button"
-                  className="obj-statement-ai-btn"
-                  onClick={() => onStartAreaObjective('bienestar', resolveChatIdeaForObjective())}
-                >
-                  <Icon name="heart" size={14} /> Bienestar
-                </button>
-                <button
-                  type="button"
-                  className="obj-statement-ai-btn"
-                  onClick={() => onStartAreaObjective('finanzas', resolveChatIdeaForObjective())}
-                >
-                  <Icon name="coin" size={14} /> Finanzas
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="obj-chat-stream">
             {messages.map((msg, idx) => (
               <div key={msg.id} className="fig-conqui-turn-group">
                 <div
@@ -560,7 +561,6 @@ export function ConquiTab({
                 </div>
               </div>
             )}
-            <div ref={streamEndRef} />
           </div>
 
           <div className="obj-chat-footer">

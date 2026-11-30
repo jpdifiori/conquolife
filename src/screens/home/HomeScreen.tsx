@@ -1120,6 +1120,7 @@ export function HomeScreen({
           authId={authId}
           firstName={firstName}
           challenges={challenges}
+          customCategories={userCategories}
           gamification={gamification}
           recentDiarySummary={recentDiarySummary}
           initialPrompt={conquiInitialPrompt}
