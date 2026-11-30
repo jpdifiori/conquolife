@@ -1,7 +1,9 @@
 import { useState, useCallback, useEffect, useRef, lazy, Suspense } from 'react';
 import { SplashScreen } from './screens/SplashScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
+import { LandingScreen } from './screens/landing/LandingScreen';
 import { LoginScreen } from './screens/login/LoginScreen';
+import { isRunningStandalone } from './lib/pwa-install';
 import { supabase } from './lib/supabase';
 import { runDirectionalViewTransition, type NavDirection } from './lib/motion';
 import {
@@ -49,6 +51,7 @@ const HomeScreen = lazy(() =>
 );
 
 export type Screen =
+  | 'landing'
   | 'splash'
   | 'welcome'
   | 'wizard'
@@ -64,6 +67,7 @@ export type Screen =
   | 'home';
 
 const SCREEN_ORDER: Record<Screen, number> = {
+  landing: -1,
   splash: 0,
   welcome: 1,
   wizard: 2,
@@ -122,8 +126,14 @@ function getExplicitScreenParam(): Screen | null {
   return new URLSearchParams(window.location.search).get('screen') as Screen | null;
 }
 
+function getDefaultEntryScreen(): Screen {
+  return isRunningStandalone() ? 'splash' : 'landing';
+}
+
 export function App() {
-  const [screen, setScreen] = useState<Screen>(() => getExplicitScreenParam() || 'splash');
+  const [screen, setScreen] = useState<Screen>(
+    () => getExplicitScreenParam() || getDefaultEntryScreen()
+  );
   const [authReady, setAuthReady] = useState(false);
   const [conquoUser, setConquoUser] = useState<ConquoUser | null>(null);
   const [loginPrefillEmail, setLoginPrefillEmail] = useState<string>('');
@@ -278,6 +288,21 @@ export function App() {
     }
   }, [authReady, screen, conquoUser]);
 
+  const isOAuthBootUrl =
+    typeof window !== 'undefined' &&
+    (window.location.hash.includes('access_token=') ||
+      window.location.search.includes('code=') ||
+      window.location.search.includes('oauth_bridge='));
+
+  if (screen === 'landing' && (!isOAuthBootUrl || authReady)) {
+    return (
+      <LandingScreen
+        onRegister={() => navigateTo('terms')}
+        onLogin={() => navigateTo('login')}
+      />
+    );
+  }
+
   if (!authReady) {
     return (
       <div className="app-container">
@@ -287,6 +312,8 @@ export function App() {
       </div>
     );
   }
+
+  const rootBackTarget: Screen = isRunningStandalone() ? 'splash' : 'landing';
 
   return (
     <div className="app-container">
@@ -313,7 +340,7 @@ export function App() {
             <TermsScreen
               onAccept={() => navigateTo('auth-method')}
               onLogin={() => navigateTo('login')}
-              onBack={() => navigateTo('splash')}
+              onBack={() => navigateTo(rootBackTarget)}
             />
           )}
 
@@ -333,7 +360,7 @@ export function App() {
                 navigateTo('home');
               }}
               onRegister={() => navigateTo('terms')}
-              onBack={() => navigateTo('splash')}
+              onBack={() => navigateTo(rootBackTarget)}
             />
           )}
 
