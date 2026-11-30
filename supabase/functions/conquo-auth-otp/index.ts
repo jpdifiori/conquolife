@@ -8,8 +8,64 @@ const CORS_HEADERS = {
 
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const SENDER = { name: 'Conquo', email: 'team@finaply.com' };
+const CONQUO_APP_URL = 'https://www.conquo.app';
+const CONQUO_LOGO_PNG_URL = 'https://www.conquo.app/favicon-256x256.png';
 const MAX_OTP_ATTEMPTS = 5;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function sendBrevoTransactionalEmail(params: {
+  toEmail: string;
+  toName?: string;
+  subject: string;
+  html: string;
+  text: string;
+}): Promise<{ ok: boolean; status: number; errorText?: string }> {
+  const brevoKey = (Deno.env.get('BREVO_API_KEY') || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+
+  if (!brevoKey) {
+    console.error('[conquo-auth-otp] Missing BREVO_API_KEY secret');
+    return { ok: false, status: 500, errorText: 'Missing BREVO_API_KEY' };
+  }
+
+  const recipient = params.toName?.trim()
+    ? { email: params.toEmail, name: params.toName.trim() }
+    : { email: params.toEmail };
+
+  const res = await fetch(BREVO_API_URL, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      'api-key': brevoKey,
+    },
+    body: JSON.stringify({
+      sender: SENDER,
+      to: [recipient],
+      subject: params.subject,
+      htmlContent: params.html,
+      textContent: params.text,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    console.error('[conquo-auth-otp] Brevo error:', res.status, errText);
+    return { ok: false, status: res.status, errorText: errText };
+  }
+
+  return { ok: true, status: res.status };
+}
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
@@ -89,6 +145,300 @@ function buildVerificationEmailHtml(code: string): { html: string; text: string 
 </body>
 </html>`;
   return { html, text };
+}
+
+function buildWelcomeEmailHtml(params: {
+  firstName: string;
+  email: string;
+  authMethod?: 'email' | 'google';
+}): { subject: string; html: string; text: string } {
+  const rawName = params.firstName.trim() || 'Hola';
+  const safeName = escapeHtml(rawName);
+  const safeEmail = escapeHtml(params.email);
+  const loginHint =
+    params.authMethod === 'google'
+      ? 'Podés ingresar en 1 toque con tu cuenta de Google.'
+      : 'Podés ingresar siempre con tu email y contraseña.';
+
+  const subject = `¡Te damos la bienvenida a Conquo, ${rawName}! ✨ Tu espacio ya está activo`;
+
+  const text = [
+    `¡Qué alegría tenerte acá, ${rawName}!`,
+    ``,
+    `Acabás de abrir tu espacio en Conquo — tu sistema de acción consciente.`,
+    ``,
+    `Tus primeros 3 minutos en Conquo:`,
+    `1. Elegí tu área (Relaciones, Bienestar, Finanzas) o creá tus propias categorías con +.`,
+    `2. Conversá 5 pasos con Conqui IA para transformar tu meta en un desafío de 4 semanas.`,
+    `3. Registrá tus hábitos diarios (+50 XP), dictá Notas Flash por voz (+30 XP) y subí de Despertar a Maestro.`,
+    ``,
+    `Entrá ahora a tu cuenta: ${CONQUO_APP_URL}/?screen=login`,
+    `(${loginHint})`,
+    ``,
+    `Con cariño,`,
+    `El equipo de Conquo & Conqui IA`,
+  ].join('\n');
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
+  <title>¡Te damos la bienvenida a Conquo!</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F2E9FF;font-family:'Poppins',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1A1A1A;-webkit-font-smoothing:antialiased;">
+  <!-- Preheader oculto para vista previa en bandeja de entrada -->
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">
+    Tu espacio de acción consciente ya está listo, ${safeName}. Diseñá hoy tu primer desafío de 4 semanas junto a Conqui IA ✨&#847; &#847; &#847;
+  </div>
+
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F2E9FF;padding:32px 14px;">
+    <tr>
+      <td align="center">
+        <!-- CONTENEDOR PRINCIPAL -->
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border-radius:32px;border:2px solid #1A1A1A;overflow:hidden;box-shadow:0 14px 0 #1A1A1A;">
+
+          <!-- 1. HERO VIBRANTE (Violeta eléctrico + Lima neón + Logo oficial) -->
+          <tr>
+            <td align="center" style="background-color:#240E4D;background-image:linear-gradient(145deg,#140B29 0%,#6B24E6 56%,#1A1A1A 100%);padding:42px 28px 38px;border-bottom:2px solid #1A1A1A;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                <tr>
+                  <td align="center" style="padding-bottom:16px;">
+                    <img
+                      src="${CONQUO_LOGO_PNG_URL}"
+                      width="62"
+                      height="62"
+                      alt="Conquo"
+                      style="display:block;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,0.22);"
+                    />
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding-bottom:20px;">
+                    <span style="font-size:28px;font-weight:800;letter-spacing:-0.8px;color:#FFFFFF;line-height:1;">
+                      c<span style="color:#D2B3FF;">o</span>nqu<span style="color:#D1FF74;">o</span>
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding-bottom:18px;">
+                    <span style="display:inline-block;background-color:#D1FF74;color:#1A1A1A;font-size:11px;font-weight:800;letter-spacing:1.2px;padding:6px 16px;border-radius:999px;">
+                      ✦ CUENTA CREADA · NIVEL 1 DESPERTAR
+                    </span>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="font-size:30px;font-weight:800;line-height:38px;color:#FFFFFF;padding-bottom:12px;">
+                    ¡Qué alegría tenerte acá, <span style="color:#D1FF74;">${safeName}</span>!
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="font-size:15px;line-height:24px;color:#EFE7FF;max-width:440px;padding-bottom:28px;">
+                    Acabás de abrir tu <strong>sistema de acción consciente</strong>. A partir de hoy, tus metas dejan de ser deseos sueltos y se transforman en hábitos vivos, flexibles y diseñados a tu medida.
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center">
+                    <a
+                      href="${CONQUO_APP_URL}/?screen=login"
+                      target="_blank"
+                      style="display:inline-block;background-color:#D1FF74;color:#1A1A1A;font-size:15px;font-weight:800;text-decoration:none;padding:16px 34px;border-radius:999px;border:2px solid #1A1A1A;"
+                    >
+                      Entrar a mi espacio Conquo &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- 2. CINTA ELÉCTRICA LIMA -->
+          <tr>
+            <td align="center" style="background-color:#D1FF74;padding:11px 18px;border-bottom:2px solid #1A1A1A;font-size:11px;font-weight:800;letter-spacing:0.8px;color:#1A1A1A;">
+              RELACIONES &nbsp;✦&nbsp; BIENESTAR &nbsp;✦&nbsp; FINANZAS &nbsp;✦&nbsp; + TUS CATEGORÍAS
+            </td>
+          </tr>
+
+          <!-- 3. TUS PRIMEROS 3 MINUTOS EN CONQUO -->
+          <tr>
+            <td style="padding:34px 26px 18px;background-color:#FFFFFF;">
+              <div style="text-align:center;margin-bottom:24px;">
+                <span style="display:inline-block;background-color:#F3E8FF;color:#6B24E6;font-size:11px;font-weight:800;letter-spacing:1px;padding:5px 14px;border-radius:999px;margin-bottom:8px;">
+                  TU HOJA DE RUTA
+                </span>
+                <h2 style="margin:6px 0 0;font-size:22px;font-weight:800;line-height:30px;color:#1A1A1A;">
+                  Cómo aprovechar Conquo desde hoy
+                </h2>
+              </div>
+
+              <!-- Paso 1 -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF6FF;border:1.5px solid #E4D0FF;border-radius:20px;padding:16px;margin-bottom:12px;">
+                <tr>
+                  <td width="44" valign="top">
+                    <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#7A2DF6;color:#FFFFFF;font-weight:800;font-size:14px;">
+                      1
+                    </div>
+                  </td>
+                  <td valign="top">
+                    <div style="font-size:15px;font-weight:800;color:#1A1A1A;margin-bottom:4px;">
+                      Elegí un área o creá las tuyas con <span style="background-color:#1A1A1A;color:#D1FF74;padding:1px 7px;border-radius:999px;font-size:12px;">+</span>
+                    </div>
+                    <div style="font-size:13.5px;line-height:20px;color:#4E4466;">
+                      Empezá por <strong>Relaciones</strong>, <strong>Bienestar</strong> o <strong>Finanzas</strong>, o sumá categorías propias como <em>Carrera</em>, <em>Estudios</em> o <em>Proyectos</em> con ícono y color a elección.
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Paso 2 -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FFE8;border:1.5px solid #CBEF7A;border-radius:20px;padding:16px;margin-bottom:12px;">
+                <tr>
+                  <td width="44" valign="top">
+                    <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#1A1A1A;color:#D1FF74;font-weight:800;font-size:14px;">
+                      2
+                    </div>
+                  </td>
+                  <td valign="top">
+                    <div style="font-size:15px;font-weight:800;color:#1A1A1A;margin-bottom:4px;">
+                      Diseñá tu plan en 5 pasos junto a Conqui IA
+                    </div>
+                    <div style="font-size:13.5px;line-height:20px;color:#3E4A24;">
+                      Nuestro coach especialista aterriza tu objetivo en un <strong>desafío sostenible de 4 semanas</strong>, adaptable para editar o pausar por fechas sin culpa.
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Paso 3 -->
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFF4F2;border:1.5px solid #FFD0CA;border-radius:20px;padding:16px;margin-bottom:8px;">
+                <tr>
+                  <td width="44" valign="top">
+                    <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#FF786C;color:#1A1A1A;font-weight:800;font-size:14px;">
+                      3
+                    </div>
+                  </td>
+                  <td valign="top">
+                    <div style="font-size:15px;font-weight:800;color:#1A1A1A;margin-bottom:4px;">
+                      Soltá tu mente en Mi Diario y subí de nivel
+                    </div>
+                    <div style="font-size:13.5px;line-height:20px;color:#5C3A36;">
+                      Sumá <strong>+50 XP</strong> por hábito cumplido, dictá <strong>Notas Flash por voz</strong> (+30 XP) y avanzá por los 4 niveles: <em>Despertar &rarr; Constructor &rarr; Arquitecto &rarr; Maestro</em>.
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- 4. MENSAJE DE CONQUI IA + TIP DE APP MÓVIL -->
+          <tr>
+            <td style="padding:8px 26px 32px;background-color:#FFFFFF;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#1A1A1A;border-radius:22px;padding:22px;">
+                <tr>
+                  <td>
+                    <div style="font-size:11.5px;font-weight:800;letter-spacing:1px;color:#D1FF74;margin-bottom:6px;">
+                      💬 MENSAJE DE CONQUI IA
+                    </div>
+                    <div style="font-size:14px;line-height:22px;color:#FFFFFF;font-style:italic;margin-bottom:14px;">
+                      &ldquo;No necesitás cambiar toda tu vida en un solo lunes: alcanza con elegir una prioridad hoy y sostener un pequeño bloque consciente esta semana. Te espero adentro para armarlo juntos.&rdquo;
+                    </div>
+                    <div style="border-top:1px solid rgba(210,179,255,0.22);padding-top:12px;font-size:12.5px;line-height:19px;color:#D2B3FF;">
+                      📲 <strong>Tip móvil:</strong> abrí <a href="${CONQUO_APP_URL}" style="color:#D1FF74;font-weight:700;text-decoration:underline;">conquo.app</a> desde tu iPhone o Android y tocá <strong>«Instalar en tu celular»</strong> para usarla a pantalla completa como app nativa.
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- 5. PIE DE CORREO -->
+          <tr>
+            <td align="center" style="background-color:#FAF7FF;border-top:1px solid #EBE2FA;padding:22px 26px;font-size:12px;line-height:19px;color:#6E6385;">
+              <div style="margin-bottom:6px;">
+                Cuenta registrada con <strong>${safeEmail}</strong> · ${escapeHtml(loginHint)}
+              </div>
+              <div>
+                <a href="${CONQUO_APP_URL}" style="color:#6B24E6;font-weight:700;text-decoration:none;">www.conquo.app</a>
+                &nbsp;·&nbsp; Conquo — Tu sistema de acción consciente
+              </div>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  return { subject, html, text };
+}
+
+async function sendWelcomeEmailOnce(params: {
+  // deno-lint-ignore no-explicit-any
+  db: any;
+  userId: string;
+  email: string;
+  firstName: string;
+  authMethod: 'email' | 'google';
+}): Promise<boolean> {
+  try {
+    const { data: userRow } = await params.db
+      .from('users')
+      .select('id, preferences')
+      .eq('id', params.userId)
+      .maybeSingle();
+
+    const prevPrefs = ((userRow?.preferences as Record<string, unknown>) || {}) as Record<
+      string,
+      unknown
+    >;
+
+    // Idempotency guard: never send welcome email twice to the same user
+    if (prevPrefs.welcome_email_sent_at) {
+      return false;
+    }
+
+    const sentIso = new Date().toISOString();
+    const isAutomatedLocalTest = params.email.endsWith('@finaply-test.local');
+
+    if (!isAutomatedLocalTest) {
+      const { subject, html, text } = buildWelcomeEmailHtml({
+        firstName: params.firstName,
+        email: params.email,
+        authMethod: params.authMethod,
+      });
+
+      const sendRes = await sendBrevoTransactionalEmail({
+        toEmail: params.email,
+        toName: params.firstName,
+        subject,
+        html,
+        text,
+      });
+
+      if (!sendRes.ok) {
+        return false;
+      }
+    }
+
+    await params.db
+      .from('users')
+      .update({
+        preferences: {
+          ...prevPrefs,
+          welcome_email_sent_at: sentIso,
+        },
+      })
+      .eq('id', params.userId);
+
+    return true;
+  } catch (err) {
+    console.warn('[conquo-auth-otp] Welcome email non-blocking warning:', err);
+    return false;
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -258,6 +608,59 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    // =========================================================================
+    // 0b. SEND WELCOME EMAIL FOR AUTHENTICATED GOOGLE SIGNUP (IDEMPOTENT)
+    // =========================================================================
+    if (action === 'send_welcome_email') {
+      const authHeader = req.headers.get('Authorization') || '';
+      const jwt = authHeader.replace(/^Bearer\s+/i, '').trim();
+      if (!jwt) {
+        return Response.json(
+          { error: 'Sesión no autorizada.' },
+          { status: 401, headers: CORS_HEADERS }
+        );
+      }
+
+      const {
+        data: { user: authedUser },
+        error: jwtErr,
+      } = await admin.auth.getUser(jwt);
+
+      if (jwtErr || !authedUser) {
+        return Response.json(
+          { error: 'Token de usuario inválido.' },
+          { status: 401, headers: CORS_HEADERS }
+        );
+      }
+
+      const { data: conquoUser } = await db
+        .from('users')
+        .select('id, email, first_name')
+        .eq('auth_id', authedUser.id)
+        .maybeSingle();
+
+      if (!conquoUser) {
+        return Response.json(
+          { error: 'Perfil Conquo no encontrado.' },
+          { status: 404, headers: CORS_HEADERS }
+        );
+      }
+
+      const authMethod = body.authMethod === 'google' ? 'google' : 'email';
+      const sent = await sendWelcomeEmailOnce({
+        db,
+        userId: conquoUser.id,
+        email: conquoUser.email,
+        firstName: conquoUser.first_name || 'Hola',
+        authMethod,
+      });
+
+      return Response.json(
+        { ok: true, sent },
+        { status: 200, headers: CORS_HEADERS }
+      );
+    }
+
     const email = String(body.email || '').trim().toLowerCase();
 
     if (!EMAIL_REGEX.test(email)) {
@@ -338,41 +741,23 @@ Deno.serve(async (req: Request) => {
       // Skip external SMTP call only for non-routable local E2E test addresses
       const isAutomatedLocalTest = email.endsWith('@finaply-test.local');
       if (!isAutomatedLocalTest) {
-        const brevoKey = (Deno.env.get('BREVO_API_KEY') || '')
-          .trim()
-          .replace(/^["']|["']$/g, '');
-
-        if (!brevoKey) {
-          console.error('[conquo-auth-otp] Missing BREVO_API_KEY secret');
-          return Response.json(
-            { error: 'Servicio de envío de correo no configurado.' },
-            { status: 500, headers: CORS_HEADERS }
-          );
-        }
-
         const { html, text } = buildVerificationEmailHtml(code);
-        const emailRes = await fetch(BREVO_API_URL, {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'api-key': brevoKey,
-          },
-          body: JSON.stringify({
-            sender: SENDER,
-            to: [{ email }],
-            subject: `${code} es tu código de seguridad de Conquo`,
-            htmlContent: html,
-            textContent: text,
-          }),
+        const sendRes = await sendBrevoTransactionalEmail({
+          toEmail: email,
+          subject: `${code} es tu código de seguridad de Conquo`,
+          html,
+          text,
         });
 
-        if (!emailRes.ok) {
-          const errText = await emailRes.text();
-          console.error('[conquo-auth-otp] Brevo error:', emailRes.status, errText);
+        if (!sendRes.ok) {
           return Response.json(
-            { error: 'No pudimos enviar el correo en este momento. Intentá nuevamente.' },
-            { status: 502, headers: CORS_HEADERS }
+            {
+              error:
+                sendRes.status === 500
+                  ? 'Servicio de envío de correo no configurado.'
+                  : 'No pudimos enviar el correo en este momento. Intentá nuevamente.',
+            },
+            { status: sendRes.status === 500 ? 500 : 502, headers: CORS_HEADERS }
           );
         }
       }
@@ -658,8 +1043,16 @@ Deno.serve(async (req: Request) => {
         .from('user_gamification')
         .upsert({ user_id: profile.id }, { onConflict: 'user_id', ignoreDuplicates: true });
 
+      const welcomeEmailSent = await sendWelcomeEmailOnce({
+        db,
+        userId: profile.id,
+        email: profile.email,
+        firstName: profile.first_name || firstName,
+        authMethod: 'email',
+      });
+
       return Response.json(
-        { ok: true, email: profile.email },
+        { ok: true, email: profile.email, welcomeEmailSent },
         { status: 200, headers: CORS_HEADERS }
       );
     }

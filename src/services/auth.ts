@@ -91,7 +91,8 @@ export function clearRememberedEmail(): void {
    -------------------------------------------------------------------------- */
 
 async function callAuthOtpFunction(
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  accessToken?: string
 ): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   try {
     const response = await fetch(`${SUPABASE_URL}/functions/v1/conquo-auth-otp`, {
@@ -99,7 +100,7 @@ async function callAuthOtpFunction(
       headers: {
         'Content-Type': 'application/json',
         apikey: SUPABASE_ANON_KEY,
-        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        Authorization: `Bearer ${accessToken || SUPABASE_ANON_KEY}`,
       },
       body: JSON.stringify(payload),
     });
@@ -583,6 +584,14 @@ export async function completeGoogleAccountCreation(params: {
 
   if (email) {
     saveRememberedEmail(email, true);
+  }
+
+  // Trigger non-blocking welcome email for newly created Google account
+  if (session?.access_token) {
+    void callAuthOtpFunction(
+      { action: 'send_welcome_email', authMethod: 'google' },
+      session.access_token
+    );
   }
 
   return { success: true, user: profile as ConquoUser };
