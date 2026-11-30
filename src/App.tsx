@@ -3,7 +3,9 @@ import { SplashScreen } from './screens/SplashScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
 import { LandingScreen } from './screens/landing/LandingScreen';
 import { LoginScreen } from './screens/login/LoginScreen';
+import { DesktopAuthShowcase } from './components/DesktopAuthShowcase';
 import { isRunningStandalone } from './lib/pwa-install';
+import { useDesktopLayout } from './lib/viewport';
 import { supabase } from './lib/supabase';
 import { runDirectionalViewTransition, type NavDirection } from './lib/motion';
 import {
@@ -17,6 +19,7 @@ import {
 } from './services/auth';
 import type { ConquoUser } from './types/conquo';
 import './App.css';
+import './styles/desktop.css';
 
 const OnboardingWizard = lazy(() =>
   import('./screens/OnboardingWizard').then(m => ({ default: m.OnboardingWizard }))
@@ -303,9 +306,69 @@ export function App() {
     );
   }
 
+  return (
+    <AppStageShell
+      authReady={authReady}
+      screen={screen}
+      conquoUser={conquoUser}
+      regData={regData}
+      loginPrefillEmail={loginPrefillEmail}
+      justRegisteredMsg={justRegisteredMsg}
+      oauthErrorMsg={oauthErrorMsg}
+      inGoogleSignupRef={inGoogleSignupRef}
+      setConquoUser={setConquoUser}
+      setRegData={setRegData}
+      setLoginPrefillEmail={setLoginPrefillEmail}
+      setJustRegisteredMsg={setJustRegisteredMsg}
+      setOauthErrorMsg={setOauthErrorMsg}
+      navigateTo={navigateTo}
+      handleLogout={handleLogout}
+    />
+  );
+}
+
+interface AppStageShellProps {
+  authReady: boolean;
+  screen: Screen;
+  conquoUser: ConquoUser | null;
+  regData: RegistrationData;
+  loginPrefillEmail: string;
+  justRegisteredMsg: string;
+  oauthErrorMsg: string;
+  inGoogleSignupRef: React.MutableRefObject<boolean>;
+  setConquoUser: React.Dispatch<React.SetStateAction<ConquoUser | null>>;
+  setRegData: React.Dispatch<React.SetStateAction<RegistrationData>>;
+  setLoginPrefillEmail: React.Dispatch<React.SetStateAction<string>>;
+  setJustRegisteredMsg: React.Dispatch<React.SetStateAction<string>>;
+  setOauthErrorMsg: React.Dispatch<React.SetStateAction<string>>;
+  navigateTo: (to: Screen) => void;
+  handleLogout: () => Promise<void>;
+}
+
+function AppStageShell({
+  authReady,
+  screen,
+  conquoUser,
+  regData,
+  loginPrefillEmail,
+  justRegisteredMsg,
+  oauthErrorMsg,
+  inGoogleSignupRef,
+  setConquoUser,
+  setRegData,
+  setLoginPrefillEmail,
+  setJustRegisteredMsg,
+  setOauthErrorMsg,
+  navigateTo,
+  handleLogout,
+}: AppStageShellProps) {
+  const { canUseDesktop, isWideDesktop, previewMobileFrame, isDesktop, toggleMobilePreview } =
+    useDesktopLayout();
+  const layoutMode = isDesktop ? 'desktop' : 'mobile';
+
   if (!authReady) {
     return (
-      <div className="app-container">
+      <div className="app-container" data-layout={layoutMode}>
         <div className="app-screen-stage">
           <SplashScreen onNext={() => {}} />
         </div>
@@ -315,203 +378,231 @@ export function App() {
 
   const rootBackTarget: Screen = isRunningStandalone() ? 'splash' : 'landing';
 
+  const authAndOnboardingScreens = (
+    <>
+      {/* ---- Onboarding Flow ---- */}
+      {screen === 'splash' && (
+        <SplashScreen
+          onNext={() => navigateTo('welcome')}
+          onLogin={() => navigateTo('login')}
+        />
+      )}
+
+      {screen === 'welcome' && <WelcomeScreen onNext={() => navigateTo('wizard')} />}
+
+      {screen === 'wizard' && <OnboardingWizard onComplete={() => navigateTo('terms')} />}
+
+      {/* ---- Registration & Login Flows ---- */}
+      {screen === 'terms' && (
+        <TermsScreen
+          onAccept={() => navigateTo('auth-method')}
+          onLogin={() => navigateTo('login')}
+          onBack={() => navigateTo(rootBackTarget)}
+        />
+      )}
+
+      {(screen === 'login' || screen === 'login-methods') && (
+        <LoginScreen
+          initialStep={screen === 'login-methods' ? 'methods' : 'email-form'}
+          initialEmail={loginPrefillEmail || undefined}
+          justRegisteredMessage={justRegisteredMsg || undefined}
+          onClearJustRegistered={() => {
+            setJustRegisteredMsg('');
+            setLoginPrefillEmail('');
+          }}
+          onLoginSuccess={user => {
+            if (user) setConquoUser(user);
+            setJustRegisteredMsg('');
+            setLoginPrefillEmail('');
+            navigateTo('home');
+          }}
+          onRegister={() => navigateTo('terms')}
+          onBack={() => navigateTo(rootBackTarget)}
+        />
+      )}
+
+      {screen === 'reset-password' && (
+        <ResetPasswordScreen
+          onComplete={() => navigateTo(conquoUser ? 'home' : 'login')}
+          onBack={() => navigateTo('login')}
+        />
+      )}
+
+      {screen === 'auth-method' && (
+        <AuthMethodScreen
+          oauthError={oauthErrorMsg || undefined}
+          onSelectEmail={() => {
+            setOauthErrorMsg('');
+            setRegData(prev => ({ ...prev, isGoogleSignup: false }));
+            navigateTo('email');
+          }}
+          onLogin={() => {
+            setOauthErrorMsg('');
+            navigateTo('login');
+          }}
+          onBack={() => navigateTo('terms')}
+        />
+      )}
+
+      {screen === 'email' && (
+        <EmailScreen
+          initialEmail={regData.email}
+          onCodeSent={email => {
+            setRegData(prev => ({
+              ...prev,
+              isGoogleSignup: false,
+              email,
+              signupToken: '',
+            }));
+            navigateTo('verify-code');
+          }}
+          onGoToLogin={prefillEmail => {
+            if (prefillEmail) {
+              saveRememberedEmail(prefillEmail, true);
+              setLoginPrefillEmail(prefillEmail);
+            }
+            navigateTo('login');
+          }}
+          onBack={() => navigateTo('auth-method')}
+        />
+      )}
+
+      {screen === 'verify-code' && (
+        <VerifyCodeScreen
+          email={regData.email}
+          onVerified={signupToken => {
+            setRegData(prev => ({ ...prev, signupToken }));
+            navigateTo('account-details');
+          }}
+          onBack={() => navigateTo('email')}
+        />
+      )}
+
+      {screen === 'account-details' && (
+        <AccountDetailsScreen
+          isGoogleSignup={regData.isGoogleSignup}
+          googleEmail={regData.isGoogleSignup ? regData.email : undefined}
+          googleAvatarUrl={regData.isGoogleSignup ? regData.avatarUrl : undefined}
+          initialFirstName={regData.firstName}
+          initialLastName={regData.lastName}
+          onNext={data => {
+            setRegData(prev => ({ ...prev, ...data }));
+            navigateTo('profile-photo');
+          }}
+          onBack={async () => {
+            if (regData.isGoogleSignup) {
+              inGoogleSignupRef.current = false;
+              await signOutConquo();
+              setRegData({
+                isGoogleSignup: false,
+                email: '',
+                signupToken: '',
+                firstName: '',
+                lastName: '',
+                password: '',
+                avatarUrl: null,
+              });
+              navigateTo('auth-method');
+            } else {
+              navigateTo('verify-code');
+            }
+          }}
+        />
+      )}
+
+      {screen === 'profile-photo' && (
+        <ProfilePhotoScreen
+          isGoogleSignup={regData.isGoogleSignup}
+          initialPhotoUrl={regData.isGoogleSignup ? regData.avatarUrl : null}
+          email={regData.email}
+          signupToken={regData.signupToken}
+          firstName={regData.firstName}
+          lastName={regData.lastName}
+          password={regData.password}
+          onAccountCreated={(verifiedEmail, createdGoogleUser) => {
+            const wasGoogle = regData.isGoogleSignup;
+            inGoogleSignupRef.current = false;
+            setRegData({
+              isGoogleSignup: false,
+              email: '',
+              signupToken: '',
+              firstName: '',
+              lastName: '',
+              password: '',
+              avatarUrl: null,
+            });
+
+            if (wasGoogle && createdGoogleUser) {
+              setConquoUser(createdGoogleUser);
+              navigateTo('home');
+              return;
+            }
+
+            setLoginPrefillEmail(verifiedEmail);
+            setJustRegisteredMsg(
+              '¡Cuenta verificada y creada! Ingresá tu contraseña para iniciar sesión.'
+            );
+            navigateTo('login');
+          }}
+          onBack={() => navigateTo('account-details')}
+        />
+      )}
+    </>
+  );
+
   return (
-    <div className="app-container">
-      <div className="app-screen-stage">
-        <Suspense fallback={<SplashScreen onNext={() => {}} />}>
-          {/* ---- Onboarding Flow ---- */}
-          {screen === 'splash' && (
-            <SplashScreen
-              onNext={() => navigateTo('welcome')}
-              onLogin={() => navigateTo('login')}
-            />
-          )}
+    <>
+      <div className="app-container" data-layout={layoutMode}>
+        <div className="app-screen-stage">
+          <Suspense fallback={<SplashScreen onNext={() => {}} />}>
+            {screen !== 'home' &&
+              (isDesktop ? (
+                <DesktopAuthShowcase
+                  onGoLanding={() => navigateTo('landing')}
+                  onToggleMobilePreview={toggleMobilePreview}
+                >
+                  {authAndOnboardingScreens}
+                </DesktopAuthShowcase>
+              ) : (
+                authAndOnboardingScreens
+              ))}
 
-          {screen === 'welcome' && (
-            <WelcomeScreen onNext={() => navigateTo('wizard')} />
-          )}
-
-          {screen === 'wizard' && (
-            <OnboardingWizard onComplete={() => navigateTo('terms')} />
-          )}
-
-          {/* ---- Registration & Login Flows ---- */}
-          {screen === 'terms' && (
-            <TermsScreen
-              onAccept={() => navigateTo('auth-method')}
-              onLogin={() => navigateTo('login')}
-              onBack={() => navigateTo(rootBackTarget)}
-            />
-          )}
-
-          {(screen === 'login' || screen === 'login-methods') && (
-            <LoginScreen
-              initialStep={screen === 'login-methods' ? 'methods' : 'email-form'}
-              initialEmail={loginPrefillEmail || undefined}
-              justRegisteredMessage={justRegisteredMsg || undefined}
-              onClearJustRegistered={() => {
-                setJustRegisteredMsg('');
-                setLoginPrefillEmail('');
-              }}
-              onLoginSuccess={user => {
-                if (user) setConquoUser(user);
-                setJustRegisteredMsg('');
-                setLoginPrefillEmail('');
-                navigateTo('home');
-              }}
-              onRegister={() => navigateTo('terms')}
-              onBack={() => navigateTo(rootBackTarget)}
-            />
-          )}
-
-          {screen === 'reset-password' && (
-            <ResetPasswordScreen
-              onComplete={() => navigateTo(conquoUser ? 'home' : 'login')}
-              onBack={() => navigateTo('login')}
-            />
-          )}
-
-          {screen === 'auth-method' && (
-            <AuthMethodScreen
-              oauthError={oauthErrorMsg || undefined}
-              onSelectEmail={() => {
-                setOauthErrorMsg('');
-                setRegData(prev => ({ ...prev, isGoogleSignup: false }));
-                navigateTo('email');
-              }}
-              onLogin={() => {
-                setOauthErrorMsg('');
-                navigateTo('login');
-              }}
-              onBack={() => navigateTo('terms')}
-            />
-          )}
-
-          {screen === 'email' && (
-            <EmailScreen
-              initialEmail={regData.email}
-              onCodeSent={email => {
-                setRegData(prev => ({
-                  ...prev,
-                  isGoogleSignup: false,
-                  email,
-                  signupToken: '',
-                }));
-                navigateTo('verify-code');
-              }}
-              onGoToLogin={prefillEmail => {
-                if (prefillEmail) {
-                  saveRememberedEmail(prefillEmail, true);
-                  setLoginPrefillEmail(prefillEmail);
-                }
-                navigateTo('login');
-              }}
-              onBack={() => navigateTo('auth-method')}
-            />
-          )}
-
-          {screen === 'verify-code' && (
-            <VerifyCodeScreen
-              email={regData.email}
-              onVerified={signupToken => {
-                setRegData(prev => ({ ...prev, signupToken }));
-                navigateTo('account-details');
-              }}
-              onBack={() => navigateTo('email')}
-            />
-          )}
-
-          {screen === 'account-details' && (
-            <AccountDetailsScreen
-              isGoogleSignup={regData.isGoogleSignup}
-              googleEmail={regData.isGoogleSignup ? regData.email : undefined}
-              googleAvatarUrl={regData.isGoogleSignup ? regData.avatarUrl : undefined}
-              initialFirstName={regData.firstName}
-              initialLastName={regData.lastName}
-              onNext={data => {
-                setRegData(prev => ({ ...prev, ...data }));
-                navigateTo('profile-photo');
-              }}
-              onBack={async () => {
-                if (regData.isGoogleSignup) {
-                  inGoogleSignupRef.current = false;
-                  await signOutConquo();
-                  setRegData({
-                    isGoogleSignup: false,
-                    email: '',
-                    signupToken: '',
-                    firstName: '',
-                    lastName: '',
-                    password: '',
-                    avatarUrl: null,
-                  });
-                  navigateTo('auth-method');
-                } else {
-                  navigateTo('verify-code');
-                }
-              }}
-            />
-          )}
-
-          {screen === 'profile-photo' && (
-            <ProfilePhotoScreen
-              isGoogleSignup={regData.isGoogleSignup}
-              initialPhotoUrl={regData.isGoogleSignup ? regData.avatarUrl : null}
-              email={regData.email}
-              signupToken={regData.signupToken}
-              firstName={regData.firstName}
-              lastName={regData.lastName}
-              password={regData.password}
-              onAccountCreated={(verifiedEmail, createdGoogleUser) => {
-                const wasGoogle = regData.isGoogleSignup;
-                inGoogleSignupRef.current = false;
-                setRegData({
-                  isGoogleSignup: false,
-                  email: '',
-                  signupToken: '',
-                  firstName: '',
-                  lastName: '',
-                  password: '',
-                  avatarUrl: null,
-                });
-
-                if (wasGoogle && createdGoogleUser) {
-                  setConquoUser(createdGoogleUser);
-                  navigateTo('home');
-                  return;
-                }
-
-                setLoginPrefillEmail(verifiedEmail);
-                setJustRegisteredMsg(
-                  '¡Cuenta verificada y creada! Ingresá tu contraseña para iniciar sesión.'
-                );
-                navigateTo('login');
-              }}
-              onBack={() => navigateTo('account-details')}
-            />
-          )}
-
-          {/* ---- Home (connected to schema conquo_obj) ---- */}
-          {screen === 'home' && (
-            <HomeScreen
-              user={conquoUser}
-              userId={conquoUser?.id}
-              authId={conquoUser?.auth_id}
-              firstName={conquoUser?.first_name || regData.firstName || 'Usuario'}
-              lastName={conquoUser?.last_name ?? regData.lastName}
-              email={conquoUser?.email || regData.email || ''}
-              avatarUrl={conquoUser?.avatar_url || regData.avatarUrl}
-              preferences={conquoUser?.preferences}
-              onUpdateAvatar={newUrl => {
-                setConquoUser(prev => (prev ? { ...prev, avatar_url: newUrl } : prev));
-                setRegData(prev => ({ ...prev, avatarUrl: newUrl }));
-              }}
-              onUserUpdated={updated => setConquoUser(updated)}
-              onLogout={handleLogout}
-            />
-          )}
-        </Suspense>
+            {/* ---- Home (connected to schema conquo_obj) ---- */}
+            {screen === 'home' && (
+              <HomeScreen
+                user={conquoUser}
+                userId={conquoUser?.id}
+                authId={conquoUser?.auth_id}
+                firstName={conquoUser?.first_name || regData.firstName || 'Usuario'}
+                lastName={conquoUser?.last_name ?? regData.lastName}
+                email={conquoUser?.email || regData.email || ''}
+                avatarUrl={conquoUser?.avatar_url || regData.avatarUrl}
+                preferences={conquoUser?.preferences}
+                isDesktop={isDesktop}
+                isWideDesktop={isWideDesktop}
+                onToggleMobilePreview={canUseDesktop ? toggleMobilePreview : undefined}
+                onUpdateAvatar={newUrl => {
+                  setConquoUser(prev => (prev ? { ...prev, avatar_url: newUrl } : prev));
+                  setRegData(prev => ({ ...prev, avatarUrl: newUrl }));
+                }}
+                onUserUpdated={updated => setConquoUser(updated)}
+                onLogout={handleLogout}
+              />
+            )}
+          </Suspense>
+        </div>
       </div>
-    </div>
+
+      {canUseDesktop && previewMobileFrame && (
+        <button
+          type="button"
+          id="btn-return-to-desktop"
+          className="desktop-floating-return-btn"
+          onClick={toggleMobilePreview}
+        >
+          🖥️ Volver a versión Desktop
+        </button>
+      )}
+    </>
   );
 }

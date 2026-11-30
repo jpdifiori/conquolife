@@ -2,6 +2,8 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { TopBar } from '../../components/TopBar';
 import { WeekCalendar } from '../../components/WeekCalendar';
 import { BottomNav, type TabId } from '../../components/BottomNav';
+import { DesktopSidebar } from '../../components/DesktopSidebar';
+import { Icon } from '../../components/Icon';
 import { ObjectiveCreatorSheet } from '../../components/ObjectiveCreatorSheet';
 import { CreateCategorySheet } from '../../components/CreateCategorySheet';
 import { Modal } from '../../components/Modal';
@@ -67,6 +69,9 @@ interface HomeScreenProps {
   email?: string;
   avatarUrl?: string | null;
   preferences?: UserPreferences;
+  isDesktop?: boolean;
+  isWideDesktop?: boolean;
+  onToggleMobilePreview?: () => void;
   onUpdateAvatar?: (url: string) => void;
   onUserUpdated?: (user: ConquoUser) => void;
   onLogout?: () => void;
@@ -100,6 +105,9 @@ export function HomeScreen({
   email = '',
   avatarUrl,
   preferences,
+  isDesktop = false,
+  isWideDesktop = false,
+  onToggleMobilePreview,
   onUpdateAvatar,
   onUserUpdated,
   onLogout,
@@ -108,6 +116,7 @@ export function HomeScreen({
   const [tabDir, setTabDir] = useState<'forward' | 'backward'>('forward');
   const [selectedDate, setSelectedDate] = useState<string>(getLocalDateStr);
   const [showProfile, setShowProfile] = useState<boolean>(getInitialProfileOpen);
+  const [desktopConquiOpen, setDesktopConquiOpen] = useState<boolean>(() => Boolean(isWideDesktop));
 
   // Unified Objective Creator launcher (supports area, statement handoff, evolución & draft resume)
   const [creatorLaunch, setCreatorLaunch] = useState<CreatorLaunchConfig | null>(null);
@@ -959,180 +968,180 @@ export function HomeScreen({
     (challenges.length > 0 || objectives.length > 0) &&
     (activeTab === 'inicio' || activeTab === 'desafios' || activeTab === 'diario');
 
-  return (
-    <div className="home-screen" id="home-screen">
-      {!showProfile && (
-        <>
-          <TopBar
-            title={title}
-            isGreeting={isGreeting}
-            avatarUrl={avatarUrl}
-            onAvatarClick={() => setShowProfile(true)}
-            onBackClick={activeBackAction}
-            rightActionLabel={showObjetivoPill ? 'OBJETIVO' : undefined}
-            onRightAction={showObjetivoPill ? () => setCreatorLaunch({}) : undefined}
-          />
+  // On Desktop, Conqui IA lives in the right docked panel so center workspace always shows a content tab
+  useEffect(() => {
+    if (isDesktop && activeTab === 'conqui') {
+      setDesktopConquiOpen(true);
+      setActiveTab('inicio');
+    }
+  }, [isDesktop, activeTab]);
 
-          <WeekCalendar
-            selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
-            markedDates={markedDates}
-          />
+  const activeChallengesCount = useMemo(
+    () => challenges.filter(c => c.status === 'active').length,
+    [challenges]
+  );
 
-          <div className="home-content" id="home-scroll-container">
-            {loadingData ? (
-              <div className="home-loading">Cargando tu espacio Conquo...</div>
-            ) : (
-              <div
-                key={activeTab === 'conqui' ? 'inicio' : activeTab}
-                className={`home-tab-panel ${
-                  tabDir === 'forward' ? 'conquo-step-forward' : 'conquo-step-backward'
-                }`}
-              >
-                {(activeTab === 'inicio' || activeTab === 'conqui') && (
-                  <InicioTab
-                    objectives={objectives}
-                    challenges={challenges}
-                    activityLogs={activityLogs}
-                    diaryNotes={diaryNotes}
-                    customCategories={userCategories}
-                    selectedDate={selectedDate}
-                    onboardingDraft={onboardingDraft}
-                    onSelectArea={area => setCreatorLaunch({ area })}
-                    onOpenCreateCategory={handleOpenCreateCategory}
-                    onNavigateAreaFilter={area => {
-                      setDesafiosAreaFilter(area);
-                      switchTab('desafios');
-                    }}
-                    onOpenObjectivesTab={() => {
-                      setDesafiosViewMode('objectives');
-                      switchTab('desafios');
-                    }}
-                    onUpdateObjective={handleUpdateObjective}
-                    onToggleObjectiveStatus={handleToggleObjectiveStatus}
-                    onDeleteObjective={handleDeleteObjective}
-                    onToggleActivity={handleToggleActivity}
-                    onSaveActivityNote={handleSaveActivityNote}
-                    onCreateFlashNote={handleCreateFlashFromInicio}
-                    onOpenDiary={() => switchTab('diario')}
-                    onOpenLatestNote={handleOpenLatestNoteFromInicio}
-                    onResumeDraft={
-                      onboardingDraft
-                        ? () =>
-                            setCreatorLaunch({
-                              area: onboardingDraft.area,
-                              resumeDraft: onboardingDraft,
-                            })
-                        : undefined
-                    }
-                    onDiscardDraft={
-                      onboardingDraft && userId
-                        ? () => {
-                            setOnboardingDraft(null);
-                            void clearUserOnboardingDraft(userId);
-                          }
-                        : undefined
-                    }
-                  />
-                )}
-
-                {activeTab === 'desafios' && (
-                  <DesafiosTab
-                    objectives={objectives}
-                    challenges={challenges}
-                    activityLogs={activityLogs}
-                    customCategories={userCategories}
-                    selectedDate={selectedDate}
-                    initialViewMode={desafiosViewMode}
-                    onClearInitialViewMode={handleClearDesafiosViewMode}
-                    initialAreaFilter={desafiosAreaFilter}
-                    onClearInitialAreaFilter={handleClearDesafiosAreaFilter}
-                    onDetailBackChange={handleDetailBackChange}
-                    onSelectDate={setSelectedDate}
-                    onToggleActivity={handleToggleActivity}
-                    onStartNewObjective={preset =>
+  const tabScrollContent = (
+    <div className="home-content" id="home-scroll-container">
+      {loadingData ? (
+        <div className="home-loading">Cargando tu espacio Conquo...</div>
+      ) : (
+        <div
+          key={activeTab === 'conqui' ? 'inicio' : activeTab}
+          className={`home-tab-panel ${
+            tabDir === 'forward' ? 'conquo-step-forward' : 'conquo-step-backward'
+          }`}
+        >
+          {(activeTab === 'inicio' || activeTab === 'conqui') && (
+            <InicioTab
+              objectives={objectives}
+              challenges={challenges}
+              activityLogs={activityLogs}
+              diaryNotes={diaryNotes}
+              customCategories={userCategories}
+              selectedDate={selectedDate}
+              onboardingDraft={onboardingDraft}
+              onSelectArea={area => setCreatorLaunch({ area })}
+              onOpenCreateCategory={handleOpenCreateCategory}
+              onNavigateAreaFilter={area => {
+                setDesafiosAreaFilter(area);
+                switchTab('desafios');
+              }}
+              onOpenObjectivesTab={() => {
+                setDesafiosViewMode('objectives');
+                switchTab('desafios');
+              }}
+              onUpdateObjective={handleUpdateObjective}
+              onToggleObjectiveStatus={handleToggleObjectiveStatus}
+              onDeleteObjective={handleDeleteObjective}
+              onToggleActivity={handleToggleActivity}
+              onSaveActivityNote={handleSaveActivityNote}
+              onCreateFlashNote={handleCreateFlashFromInicio}
+              onOpenDiary={() => switchTab('diario')}
+              onOpenLatestNote={handleOpenLatestNoteFromInicio}
+              onResumeDraft={
+                onboardingDraft
+                  ? () =>
                       setCreatorLaunch({
-                        area: preset?.area,
-                        initialTopic: preset?.topic,
-                        initialStatement: preset?.statement,
+                        area: onboardingDraft.area,
+                        resumeDraft: onboardingDraft,
                       })
+                  : undefined
+              }
+              onDiscardDraft={
+                onboardingDraft && userId
+                  ? () => {
+                      setOnboardingDraft(null);
+                      void clearUserOnboardingDraft(userId);
                     }
-                    onOpenCreateCategory={handleOpenCreateCategory}
-                    onUpdateObjective={handleUpdateObjective}
-                    onToggleObjectiveStatus={handleToggleObjectiveStatus}
-                    onDeleteObjective={handleDeleteObjective}
-                    onUpdateChallenge={handleUpdateChallenge}
-                    onToggleChallengeStatus={handleToggleChallengeStatus}
-                    onCompleteChallenge={handleCompleteChallenge}
-                    onEvolveChallenge={handleEvolveChallenge}
-                    onExportCalendar={handleExportCalendar}
-                    onDeleteChallenge={handleDeleteChallenge}
-                    onAddActivity={handleAddActivity}
-                    onToggleActivityStatus={handleToggleActivityStatus}
-                    onEditActivity={handleEditActivity}
-                    onDeleteActivity={handleDeleteActivity}
-                    onToggleResourceCompleted={handleToggleResourceCompleted}
-                  />
-                )}
+                  : undefined
+              }
+            />
+          )}
 
-                {activeTab === 'progreso' && (
-                  <ProgresoTab
-                    challenges={challenges}
-                    activityLogs={activityLogs}
-                    diaryNotes={diaryNotes}
-                    customCategories={userCategories}
-                    selectedDate={selectedDate}
-                    gamification={gamification}
-                    onStartNewObjective={() => setCreatorLaunch({})}
-                    onOpenCreateCategory={handleOpenCreateCategory}
-                    onOpenDiary={() => switchTab('diario')}
-                  />
-                )}
+          {activeTab === 'desafios' && (
+            <DesafiosTab
+              objectives={objectives}
+              challenges={challenges}
+              activityLogs={activityLogs}
+              customCategories={userCategories}
+              selectedDate={selectedDate}
+              initialViewMode={desafiosViewMode}
+              onClearInitialViewMode={handleClearDesafiosViewMode}
+              initialAreaFilter={desafiosAreaFilter}
+              onClearInitialAreaFilter={handleClearDesafiosAreaFilter}
+              onDetailBackChange={handleDetailBackChange}
+              onSelectDate={setSelectedDate}
+              onToggleActivity={handleToggleActivity}
+              onStartNewObjective={preset =>
+                setCreatorLaunch({
+                  area: preset?.area,
+                  initialTopic: preset?.topic,
+                  initialStatement: preset?.statement,
+                })
+              }
+              onOpenCreateCategory={handleOpenCreateCategory}
+              onUpdateObjective={handleUpdateObjective}
+              onToggleObjectiveStatus={handleToggleObjectiveStatus}
+              onDeleteObjective={handleDeleteObjective}
+              onUpdateChallenge={handleUpdateChallenge}
+              onToggleChallengeStatus={handleToggleChallengeStatus}
+              onCompleteChallenge={handleCompleteChallenge}
+              onEvolveChallenge={handleEvolveChallenge}
+              onExportCalendar={handleExportCalendar}
+              onDeleteChallenge={handleDeleteChallenge}
+              onAddActivity={handleAddActivity}
+              onToggleActivityStatus={handleToggleActivityStatus}
+              onEditActivity={handleEditActivity}
+              onDeleteActivity={handleDeleteActivity}
+              onToggleResourceCompleted={handleToggleResourceCompleted}
+            />
+          )}
 
-                {activeTab === 'diario' && (
-                  <DiarioTab
-                    notes={diaryNotes}
-                    customCategories={userCategories}
-                    selectedDate={selectedDate}
-                    initialNoteId={diaryTargetNoteId}
-                    onClearInitialNoteId={() => setDiaryTargetNoteId(null)}
-                    onDiscussNoteWithConqui={prompt => {
-                      setConquiInitialPrompt(prompt);
-                      switchTab('conqui');
-                    }}
-                    onOpenCreateCategory={handleOpenCreateCategory}
-                    onSelectDate={setSelectedDate}
-                    onCreateNote={handleCreateDiaryNote}
-                    onUpdateNote={handleUpdateDiaryNote}
-                    onDeleteNote={handleDeleteDiaryNote}
-                  />
-                )}
-              </div>
-            )}
-          </div>
-        </>
+          {activeTab === 'progreso' && (
+            <ProgresoTab
+              challenges={challenges}
+              activityLogs={activityLogs}
+              diaryNotes={diaryNotes}
+              customCategories={userCategories}
+              selectedDate={selectedDate}
+              gamification={gamification}
+              onStartNewObjective={() => setCreatorLaunch({})}
+              onOpenCreateCategory={handleOpenCreateCategory}
+              onOpenDiary={() => switchTab('diario')}
+            />
+          )}
+
+          {activeTab === 'diario' && (
+            <DiarioTab
+              notes={diaryNotes}
+              customCategories={userCategories}
+              selectedDate={selectedDate}
+              initialNoteId={diaryTargetNoteId}
+              onClearInitialNoteId={() => setDiaryTargetNoteId(null)}
+              onDiscussNoteWithConqui={prompt => {
+                setConquiInitialPrompt(prompt);
+                if (isDesktop) {
+                  setDesktopConquiOpen(true);
+                } else {
+                  switchTab('conqui');
+                }
+              }}
+              onOpenCreateCategory={handleOpenCreateCategory}
+              onSelectDate={setSelectedDate}
+              onCreateNote={handleCreateDiaryNote}
+              onUpdateNote={handleUpdateDiaryNote}
+              onDeleteNote={handleDeleteDiaryNote}
+            />
+          )}
+        </div>
       )}
+    </div>
+  );
 
-      {/* Conqui IA Overlay Sheet (Flows 17 & 18) */}
-      {activeTab === 'conqui' && userId && (
-        <ConquiTab
-          userId={userId}
-          authId={authId}
-          firstName={firstName}
-          challenges={challenges}
-          customCategories={userCategories}
-          gamification={gamification}
-          recentDiarySummary={recentDiarySummary}
-          initialPrompt={conquiInitialPrompt}
-          onConsumeInitialPrompt={() => setConquiInitialPrompt(null)}
-          onStartAreaObjective={(slug, initialStatement) => {
-            setActiveTab('inicio');
-            setCreatorLaunch({ area: slug, initialStatement });
-          }}
-          onClose={() => setActiveTab('inicio')}
-        />
-      )}
+  const profileScreenEl = showProfile && (
+    <ProfileScreen
+      user={user}
+      userId={userId}
+      authId={authId}
+      firstName={firstName}
+      lastName={lastName}
+      email={email}
+      avatarUrl={avatarUrl}
+      preferences={preferences}
+      challenges={challenges}
+      gamification={gamification}
+      onClose={() => setShowProfile(false)}
+      onUpdateAvatar={onUpdateAvatar}
+      onUserUpdated={onUserUpdated}
+      onExportCalendar={handleExportCalendar}
+      onPushToast={msg => pushToast(msg)}
+      onLogout={onLogout}
+    />
+  );
 
+  const sharedGlobalOverlays = (
+    <>
       {/* Objective & Challenge Creator Sheet (Flows 3 & 5) */}
       {creatorLaunch && userId && (
         <ObjectiveCreatorSheet
@@ -1177,28 +1186,6 @@ export function HomeScreen({
         />
       )}
 
-      {/* Mi Perfil (Figma 2198:175797 + all 10 interactive sub-flows) */}
-      {showProfile && (
-        <ProfileScreen
-          user={user}
-          userId={userId}
-          authId={authId}
-          firstName={firstName}
-          lastName={lastName}
-          email={email}
-          avatarUrl={avatarUrl}
-          preferences={preferences}
-          challenges={challenges}
-          gamification={gamification}
-          onClose={() => setShowProfile(false)}
-          onUpdateAvatar={onUpdateAvatar}
-          onUserUpdated={onUserUpdated}
-          onExportCalendar={handleExportCalendar}
-          onPushToast={msg => pushToast(msg)}
-          onLogout={onLogout}
-        />
-      )}
-
       {/* Celebratory Level-Up Modal (Constructor / Arquitecto / Maestro) */}
       {levelUpModal && (
         <Modal
@@ -1217,6 +1204,146 @@ export function HomeScreen({
 
       {/* Accessible Top-Layer Toast Stack (popover="manual") */}
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
+    </>
+  );
+
+  if (isDesktop) {
+    return (
+      <div
+        className={`home-screen home-screen--desktop ${
+          desktopConquiOpen && userId ? 'home-screen--conqui-open' : ''
+        }`}
+        id="home-screen"
+      >
+        <DesktopSidebar
+          activeTab={activeTab}
+          showProfile={showProfile}
+          conquiOpen={desktopConquiOpen}
+          firstName={firstName}
+          lastName={lastName}
+          email={email}
+          avatarUrl={avatarUrl}
+          activeChallengesCount={activeChallengesCount}
+          diaryNotesCount={diaryNotes.length}
+          gamification={gamification}
+          onSelectTab={handleTabChange}
+          onToggleConqui={() => setDesktopConquiOpen(prev => !prev)}
+          onNewObjective={() => setCreatorLaunch({})}
+          onOpenProfile={() => setShowProfile(true)}
+          onToggleMobilePreview={onToggleMobilePreview}
+        />
+
+        <div className="desktop-workspace">
+          {showProfile ? (
+            profileScreenEl
+          ) : (
+            <>
+              <div className="desktop-workspace__header">
+                <TopBar
+                  title={title}
+                  isGreeting={isGreeting}
+                  avatarUrl={avatarUrl}
+                  onAvatarClick={() => setShowProfile(true)}
+                  onBackClick={activeBackAction}
+                />
+
+                <div className="desktop-workspace__header-right">
+                  <WeekCalendar
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                    markedDates={markedDates}
+                  />
+
+                  {!desktopConquiOpen && userId && (
+                    <button
+                      type="button"
+                      className="desktop-workspace__conqui-btn"
+                      onClick={() => setDesktopConquiOpen(true)}
+                    >
+                      <Icon name="sparkle-star" size={16} />
+                      <span>Conqui IA</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {tabScrollContent}
+            </>
+          )}
+        </div>
+
+        {desktopConquiOpen && userId && (
+          <aside className="desktop-conqui-dock" aria-label="Copiloto Conqui IA">
+            <ConquiTab
+              userId={userId}
+              authId={authId}
+              firstName={firstName}
+              challenges={challenges}
+              customCategories={userCategories}
+              gamification={gamification}
+              recentDiarySummary={recentDiarySummary}
+              initialPrompt={conquiInitialPrompt}
+              onConsumeInitialPrompt={() => setConquiInitialPrompt(null)}
+              onStartAreaObjective={(slug, initialStatement) => {
+                setShowProfile(false);
+                setCreatorLaunch({ area: slug, initialStatement });
+              }}
+              onClose={() => setDesktopConquiOpen(false)}
+            />
+          </aside>
+        )}
+
+        {sharedGlobalOverlays}
+      </div>
+    );
+  }
+
+  return (
+    <div className="home-screen" id="home-screen">
+      {!showProfile && (
+        <>
+          <TopBar
+            title={title}
+            isGreeting={isGreeting}
+            avatarUrl={avatarUrl}
+            onAvatarClick={() => setShowProfile(true)}
+            onBackClick={activeBackAction}
+            rightActionLabel={showObjetivoPill ? 'OBJETIVO' : undefined}
+            onRightAction={showObjetivoPill ? () => setCreatorLaunch({}) : undefined}
+          />
+
+          <WeekCalendar
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
+            markedDates={markedDates}
+          />
+
+          {tabScrollContent}
+        </>
+      )}
+
+      {/* Conqui IA Overlay Sheet (Flows 17 & 18) */}
+      {activeTab === 'conqui' && userId && (
+        <ConquiTab
+          userId={userId}
+          authId={authId}
+          firstName={firstName}
+          challenges={challenges}
+          customCategories={userCategories}
+          gamification={gamification}
+          recentDiarySummary={recentDiarySummary}
+          initialPrompt={conquiInitialPrompt}
+          onConsumeInitialPrompt={() => setConquiInitialPrompt(null)}
+          onStartAreaObjective={(slug, initialStatement) => {
+            setActiveTab('inicio');
+            setCreatorLaunch({ area: slug, initialStatement });
+          }}
+          onClose={() => setActiveTab('inicio')}
+        />
+      )}
+
+      {profileScreenEl}
+      {sharedGlobalOverlays}
 
       {/* White Rounded Conqui Peek Handle Bar Above BottomNav (Figma 2198:176642 & Mi Diario) */}
       {!showProfile && (activeTab === 'inicio' || activeTab === 'diario') && !creatorLaunch && (
