@@ -368,9 +368,16 @@
   border-radius: 999px;
 }
 
+.desktop-sidebar__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
 .desktop-sidebar__new-btn {
   width: 100%;
-  height: 46px;
+  height: 44px;
   border: none;
   border-radius: 14px;
   background: var(--lime);
@@ -390,6 +397,29 @@
 .desktop-sidebar__new-btn:hover {
   filter: brightness(1.03);
   transform: translateY(-1px);
+}
+
+.desktop-sidebar__new-task-btn {
+  width: 100%;
+  height: 38px;
+  border: 1px solid rgba(210, 179, 255, 0.35);
+  border-radius: 12px;
+  background: rgba(210, 179, 255, 0.12);
+  color: #EFE6FF;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.desktop-sidebar__new-task-btn:hover {
+  background: rgba(210, 179, 255, 0.22);
+  border-color: rgba(210, 179, 255, 0.6);
 }
 
 .desktop-sidebar__nav {
@@ -849,6 +879,7 @@
 .app-container[data-layout="desktop"] .inicio-loaded-tab > .inicio-loaded__heading,
 .app-container[data-layout="desktop"] .inicio-loaded-tab > .fig-day-carousel,
 .app-container[data-layout="desktop"] .inicio-loaded-tab > .fig-day-empty-card,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .conquo-tasks-block,
 .app-container[data-layout="desktop"] .inicio-loaded-tab > .inicio-objectives-section,
 .app-container[data-layout="desktop"] .inicio-loaded-tab > .fig-area-carousel-section {
   grid-column: 1 / -1;

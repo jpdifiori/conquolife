@@ -8,10 +8,11 @@ import {
   ConquoStatusActionBar,
   PausePeriodSheet,
 } from '../../../components/ConquoEntityActions';
-import { resolveObjectiveDisplayTitle } from './DesafiosTab';
+import { TaskCardItem, TaskQuickAddBar } from '../../../components/TaskCardItem';
 import { useHorizontalCarousel } from '../../../lib/motion';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../../../lib/speech';
 import {
+  computeAreaWeeklyProgressPct,
   formatDayMonthYear,
   formatShortDayMonth,
   formatSlashDate,
@@ -20,16 +21,20 @@ import {
   getDiaryNoteDateStr,
   getLocalDateStr,
   getWeekRangeForDate,
+  isTaskVisibleOnInicioDate,
   parseLocalDate,
+  resolveObjectiveDisplayTitle,
   type Activity,
   type ActivityLog,
   type AreaSlug,
   type Challenge,
+  type ConquoTask,
   type DiaryNote,
   type Objective,
   type ObjectiveDraftSession,
   type ObjectiveEditPatch,
   type PausePeriodPayload,
+  type TaskCreatorLaunchConfig,
   type UserCategory,
 } from '../../../types/conquo';
 
@@ -37,6 +42,7 @@ interface InicioTabProps {
   objectives?: Objective[];
   challenges: Challenge[];
   activityLogs: ActivityLog[];
+  tasks?: ConquoTask[];
   diaryNotes?: DiaryNote[];
   customCategories?: UserCategory[];
   selectedDate: string;
@@ -45,6 +51,13 @@ interface InicioTabProps {
   onOpenCreateCategory?: () => void;
   onNavigateAreaFilter?: (areaId: AreaSlug) => void;
   onOpenObjectivesTab?: () => void;
+  onOpenTasksTab?: () => void;
+  onQuickCreateTask?: (title: string) => Promise<void>;
+  onOpenTaskCreator?: (launch?: TaskCreatorLaunchConfig) => void;
+  onToggleTask?: (task: ConquoTask) => void;
+  onEditTask?: (task: ConquoTask) => void;
+  onPauseOrResumeTask?: (task: ConquoTask) => void;
+  onDeleteTask?: (task: ConquoTask) => void;
   onUpdateObjective?: (objective: Objective, patch: ObjectiveEditPatch) => Promise<void>;
   onToggleObjectiveStatus?: (
     objective: Objective,
@@ -362,6 +375,7 @@ export function InicioTab({
   objectives = [],
   challenges,
   activityLogs,
+  tasks = [],
   diaryNotes = [],
   customCategories = [],
   selectedDate,
@@ -370,6 +384,13 @@ export function InicioTab({
   onOpenCreateCategory,
   onNavigateAreaFilter,
   onOpenObjectivesTab,
+  onOpenTasksTab,
+  onQuickCreateTask,
+  onOpenTaskCreator,
+  onToggleTask,
+  onEditTask,
+  onPauseOrResumeTask,
+  onDeleteTask,
   onUpdateObjective,
   onToggleObjectiveStatus,
   onDeleteObjective,
@@ -495,34 +516,23 @@ export function InicioTab({
 
   const allAreas = useMemo(() => buildAllAreas(customCategories), [customCategories]);
 
-  // Compute concentric rings progress per area for the selected week (mondayStr..sundayStr)
+  // Compute concentric rings progress per area for the selected week (combines Habits + Area Tasks)
   const computeAreaPct = useMemo(
-    () => (slug: AreaSlug) => {
-      const areaChallenges = challenges.filter(c => c.area === slug && c.status !== 'paused');
-      if (areaChallenges.length === 0) return 0;
-      const weeklyTarget = Math.max(
-        1,
-        areaChallenges.reduce(
-          (sum, c) =>
-            sum +
-            c.activities.reduce(
-              (s, a) =>
-                s + (a.status === 'active' ? a.target_per_week || a.days_of_week.length || 1 : 0),
-              0
-            ),
-          0
-        )
-      );
-      const completed = activityLogs.filter(
-        l =>
-          l.completed &&
-          l.log_date >= mondayStr &&
-          l.log_date <= sundayStr &&
-          areaChallenges.some(c => c.id === l.challenge_id)
-      ).length;
-      return Math.min(100, Math.round((completed / weeklyTarget) * 100));
-    },
-    [challenges, activityLogs, mondayStr, sundayStr]
+    () => (slug: AreaSlug) =>
+      computeAreaWeeklyProgressPct({
+        area: slug,
+        challenges,
+        activityLogs,
+        tasks,
+        mondayStr,
+        sundayStr,
+      }),
+    [challenges, activityLogs, tasks, mondayStr, sundayStr]
+  );
+
+  const visibleInicioTasks = useMemo(
+    () => tasks.filter(t => isTaskVisibleOnInicioDate(t, selectedDate)),
+    [tasks, selectedDate]
   );
 
   const areaRingStats = useMemo(
@@ -732,11 +742,174 @@ export function InicioTab({
     );
   }
 
-  // FIRST-TIME EMPTY STATE (Figma home-inicio.png exact match + selected day diary notes if any)
+  const rOuter = 44;
+  const rMid = 35;
+  const rInner = 26;
+  const dash = (r: number, pct: number) => {
+    const c = 2 * Math.PI * r;
+    const filled = Math.max(pct > 0 ? c * (pct / 100) : c * 0.08, 0);
+    return `${filled} ${c}`;
+  };
+
+  const ringsCardSection = (
+    <section className="fig-rings-card" id="inicio-rings-card">
+      <h3 className="fig-rings-card__title">Así vienen tus desafíos hasta hoy</h3>
+
+      <div className="fig-rings-card__content">
+        <svg className="fig-rings-svg" viewBox="0 0 116 116" aria-hidden="true">
+          <circle cx="58" cy="58" r="50" fill="#EFEFEF" />
+          <circle cx="58" cy="58" r={rOuter} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
+          <circle cx="58" cy="58" r={rMid} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
+          <circle cx="58" cy="58" r={rInner} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
+
+          <g transform="rotate(-90 58 58)">
+            <circle
+              className="fig-ring-arc"
+              cx="58"
+              cy="58"
+              r={rOuter}
+              fill="none"
+              stroke="#3598FF"
+              strokeWidth="5.8"
+              strokeLinecap="round"
+              strokeDasharray={dash(rOuter, areaRingStats.bienestar)}
+            />
+            <circle
+              className="fig-ring-arc"
+              cx="58"
+              cy="58"
+              r={rMid}
+              fill="none"
+              stroke="#FFAE5C"
+              strokeWidth="5.8"
+              strokeLinecap="round"
+              strokeDasharray={dash(rMid, areaRingStats.relaciones)}
+            />
+            <circle
+              className="fig-ring-arc"
+              cx="58"
+              cy="58"
+              r={rInner}
+              fill="none"
+              stroke="#FF786C"
+              strokeWidth="5.8"
+              strokeLinecap="round"
+              strokeDasharray={dash(rInner, areaRingStats.finanzas)}
+            />
+          </g>
+        </svg>
+
+        <div className="fig-rings-legend">
+          <button
+            type="button"
+            className="fig-rings-legend__row fig-rings-legend__row--bienestar"
+            onClick={() => handleRingLegendClick('bienestar')}
+          >
+            <Icon name="heart" size={17} />
+            <span>Bienestar</span>
+            <strong>{areaRingStats.bienestar}%</strong>
+          </button>
+          <button
+            type="button"
+            className="fig-rings-legend__row fig-rings-legend__row--relaciones"
+            onClick={() => handleRingLegendClick('relaciones')}
+          >
+            <Icon name="chat-bubbles" size={17} />
+            <span>Relaciones</span>
+            <strong>{areaRingStats.relaciones}%</strong>
+          </button>
+          <button
+            type="button"
+            className="fig-rings-legend__row fig-rings-legend__row--finanzas"
+            onClick={() => handleRingLegendClick('finanzas')}
+          >
+            <Icon name="coins-stack" size={17} />
+            <span>Finanzas</span>
+            <strong>{areaRingStats.finanzas}%</strong>
+          </button>
+          {customCategories.map(cat => (
+            <button
+              key={cat.id}
+              type="button"
+              className="fig-rings-legend__row"
+              style={{ color: cat.color || '#8D5CF6' }}
+              onClick={() => handleRingLegendClick(cat.slug)}
+            >
+              <Icon name={cat.icon || 'sparkle-star'} size={17} />
+              <span>{cat.name}</span>
+              <strong>{computeAreaPct(cat.slug)}%</strong>
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+
+  const tasksSection = onQuickCreateTask && onOpenTaskCreator && (
+    <section className="conquo-tasks-block" id="inicio-tasks-section">
+      <div className="conquo-tasks-block__header">
+        <div className="conquo-tasks-block__titles">
+          <h3 className="conquo-tasks-block__heading">Tus tareas</h3>
+          <span className="conquo-tasks-block__sub">
+            {isToday ? `Hoy (${selectedShortLabel})` : selectedShortLabel} · Sin fecha y de este día
+          </span>
+        </div>
+
+        {onOpenTasksTab && tasks.length > 0 && (
+          <button
+            type="button"
+            id="btn-open-tasks-from-inicio"
+            className="conquo-tasks-block__link"
+            onClick={onOpenTasksTab}
+          >
+            Ver todas ({tasks.length}) →
+          </button>
+        )}
+      </div>
+
+      <TaskQuickAddBar
+        idPrefix="inicio"
+        onQuickCreate={onQuickCreateTask}
+        onOpenFullModal={draftTitle =>
+          onOpenTaskCreator({ mode: 'free', initialTitle: draftTitle })
+        }
+      />
+
+      {visibleInicioTasks.length > 0 ? (
+        <div className="conquo-task-list">
+          {visibleInicioTasks.map(task => (
+            <TaskCardItem
+              key={task.id}
+              task={task}
+              objectives={visibleObjectives}
+              challenges={challenges}
+              customCategories={customCategories}
+              onToggleComplete={t => onToggleTask?.(t)}
+              onEdit={t => onEditTask?.(t)}
+              onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+              onDelete={t => onDeleteTask?.(t)}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="conquo-tasks-empty">
+          Sumá una tarea puntual libre o asociála a un objetivo o desafío activo.
+        </p>
+      )}
+    </section>
+  );
+
+  // FIRST-TIME EMPTY STATE (Figma home-inicio.png + Tus tareas + selected day diary notes if any)
   if (challenges.length === 0 && visibleObjectives.length === 0) {
+    const hasAreaTasks = tasks.some(t => Boolean(t.area) && t.status !== 'paused');
     return (
       <div className="inicio-tab">
         {draftBanner}
+
+        <div style={{ width: '100%', padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '720px' }}>
+          {tasksSection}
+          {hasAreaTasks && ringsCardSection}
+        </div>
 
         {notesForSelectedDay.length > 0 && (
           <section className="inicio-day-diary-box inicio-day-diary-box--padded">
@@ -774,16 +947,6 @@ export function InicioTab({
       </div>
     );
   }
-
-  // LOADED DASHBOARD STATE (Figma Prototype 2198:176642 — 100% Exact Match)
-  const rOuter = 44;
-  const rMid = 35;
-  const rInner = 26;
-  const dash = (r: number, pct: number) => {
-    const c = 2 * Math.PI * r;
-    const filled = Math.max(pct > 0 ? c * (pct / 100) : c * 0.08, 0);
-    return `${filled} ${c}`;
-  };
 
   return (
     <div className="inicio-loaded-tab">
@@ -854,99 +1017,11 @@ export function InicioTab({
         </div>
       )}
 
+      {/* 1b. Tus tareas puntuales (sin fecha + las de este día) */}
+      {tasksSection}
+
       {/* 2. Concentric Rings Card ("Así vienen tus desafíos hasta hoy") */}
-      <section className="fig-rings-card" id="inicio-rings-card">
-        <h3 className="fig-rings-card__title">Así vienen tus desafíos hasta hoy</h3>
-
-        <div className="fig-rings-card__content">
-          <svg className="fig-rings-svg" viewBox="0 0 116 116" aria-hidden="true">
-            <circle cx="58" cy="58" r="50" fill="#EFEFEF" />
-            <circle cx="58" cy="58" r={rOuter} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
-            <circle cx="58" cy="58" r={rMid} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
-            <circle cx="58" cy="58" r={rInner} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
-
-            {/* Active Arcs starting at 12 o'clock */}
-            <g transform="rotate(-90 58 58)">
-              <circle
-                className="fig-ring-arc"
-                cx="58"
-                cy="58"
-                r={rOuter}
-                fill="none"
-                stroke="#3598FF"
-                strokeWidth="5.8"
-                strokeLinecap="round"
-                strokeDasharray={dash(rOuter, areaRingStats.bienestar)}
-              />
-              <circle
-                className="fig-ring-arc"
-                cx="58"
-                cy="58"
-                r={rMid}
-                fill="none"
-                stroke="#FFAE5C"
-                strokeWidth="5.8"
-                strokeLinecap="round"
-                strokeDasharray={dash(rMid, areaRingStats.relaciones)}
-              />
-              <circle
-                className="fig-ring-arc"
-                cx="58"
-                cy="58"
-                r={rInner}
-                fill="none"
-                stroke="#FF786C"
-                strokeWidth="5.8"
-                strokeLinecap="round"
-                strokeDasharray={dash(rInner, areaRingStats.finanzas)}
-              />
-            </g>
-          </svg>
-
-          <div className="fig-rings-legend">
-            <button
-              type="button"
-              className="fig-rings-legend__row fig-rings-legend__row--bienestar"
-              onClick={() => handleRingLegendClick('bienestar')}
-            >
-              <Icon name="heart" size={17} />
-              <span>Bienestar</span>
-              <strong>{areaRingStats.bienestar}%</strong>
-            </button>
-            <button
-              type="button"
-              className="fig-rings-legend__row fig-rings-legend__row--relaciones"
-              onClick={() => handleRingLegendClick('relaciones')}
-            >
-              <Icon name="chat-bubbles" size={17} />
-              <span>Relaciones</span>
-              <strong>{areaRingStats.relaciones}%</strong>
-            </button>
-            <button
-              type="button"
-              className="fig-rings-legend__row fig-rings-legend__row--finanzas"
-              onClick={() => handleRingLegendClick('finanzas')}
-            >
-              <Icon name="coins-stack" size={17} />
-              <span>Finanzas</span>
-              <strong>{areaRingStats.finanzas}%</strong>
-            </button>
-            {customCategories.map(cat => (
-              <button
-                key={cat.id}
-                type="button"
-                className="fig-rings-legend__row"
-                style={{ color: cat.color || '#8D5CF6' }}
-                onClick={() => handleRingLegendClick(cat.slug)}
-              >
-                <Icon name={cat.icon || 'sparkle-star'} size={17} />
-                <span>{cat.name}</span>
-                <strong>{computeAreaPct(cat.slug)}%</strong>
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
+      {ringsCardSection}
 
       {/* 2b. Tus objetivos — Unified Edit / Pause / Delete Mechanism identical to Mis Desafíos */}
       {visibleObjectives.length > 0 && (

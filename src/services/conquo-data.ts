@@ -20,11 +20,14 @@ import {
   type AreaSlug,
   type Challenge,
   type ConquiMessage,
+  type ConquoTask,
   type DiaryNote,
   type Objective,
   type ObjectiveDraftSession,
   type SubtopicOption,
   type SupportTicket,
+  type TaskPriority,
+  type TaskStatus,
   type UserCategory,
   type UserGamification,
   type UserOnboardingState,
@@ -38,6 +41,7 @@ export interface DashboardBundle {
   objectives: Objective[];
   challenges: Challenge[];
   activityLogs: ActivityLog[];
+  tasks: ConquoTask[];
   diaryNotes: DiaryNote[];
   gamification: UserGamification;
   onboardingDraft: ObjectiveDraftSession | null;
@@ -47,7 +51,7 @@ export interface DashboardBundle {
 export async function fetchDashboardBundle(userId: string): Promise<DashboardBundle> {
   const db = conquoDb();
 
-  const [catRes, objRes, chRes, actRes, resRes, logsRes, notesRes, gamRes, onbRes] =
+  const [catRes, objRes, chRes, actRes, resRes, logsRes, tasksRes, notesRes, gamRes, onbRes] =
     await Promise.all([
       db
         .from('user_categories')
@@ -62,41 +66,46 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
         .eq('user_id', userId)
         .neq('status', 'archived')
         .order('created_at', { ascending: false }),
-    db
-      .from('challenges')
-      .select('id, user_id, objective_id, title, area, status, duration_weeks, started_at, paused_at, pause_start, paused_until, completed_at, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false }),
-    db
-      .from('activities')
-      .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, pause_start, paused_until, sort_order, created_at')
-      .eq('user_id', userId)
-      .order('sort_order', { ascending: true }),
-    db
-      .from('weekly_resources')
-      .select('id, challenge_id, title, resource_type, content, week_number, is_completed')
-      .eq('user_id', userId)
-      .order('week_number', { ascending: true }),
-    db
-      .from('activity_logs')
-      .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
-      .eq('user_id', userId),
-    db
-      .from('diary_notes')
-      .select('id, user_id, note_type, category, title, content, answers, intensity, is_favorite, note_date, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false }),
-    db
-      .from('user_gamification')
-      .select('user_id, xp, level, current_streak, longest_streak, last_activity_date')
-      .eq('user_id', userId)
-      .maybeSingle(),
-    db
-      .from('user_onboarding')
-      .select('selected_area, selected_topic, onboarding_step, draft_state')
-      .eq('user_id', userId)
-      .maybeSingle(),
-  ]);
+      db
+        .from('challenges')
+        .select('id, user_id, objective_id, title, area, status, duration_weeks, started_at, paused_at, pause_start, paused_until, completed_at, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false }),
+      db
+        .from('activities')
+        .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, pause_start, paused_until, sort_order, created_at')
+        .eq('user_id', userId)
+        .order('sort_order', { ascending: true }),
+      db
+        .from('weekly_resources')
+        .select('id, challenge_id, title, resource_type, content, week_number, is_completed')
+        .eq('user_id', userId)
+        .order('week_number', { ascending: true }),
+      db
+        .from('activity_logs')
+        .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
+        .eq('user_id', userId),
+      db
+        .from('tasks')
+        .select('id, user_id, objective_id, challenge_id, area, title, description, due_date, scheduled_time, priority, status, pause_start, paused_until, completed_date, completed_at, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false }),
+      db
+        .from('diary_notes')
+        .select('id, user_id, note_type, category, title, content, answers, intensity, is_favorite, note_date, created_at')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false }),
+      db
+        .from('user_gamification')
+        .select('user_id, xp, level, current_streak, longest_streak, last_activity_date')
+        .eq('user_id', userId)
+        .maybeSingle(),
+      db
+        .from('user_onboarding')
+        .select('selected_area, selected_topic, onboarding_step, draft_state')
+        .eq('user_id', userId)
+        .maybeSingle(),
+    ]);
 
   const objectives = (objRes.data || []) as Objective[];
   const activities = (actRes.data || []) as Activity[];
@@ -134,6 +143,7 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
     objectives,
     challenges,
     activityLogs: (logsRes.data || []) as ActivityLog[],
+    tasks: (tasksRes.data || []) as ConquoTask[],
     diaryNotes: (notesRes.data || []) as DiaryNote[],
     gamification,
     onboardingDraft,
@@ -453,6 +463,37 @@ export async function updateObjectiveFields(
     }
   }
 
+  // Cascade area & pause/resume state to tasks linked to this Objective
+  if (updates.area !== undefined) {
+    await db
+      .from('tasks')
+      .update({ area: updates.area, updated_at: nowIso })
+      .eq('objective_id', objectiveId);
+  }
+  if (updates.status === 'paused') {
+    await db
+      .from('tasks')
+      .update({
+        status: 'paused',
+        pause_start: updates.pause_start ?? null,
+        paused_until: updates.paused_until ?? null,
+        updated_at: nowIso,
+      })
+      .eq('objective_id', objectiveId)
+      .eq('status', 'pending');
+  } else if (updates.status === 'active') {
+    await db
+      .from('tasks')
+      .update({
+        status: 'pending',
+        pause_start: null,
+        paused_until: null,
+        updated_at: nowIso,
+      })
+      .eq('objective_id', objectiveId)
+      .eq('status', 'paused');
+  }
+
   return true;
 }
 
@@ -499,6 +540,37 @@ export async function updateChallengeFields(
 
   if (error) return false;
 
+  // Cascade area & pause/resume state to tasks linked to this Challenge
+  if (updates.area !== undefined) {
+    await db
+      .from('tasks')
+      .update({ area: updates.area, updated_at: nowIso })
+      .eq('challenge_id', challengeId);
+  }
+  if (updates.status === 'paused') {
+    await db
+      .from('tasks')
+      .update({
+        status: 'paused',
+        pause_start: updates.pause_start ?? null,
+        paused_until: updates.paused_until ?? null,
+        updated_at: nowIso,
+      })
+      .eq('challenge_id', challengeId)
+      .eq('status', 'pending');
+  } else if (updates.status === 'active') {
+    await db
+      .from('tasks')
+      .update({
+        status: 'pending',
+        pause_start: null,
+        paused_until: null,
+        updated_at: nowIso,
+      })
+      .eq('challenge_id', challengeId)
+      .eq('status', 'paused');
+  }
+
   if (objectiveUpdate?.objectiveId) {
     const { objectiveId, ...restObj } = objectiveUpdate;
     if (Object.keys(restObj).length > 0) {
@@ -516,6 +588,7 @@ export async function deleteObjectiveById(
   cancellationReason?: string
 ): Promise<boolean> {
   const db = conquoDb();
+  await db.from('tasks').delete().eq('objective_id', objectiveId);
   await db.from('challenges').delete().eq('objective_id', objectiveId);
 
   const trimmedReason = cancellationReason?.trim();
@@ -544,6 +617,7 @@ export async function deleteChallengeById(
   cancellationReason?: string
 ): Promise<boolean> {
   const db = conquoDb();
+  await db.from('tasks').delete().eq('challenge_id', challengeId);
   const { error } = await db.from('challenges').delete().eq('id', challengeId);
   if (error) return false;
 
@@ -818,6 +892,141 @@ export async function updateDiaryNoteFields(
 /** Deletes a Diary Note */
 export async function deleteDiaryNoteById(noteId: string): Promise<boolean> {
   const { error } = await conquoDb().from('diary_notes').delete().eq('id', noteId);
+  return !error;
+}
+
+/* ==========================================================================
+   TAREAS PUNTUALES CRUD — conquo_obj.tasks (+25 XP & Streak via adjustUserXp)
+   ========================================================================== */
+
+const TASK_SELECT_COLS =
+  'id, user_id, objective_id, challenge_id, area, title, description, due_date, scheduled_time, priority, status, pause_start, paused_until, completed_date, completed_at, created_at';
+
+export async function createTaskInDb(
+  userId: string,
+  params: {
+    title: string;
+    description?: string | null;
+    objective_id?: string | null;
+    challenge_id?: string | null;
+    area?: AreaSlug | null;
+    due_date?: string | null;
+    scheduled_time?: string | null;
+    priority?: TaskPriority;
+    status?: TaskStatus;
+    pause_start?: string | null;
+    paused_until?: string | null;
+  }
+): Promise<ConquoTask | null> {
+  const cleanTitle = params.title.trim();
+  if (!cleanTitle) return null;
+
+  const { data, error } = await conquoDb()
+    .from('tasks')
+    .insert({
+      user_id: userId,
+      title: cleanTitle,
+      description: params.description?.trim() || null,
+      objective_id: params.objective_id || null,
+      challenge_id: params.challenge_id || null,
+      area: params.area || null,
+      due_date: params.due_date || null,
+      scheduled_time: params.scheduled_time || null,
+      priority: params.priority || 'medium',
+      status: params.status || 'pending',
+      pause_start: params.pause_start ?? null,
+      paused_until: params.paused_until ?? null,
+    })
+    .select(TASK_SELECT_COLS)
+    .single();
+
+  if (error || !data) {
+    console.error('[Conquo Data] Error creando tarea:', error);
+    return null;
+  }
+  return data as ConquoTask;
+}
+
+export async function toggleTaskCompletedInDb(params: {
+  userId: string;
+  taskId: string;
+  currentlyCompleted: boolean;
+  completionDate?: string;
+}): Promise<{ task: ConquoTask | null; gamification: UserGamification }> {
+  const db = conquoDb();
+  const nowIso = new Date().toISOString();
+  const targetDate = params.completionDate || getLocalDateStr();
+
+  const updatePayload = params.currentlyCompleted
+    ? {
+        status: 'pending',
+        completed_date: null,
+        completed_at: null,
+        updated_at: nowIso,
+      }
+    : {
+        status: 'completed',
+        completed_date: targetDate > getLocalDateStr() ? getLocalDateStr() : targetDate,
+        completed_at: nowIso,
+        pause_start: null,
+        paused_until: null,
+        updated_at: nowIso,
+      };
+
+  const { data } = await db
+    .from('tasks')
+    .update(updatePayload)
+    .eq('id', params.taskId)
+    .select(TASK_SELECT_COLS)
+    .single();
+
+  const gamification = await adjustUserXp(params.userId, params.currentlyCompleted ? -25 : 25);
+  return { task: (data as ConquoTask) || null, gamification };
+}
+
+export async function updateTaskFields(
+  taskId: string,
+  updates: {
+    title?: string;
+    description?: string | null;
+    objective_id?: string | null;
+    challenge_id?: string | null;
+    area?: AreaSlug | null;
+    due_date?: string | null;
+    scheduled_time?: string | null;
+    priority?: TaskPriority;
+    status?: TaskStatus;
+    pause_start?: string | null;
+    paused_until?: string | null;
+  }
+): Promise<ConquoTask | null> {
+  const payload: Record<string, unknown> = {
+    ...updates,
+    updated_at: new Date().toISOString(),
+  };
+  if (updates.title !== undefined) {
+    payload.title = updates.title.trim();
+  }
+  if (updates.status === 'pending') {
+    payload.pause_start = null;
+    payload.paused_until = null;
+    payload.completed_date = null;
+    payload.completed_at = null;
+  }
+
+  const { data, error } = await conquoDb()
+    .from('tasks')
+    .update(payload)
+    .eq('id', taskId)
+    .select(TASK_SELECT_COLS)
+    .single();
+
+  if (error || !data) return null;
+  return data as ConquoTask;
+}
+
+export async function deleteTaskById(taskId: string): Promise<boolean> {
+  const { error } = await conquoDb().from('tasks').delete().eq('id', taskId);
   return !error;
 }
 

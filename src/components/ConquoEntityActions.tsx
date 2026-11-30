@@ -697,7 +697,7 @@ export function PausePeriodSheet({
   onApply,
   onClose,
 }: {
-  targetLabel: 'tu objetivo' | 'tu desafío' | 'la actividad';
+  targetLabel: 'tu objetivo' | 'tu desafío' | 'la actividad' | 'tu tarea';
   initialStart?: string | null;
   initialEnd?: string | null;
   onApply: (period: PausePeriodPayload) => Promise<void>;

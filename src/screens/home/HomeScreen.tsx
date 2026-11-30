@@ -5,13 +5,15 @@ import { BottomNav, type TabId } from '../../components/BottomNav';
 import { DesktopSidebar } from '../../components/DesktopSidebar';
 import { Icon } from '../../components/Icon';
 import { ObjectiveCreatorSheet } from '../../components/ObjectiveCreatorSheet';
+import { TaskCreatorSheet } from '../../components/TaskCreatorSheet';
 import { CreateCategorySheet } from '../../components/CreateCategorySheet';
+import { PausePeriodSheet } from '../../components/ConquoEntityActions';
 import { Modal } from '../../components/Modal';
 import { ToastRegion, type ConquoToastItem } from '../../components/ToastRegion';
 import { downloadChallengesIcs } from '../../lib/calendar-ics';
 import { ProfileScreen } from './ProfileScreen';
 import { InicioTab } from './tabs/InicioTab';
-import { DesafiosTab } from './tabs/DesafiosTab';
+import { DesafiosTab, type DesafiosViewMode } from './tabs/DesafiosTab';
 import { ProgresoTab } from './tabs/ProgresoTab';
 import { DiarioTab } from './tabs/DiarioTab';
 import { ConquiTab } from './tabs/ConquiTab';
@@ -20,21 +22,25 @@ import {
   clearUserOnboardingDraft,
   completeChallengeInDb,
   createDiaryNoteInDb,
+  createTaskInDb,
   createUserCategoryInDb,
   deleteActivityById,
   deleteChallengeById,
   deleteDiaryNoteById,
   deleteObjectiveById,
+  deleteTaskById,
   deleteUserCategoryInDb,
   fetchDashboardBundle,
   saveActivityReviewNote,
   toggleActivityLogForDate,
+  toggleTaskCompletedInDb,
   toggleWeeklyResourceCompleted,
   updateActivityFields,
   updateActivityStatus,
   updateChallengeFields,
   updateDiaryNoteFields,
   updateObjectiveFields,
+  updateTaskFields,
 } from '../../services/conquo-data';
 import {
   getDiaryNoteDateStr,
@@ -46,6 +52,7 @@ import {
   type AreaSlug,
   type Challenge,
   type ChallengeEditPatch,
+  type ConquoTask,
   type ConquoUser,
   type CreatorLaunchConfig,
   type DiaryNote,
@@ -54,6 +61,8 @@ import {
   type ObjectiveDraftSession,
   type ObjectiveEditPatch,
   type PausePeriodPayload,
+  type TaskCreatorLaunchConfig,
+  type TaskPriority,
   type UserCategory,
   type UserGamification,
   type UserPreferences,
@@ -116,15 +125,17 @@ export function HomeScreen({
   const [showProfile, setShowProfile] = useState<boolean>(getInitialProfileOpen);
   const [desktopConquiOpen, setDesktopConquiOpen] = useState<boolean>(() => Boolean(isWideDesktop));
 
-  // Unified Objective Creator launcher (supports area, statement handoff, evolución & draft resume)
+  // Unified Objective & Task Creator launchers
   const [creatorLaunch, setCreatorLaunch] = useState<CreatorLaunchConfig | null>(null);
+  const [taskCreatorLaunch, setTaskCreatorLaunch] = useState<TaskCreatorLaunchConfig | null>(null);
+  const [pauseTaskTarget, setPauseTaskTarget] = useState<ConquoTask | null>(null);
   const [onboardingDraft, setOnboardingDraft] = useState<ObjectiveDraftSession | null>(null);
 
   // Cross-tab contextual bridges
   const [desafiosAreaFilter, setDesafiosAreaFilter] = useState<'all' | AreaSlug | undefined>(
     undefined
   );
-  const [desafiosViewMode, setDesafiosViewMode] = useState<'challenges' | 'objectives' | undefined>(
+  const [desafiosViewMode, setDesafiosViewMode] = useState<DesafiosViewMode | undefined>(
     undefined
   );
   const [desafiosDetailBack, setDesafiosDetailBack] = useState<(() => void) | null>(null);
@@ -141,6 +152,7 @@ export function HomeScreen({
   const [objectives, setObjectives] = useState<Objective[]>([]);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
+  const [tasks, setTasks] = useState<ConquoTask[]>([]);
   const [diaryNotes, setDiaryNotes] = useState<DiaryNote[]>([]);
   const [gamification, setGamification] = useState<UserGamification>({
     user_id: userId || '',
@@ -189,6 +201,7 @@ export function HomeScreen({
       setObjectives(bundle.objectives);
       setChallenges(bundle.challenges);
       setActivityLogs(bundle.activityLogs);
+      setTasks(bundle.tasks);
       setDiaryNotes(bundle.diaryNotes);
       setUserCategories(bundle.userCategories);
       setGamification(bundle.gamification);
@@ -201,19 +214,32 @@ export function HomeScreen({
     };
   }, [userId]);
 
-  // Summarize recent diary notes for Conqui IA emotional context
+  // Summarize recent diary notes + pending tasks for Conqui IA context
   const recentDiarySummary = useMemo(() => {
-    if (diaryNotes.length === 0) return undefined;
-    return diaryNotes
-      .slice(0, 3)
-      .map(
-        n =>
-          `[${getDiaryNoteDateStr(n)}${n.category ? ` · ${n.category}` : ''}] ${
-            n.title || 'Nota'
-          }: ${(n.content || '').slice(0, 140)}`
-      )
-      .join(' | ');
-  }, [diaryNotes]);
+    const parts: string[] = [];
+    if (diaryNotes.length > 0) {
+      parts.push(
+        diaryNotes
+          .slice(0, 3)
+          .map(
+            n =>
+              `[${getDiaryNoteDateStr(n)}${n.category ? ` · ${n.category}` : ''}] ${
+                n.title || 'Nota'
+              }: ${(n.content || '').slice(0, 140)}`
+          )
+          .join(' | ')
+      );
+    }
+    const pendingTasks = tasks.filter(t => t.status === 'pending').slice(0, 5);
+    if (pendingTasks.length > 0) {
+      parts.push(
+        `Tareas pendientes: ${pendingTasks
+          .map(t => `${t.title}${t.due_date ? ` (${t.due_date})` : ' (sin fecha)'}`)
+          .join(', ')}`
+      );
+    }
+    return parts.length > 0 ? parts.join(' || ') : undefined;
+  }, [diaryNotes, tasks]);
 
   // Compute contextual lilac markers in WeekCalendar for the visible week based on activeTab
   const markedDates = useMemo(() => {
@@ -224,6 +250,12 @@ export function HomeScreen({
       const dStr = slot.dateStr;
       const hasDiary = diaryNotes.some(n => getDiaryNoteDateStr(n) === dStr);
       const hasLogged = activityLogs.some(l => l.log_date === dStr && l.completed);
+      const hasTaskScheduled = tasks.some(
+        t => t.status !== 'paused' && t.due_date?.slice(0, 10) === dStr
+      );
+      const hasTaskCompleted = tasks.some(
+        t => t.status === 'completed' && t.completed_date?.slice(0, 10) === dStr
+      );
       const hasScheduled = challenges.some(
         c =>
           c.status === 'active' &&
@@ -233,13 +265,15 @@ export function HomeScreen({
       if (activeTab === 'diario') {
         if (hasDiary) set.add(dStr);
       } else if (activeTab === 'progreso') {
-        if (hasLogged || hasDiary) set.add(dStr);
+        if (hasLogged || hasTaskCompleted || hasDiary) set.add(dStr);
       } else {
-        if (hasScheduled || hasLogged || hasDiary) set.add(dStr);
+        if (hasScheduled || hasTaskScheduled || hasLogged || hasTaskCompleted || hasDiary) {
+          set.add(dStr);
+        }
       }
     }
     return set;
-  }, [selectedDate, activeTab, challenges, activityLogs, diaryNotes]);
+  }, [selectedDate, activeTab, challenges, activityLogs, tasks, diaryNotes]);
 
   const switchTab = useCallback(
     (tab: TabId) => {
@@ -378,6 +412,9 @@ export function HomeScreen({
             : c
         )
       );
+      setTasks(prev =>
+        prev.map(t => (t.objective_id === obj.id ? { ...t, area: patch.area } : t))
+      );
 
       await updateObjectiveFields(
         obj.id,
@@ -429,6 +466,17 @@ export function HomeScreen({
             : c
         )
       );
+      setTasks(prev =>
+        prev.map(t => {
+          if (t.objective_id !== obj.id || t.status === 'completed') return t;
+          return {
+            ...t,
+            status: nextStatus === 'paused' ? 'paused' : 'pending',
+            pause_start: nextPauseStart,
+            paused_until: nextPausedUntil,
+          };
+        })
+      );
 
       await updateObjectiveFields(
         obj.id,
@@ -446,6 +494,7 @@ export function HomeScreen({
   const handleDeleteObjective = useCallback(async (obj: Objective, reason?: string) => {
     setObjectives(prev => prev.filter(o => o.id !== obj.id));
     setChallenges(prev => prev.filter(c => c.objective_id !== obj.id));
+    setTasks(prev => prev.filter(t => t.objective_id !== obj.id));
     await deleteObjectiveById(obj.id, reason);
   }, []);
 
@@ -533,6 +582,9 @@ export function HomeScreen({
           prev.map(o => (o.id === ch.objective_id ? { ...o, ...nextObjective } : o))
         );
       }
+      setTasks(prev =>
+        prev.map(t => (t.challenge_id === ch.id ? { ...t, area: patch.area } : t))
+      );
 
       await updateChallengeFields(
         ch.id,
@@ -603,6 +655,17 @@ export function HomeScreen({
           )
         );
       }
+      setTasks(prev =>
+        prev.map(t => {
+          if (t.challenge_id !== ch.id || t.status === 'completed') return t;
+          return {
+            ...t,
+            status: nextStatus === 'paused' ? 'paused' : 'pending',
+            pause_start: nextPauseStart,
+            paused_until: nextPausedUntil,
+          };
+        })
+      );
 
       await updateChallengeFields(
         ch.id,
@@ -653,13 +716,13 @@ export function HomeScreen({
   }, []);
 
   const handleExportCalendar = useCallback(() => {
-    const ok = downloadChallengesIcs(challenges);
+    const ok = downloadChallengesIcs(challenges, tasks);
     if (ok) {
       pushToast('Calendario descargado (.ics) · Importalo en Google o Apple Calendar');
     } else {
-      pushToast('Todavía no tenés actividades activas para exportar.');
+      pushToast('Todavía no tenés actividades ni tareas con fecha para exportar.');
     }
-  }, [challenges, pushToast]);
+  }, [challenges, tasks, pushToast]);
 
   const handleDeleteChallenge = useCallback(
     async (ch: Challenge, reason?: string) => {
@@ -667,12 +730,184 @@ export function HomeScreen({
         const remaining = prev.filter(c => c.id !== ch.id);
         if (ch.objective_id && !remaining.some(c => c.objective_id === ch.objective_id)) {
           setObjectives(objs => objs.filter(o => o.id !== ch.objective_id));
+          setTasks(ts => ts.filter(t => t.challenge_id !== ch.id && t.objective_id !== ch.objective_id));
+        } else {
+          setTasks(ts => ts.filter(t => t.challenge_id !== ch.id));
         }
         return remaining;
       });
       await deleteChallengeById(ch.id, ch.objective_id, reason);
     },
     []
+  );
+
+  /* ---- Tareas Puntuales Handlers (Standalone + Linked to Objective/Challenge) ---- */
+
+  const handleQuickCreateTask = useCallback(
+    async (title: string) => {
+      if (!userId) return;
+      const created = await createTaskInDb(userId, { title, priority: 'medium' });
+      if (created) {
+        setTasks(prev => [created, ...prev]);
+        pushToast('Tarea creada ⚡');
+      }
+    },
+    [userId, pushToast]
+  );
+
+  const handleSaveTaskFromCreator = useCallback(
+    async (payload: {
+      editingTaskId?: string;
+      title: string;
+      description: string | null;
+      objective_id: string | null;
+      challenge_id: string | null;
+      area: AreaSlug | null;
+      due_date: string | null;
+      scheduled_time: string | null;
+      priority: TaskPriority;
+    }) => {
+      if (!userId) return;
+
+      if (payload.editingTaskId) {
+        const updated = await updateTaskFields(payload.editingTaskId, {
+          title: payload.title,
+          description: payload.description,
+          objective_id: payload.objective_id,
+          challenge_id: payload.challenge_id,
+          area: payload.area,
+          due_date: payload.due_date,
+          scheduled_time: payload.scheduled_time,
+          priority: payload.priority,
+        });
+        if (updated) {
+          setTasks(prev => prev.map(t => (t.id === updated.id ? updated : t)));
+          pushToast('Tarea actualizada.');
+        }
+        return;
+      }
+
+      const linkedCh = payload.challenge_id
+        ? challenges.find(c => c.id === payload.challenge_id)
+        : undefined;
+      const linkedObj = payload.objective_id
+        ? objectives.find(o => o.id === payload.objective_id)
+        : undefined;
+      const inheritPaused = linkedCh?.status === 'paused' || linkedObj?.status === 'paused';
+
+      const created = await createTaskInDb(userId, {
+        title: payload.title,
+        description: payload.description,
+        objective_id: payload.objective_id,
+        challenge_id: payload.challenge_id,
+        area: payload.area,
+        due_date: payload.due_date,
+        scheduled_time: payload.scheduled_time,
+        priority: payload.priority,
+        status: inheritPaused ? 'paused' : 'pending',
+        pause_start: inheritPaused ? linkedCh?.pause_start ?? linkedObj?.pause_start ?? null : null,
+        paused_until: inheritPaused
+          ? linkedCh?.paused_until ?? linkedObj?.paused_until ?? null
+          : null,
+      });
+      if (created) {
+        setTasks(prev => [created, ...prev]);
+        pushToast('Tarea guardada 🚀');
+      }
+    },
+    [userId, challenges, objectives, pushToast]
+  );
+
+  const handleToggleTask = useCallback(
+    async (task: ConquoTask) => {
+      if (!userId || task.status === 'paused') return;
+      const currentlyCompleted = task.status === 'completed';
+      const today = getLocalDateStr();
+      const compDate = selectedDate > today ? today : selectedDate;
+
+      setTasks(prev =>
+        prev.map(t =>
+          t.id === task.id
+            ? {
+                ...t,
+                status: currentlyCompleted ? 'pending' : 'completed',
+                completed_date: currentlyCompleted ? null : compDate,
+                completed_at: currentlyCompleted ? null : new Date().toISOString(),
+              }
+            : t
+        )
+      );
+
+      const { task: saved, gamification: updatedGam } = await toggleTaskCompletedInDb({
+        userId,
+        taskId: task.id,
+        currentlyCompleted,
+        completionDate: compDate,
+      });
+      applyGamificationUpdate(updatedGam);
+      if (saved) {
+        setTasks(prev => prev.map(t => (t.id === task.id ? saved : t)));
+      }
+      if (!currentlyCompleted) {
+        pushToast('¡Tarea completada! Sumaste +25 XP ⚡');
+      }
+    },
+    [userId, selectedDate, applyGamificationUpdate, pushToast]
+  );
+
+  const handlePauseOrResumeTask = useCallback(
+    async (task: ConquoTask, pausePeriod?: PausePeriodPayload) => {
+      const nextPaused = pausePeriod ? true : task.status !== 'paused';
+      if (nextPaused && !pausePeriod) {
+        setPauseTaskTarget(task);
+        return;
+      }
+
+      const nextStatus = nextPaused ? 'paused' : 'pending';
+      const nextStart = nextPaused ? pausePeriod?.pause_start ?? null : null;
+      const nextUntil = nextPaused ? pausePeriod?.paused_until ?? null : null;
+
+      setTasks(prev =>
+        prev.map(t =>
+          t.id === task.id
+            ? { ...t, status: nextStatus, pause_start: nextStart, paused_until: nextUntil }
+            : t
+        )
+      );
+      await updateTaskFields(task.id, {
+        status: nextStatus,
+        pause_start: nextStart,
+        paused_until: nextUntil,
+      });
+    },
+    []
+  );
+
+  const handleDeleteTask = useCallback(
+    async (task: ConquoTask) => {
+      setTasks(prev => prev.filter(t => t.id !== task.id));
+      await deleteTaskById(task.id);
+      if (userId) {
+        pushToast('Tarea eliminada.', 'Deshacer', () => {
+          void createTaskInDb(userId, {
+            title: task.title,
+            description: task.description,
+            objective_id: task.objective_id,
+            challenge_id: task.challenge_id,
+            area: task.area,
+            due_date: task.due_date,
+            scheduled_time: task.scheduled_time,
+            priority: task.priority,
+            status: task.status === 'paused' ? 'paused' : 'pending',
+            pause_start: task.pause_start,
+            paused_until: task.paused_until,
+          }).then(restored => {
+            if (restored) setTasks(prev => [restored, ...prev]);
+          });
+        });
+      }
+    },
+    [userId, pushToast]
   );
 
   const handleToggleResourceCompleted = useCallback(
@@ -995,6 +1230,7 @@ export function HomeScreen({
               objectives={objectives}
               challenges={challenges}
               activityLogs={activityLogs}
+              tasks={tasks}
               diaryNotes={diaryNotes}
               customCategories={userCategories}
               selectedDate={selectedDate}
@@ -1009,6 +1245,16 @@ export function HomeScreen({
                 setDesafiosViewMode('objectives');
                 switchTab('desafios');
               }}
+              onOpenTasksTab={() => {
+                setDesafiosViewMode('tasks');
+                switchTab('desafios');
+              }}
+              onQuickCreateTask={handleQuickCreateTask}
+              onOpenTaskCreator={cfg => setTaskCreatorLaunch(cfg || { mode: 'free' })}
+              onToggleTask={handleToggleTask}
+              onEditTask={t => setTaskCreatorLaunch({ editingTask: t })}
+              onPauseOrResumeTask={t => void handlePauseOrResumeTask(t)}
+              onDeleteTask={t => void handleDeleteTask(t)}
               onUpdateObjective={handleUpdateObjective}
               onToggleObjectiveStatus={handleToggleObjectiveStatus}
               onDeleteObjective={handleDeleteObjective}
@@ -1042,6 +1288,7 @@ export function HomeScreen({
               objectives={objectives}
               challenges={challenges}
               activityLogs={activityLogs}
+              tasks={tasks}
               customCategories={userCategories}
               selectedDate={selectedDate}
               initialViewMode={desafiosViewMode}
@@ -1058,6 +1305,12 @@ export function HomeScreen({
                   initialStatement: preset?.statement,
                 })
               }
+              onQuickCreateTask={handleQuickCreateTask}
+              onOpenTaskCreator={cfg => setTaskCreatorLaunch(cfg || { mode: 'free' })}
+              onToggleTask={handleToggleTask}
+              onEditTask={t => setTaskCreatorLaunch({ editingTask: t })}
+              onPauseOrResumeTask={t => void handlePauseOrResumeTask(t)}
+              onDeleteTask={t => void handleDeleteTask(t)}
               onOpenCreateCategory={handleOpenCreateCategory}
               onUpdateObjective={handleUpdateObjective}
               onToggleObjectiveStatus={handleToggleObjectiveStatus}
@@ -1080,6 +1333,7 @@ export function HomeScreen({
             <ProgresoTab
               challenges={challenges}
               activityLogs={activityLogs}
+              tasks={tasks}
               diaryNotes={diaryNotes}
               customCategories={userCategories}
               selectedDate={selectedDate}
@@ -1158,6 +1412,35 @@ export function HomeScreen({
         />
       )}
 
+      {/* Task Creator / Editor Sheet */}
+      {taskCreatorLaunch && userId && (
+        <TaskCreatorSheet
+          launch={taskCreatorLaunch}
+          objectives={objectives}
+          challenges={challenges}
+          customCategories={userCategories}
+          selectedDate={selectedDate}
+          onSaveTask={handleSaveTaskFromCreator}
+          onOpenCreateCategory={handleOpenCreateCategory}
+          onClose={() => setTaskCreatorLaunch(null)}
+        />
+      )}
+
+      {/* Individual Task Pause Period Sheet */}
+      {pauseTaskTarget && (
+        <PausePeriodSheet
+          targetLabel="tu tarea"
+          initialStart={pauseTaskTarget.pause_start}
+          initialEnd={pauseTaskTarget.paused_until}
+          onApply={async period => {
+            const target = pauseTaskTarget;
+            setPauseTaskTarget(null);
+            await handlePauseOrResumeTask(target, period);
+          }}
+          onClose={() => setPauseTaskTarget(null)}
+        />
+      )}
+
       {/* Custom Category (+) Creator Sheet — stacks cleanly over any tab or open sheet */}
       {showCreateCategorySheet && (
         <CreateCategorySheet
@@ -1227,6 +1510,7 @@ export function HomeScreen({
           onSelectTab={handleTabChange}
           onToggleConqui={() => setDesktopConquiOpen(prev => !prev)}
           onNewObjective={() => setCreatorLaunch({})}
+          onNewTask={() => setTaskCreatorLaunch({ mode: 'free' })}
           onOpenProfile={() => setShowProfile(true)}
         />
 

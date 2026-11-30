@@ -3,6 +3,7 @@ import { Icon } from '../../../components/Icon';
 import { EmptyObjectiveState } from '../../../components/EmptyObjectiveState';
 import { Button } from '../../../components/Button';
 import { CategoryFilterStrip } from '../../../components/CreateCategorySheet';
+import { TaskCardItem, TaskQuickAddBar } from '../../../components/TaskCardItem';
 import {
   CONQUO_WEEK_DAYS_CHECK,
   ConquoActionMenu,
@@ -20,23 +21,28 @@ import {
   getAreaLabel,
   getLocalDateStr,
   getWeekRangeForDate,
+  resolveObjectiveDisplayTitle,
   type Activity,
   type ActivityLog,
   type AreaSlug,
   type Challenge,
   type ChallengeEditPatch,
+  type ConquoTask,
   type Objective,
   type ObjectiveEditPatch,
   type PausePeriodPayload,
+  type TaskCreatorLaunchConfig,
   type UserCategory,
 } from '../../../types/conquo';
 
-type DesafiosViewMode = 'challenges' | 'objectives';
+export { resolveObjectiveDisplayTitle };
+export type DesafiosViewMode = 'challenges' | 'objectives' | 'tasks';
 
 interface DesafiosTabProps {
   objectives?: Objective[];
   challenges: Challenge[];
   activityLogs?: ActivityLog[];
+  tasks?: ConquoTask[];
   customCategories?: UserCategory[];
   selectedDate?: string;
   initialViewMode?: DesafiosViewMode;
@@ -47,6 +53,12 @@ interface DesafiosTabProps {
   onSelectDate?: (dateStr: string) => void;
   onToggleActivity?: (challengeId: string, activityId: string, completed: boolean) => void;
   onStartNewObjective: (preset?: { area?: AreaSlug; topic?: string; statement?: string }) => void;
+  onQuickCreateTask?: (title: string) => Promise<void>;
+  onOpenTaskCreator?: (launch?: TaskCreatorLaunchConfig) => void;
+  onToggleTask?: (task: ConquoTask) => void;
+  onEditTask?: (task: ConquoTask) => void;
+  onPauseOrResumeTask?: (task: ConquoTask) => void;
+  onDeleteTask?: (task: ConquoTask) => void;
   onOpenCreateCategory?: () => void;
   onUpdateObjective?: (objective: Objective, patch: ObjectiveEditPatch) => Promise<void>;
   onToggleObjectiveStatus?: (
@@ -93,22 +105,11 @@ interface DesafiosTabProps {
   ) => Promise<void>;
 }
 
-export function resolveObjectiveDisplayTitle(
-  obj: Objective,
-  linkedChallenge?: Challenge
-): string {
-  return (
-    obj.title?.trim() ||
-    linkedChallenge?.title?.trim() ||
-    obj.topic?.trim() ||
-    obj.statement.slice(0, 60)
-  );
-}
-
 export function DesafiosTab({
   objectives = [],
   challenges,
   activityLogs = [],
+  tasks = [],
   customCategories = [],
   selectedDate,
   initialViewMode,
@@ -119,6 +120,12 @@ export function DesafiosTab({
   onSelectDate,
   onToggleActivity,
   onStartNewObjective,
+  onQuickCreateTask,
+  onOpenTaskCreator,
+  onToggleTask,
+  onEditTask,
+  onPauseOrResumeTask,
+  onDeleteTask,
   onOpenCreateCategory,
   onUpdateObjective,
   onToggleObjectiveStatus,
@@ -141,6 +148,7 @@ export function DesafiosTab({
 
   const [viewMode, setViewMode] = useState<DesafiosViewMode>(initialViewMode || 'challenges');
   const [filter, setFilter] = useState<'all' | AreaSlug>(initialAreaFilter || 'all');
+  const [taskStatusFilter, setTaskStatusFilter] = useState<'pending' | 'completed' | 'paused' | 'all'>('all');
 
   const overviewStrip = useHorizontalCarousel({
     itemCount: 2,
@@ -248,6 +256,13 @@ export function DesafiosTab({
     filter === 'all' ? challenges : challenges.filter(c => c.area === filter);
   const visibleObjectives =
     filter === 'all' ? allObjectives : allObjectives.filter(o => o.area === filter);
+  const visibleTasks = useMemo(() => {
+    return tasks.filter(t => {
+      if (filter !== 'all' && t.area !== filter) return false;
+      if (taskStatusFilter !== 'all' && t.status !== taskStatusFilter) return false;
+      return true;
+    });
+  }, [tasks, filter, taskStatusFilter]);
 
   const selectedChallenge = challenges.find(c => c.id === selectedChallengeId) || null;
   const selectedObjective = allObjectives.find(o => o.id === selectedObjectiveId) || null;
@@ -590,6 +605,55 @@ export function DesafiosTab({
           </Button>
         </div>
 
+        {/* Tareas puntuales vinculadas a este Objetivo */}
+        <section className="conquo-tasks-block" id="objective-linked-tasks">
+          <div className="conquo-tasks-block__header">
+            <div className="conquo-tasks-block__titles">
+              <h3 className="conquo-tasks-block__heading">Tareas de este objetivo</h3>
+              <span className="conquo-tasks-block__sub">
+                Acciones concretas asociadas a este objetivo
+              </span>
+            </div>
+            {onOpenTaskCreator && (
+              <button
+                type="button"
+                id="btn-add-task-to-objective"
+                className="task-new-inline-btn"
+                onClick={() =>
+                  onOpenTaskCreator({ mode: 'objective', objectiveId: selectedObjective.id })
+                }
+              >
+                <Icon name="plus" size={14} />
+                <span>Sumar tarea</span>
+              </button>
+            )}
+          </div>
+
+          {tasks.some(t => t.objective_id === selectedObjective.id) ? (
+            <div className="conquo-task-list">
+              {tasks
+                .filter(t => t.objective_id === selectedObjective.id)
+                .map(task => (
+                  <TaskCardItem
+                    key={task.id}
+                    task={task}
+                    objectives={allObjectives}
+                    challenges={challenges}
+                    customCategories={customCategories}
+                    onToggleComplete={t => onToggleTask?.(t)}
+                    onEdit={t => onEditTask?.(t)}
+                    onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                    onDelete={t => onDeleteTask?.(t)}
+                  />
+                ))}
+            </div>
+          ) : (
+            <p className="conquo-tasks-empty">
+              Todavía no sumaste tareas puntuales a este objetivo.
+            </p>
+          )}
+        </section>
+
         {unifiedActionOverlays}
       </div>
     );
@@ -919,6 +983,55 @@ export function DesafiosTab({
           </div>
         )}
 
+        {/* Tareas puntuales vinculadas a este Desafío */}
+        <section className="conquo-tasks-block" id="challenge-linked-tasks">
+          <div className="conquo-tasks-block__header">
+            <div className="conquo-tasks-block__titles">
+              <h3 className="conquo-tasks-block__heading">Tareas puntuales del desafío</h3>
+              <span className="conquo-tasks-block__sub">
+                Pasos únicos que acompañan tus hábitos semanales
+              </span>
+            </div>
+            {onOpenTaskCreator && (
+              <button
+                type="button"
+                id="btn-add-task-to-challenge"
+                className="task-new-inline-btn"
+                onClick={() =>
+                  onOpenTaskCreator({ mode: 'challenge', challengeId: selectedChallenge.id })
+                }
+              >
+                <Icon name="plus" size={14} />
+                <span>Sumar tarea</span>
+              </button>
+            )}
+          </div>
+
+          {tasks.some(t => t.challenge_id === selectedChallenge.id) ? (
+            <div className="conquo-task-list">
+              {tasks
+                .filter(t => t.challenge_id === selectedChallenge.id)
+                .map(task => (
+                  <TaskCardItem
+                    key={task.id}
+                    task={task}
+                    objectives={allObjectives}
+                    challenges={challenges}
+                    customCategories={customCategories}
+                    onToggleComplete={t => onToggleTask?.(t)}
+                    onEdit={t => onEditTask?.(t)}
+                    onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                    onDelete={t => onDeleteTask?.(t)}
+                  />
+                ))}
+            </div>
+          ) : (
+            <p className="conquo-tasks-empty">
+              Podés sumar tareas puntuales para destrabar este desafío.
+            </p>
+          )}
+        </section>
+
         {(onCompleteChallenge || onExportCalendar) && (
           <div className="fig-graduate-actions">
             {onCompleteChallenge && selectedChallenge.status !== 'completed' && (
@@ -1117,7 +1230,7 @@ export function DesafiosTab({
   /* ==========================================================================
      EMPTY STATE (When user has neither challenges nor objectives yet)
      ========================================================================== */
-  if (challenges.length === 0 && allObjectives.length === 0) {
+  if (challenges.length === 0 && allObjectives.length === 0 && tasks.length === 0) {
     return (
       <>
         <EmptyObjectiveState
@@ -1126,18 +1239,34 @@ export function DesafiosTab({
           buttonId="btn-comenzar-desafios"
           onStart={() => onStartNewObjective()}
         />
+        {onOpenTaskCreator && (
+          <div style={{ display: 'flex', justifyContent: 'center', marginTop: '-12px', paddingBottom: '24px' }}>
+            <button
+              type="button"
+              id="btn-empty-desafios-new-task"
+              className="fig-secondary-pill-btn"
+              onClick={() => onOpenTaskCreator({ mode: 'free' })}
+            >
+              ⚡ Crear una tarea puntual suelta
+            </button>
+          </div>
+        )}
         {unifiedActionOverlays}
       </>
     );
   }
 
   /* ==========================================================================
-     MAIN LIST VIEW — Unified Desafíos | Objetivos Switcher + Area Filters
+     MAIN LIST VIEW — Unified Desafíos | Objetivos | Tareas Switcher
      ========================================================================== */
   return (
     <div className="desafios-fig-tab">
-      {/* Segmented Switcher: Desafíos <-> Objetivos */}
-      <div className="fig-entity-mode-switch" role="tablist" aria-label="Ver Desafíos u Objetivos">
+      {/* Segmented Switcher: Desafíos <-> Objetivos <-> Tareas */}
+      <div
+        className="fig-entity-mode-switch"
+        role="tablist"
+        aria-label="Ver Desafíos, Objetivos o Tareas"
+      >
         <button
           type="button"
           role="tab"
@@ -1164,6 +1293,20 @@ export function DesafiosTab({
         >
           <span>Objetivos</span>
           <span className="fig-entity-mode-count">{allObjectives.length}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          id="tab-mode-tasks"
+          aria-selected={viewMode === 'tasks'}
+          className={`fig-entity-mode-btn ${
+            viewMode === 'tasks' ? 'fig-entity-mode-btn--active' : ''
+          }`}
+          onClick={() => setViewMode('tasks')}
+        >
+          <span>Tareas</span>
+          <span className="fig-entity-mode-count">{tasks.length}</span>
         </button>
       </div>
 
@@ -1311,6 +1454,98 @@ export function DesafiosTab({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* VIEW 3: TAREAS PUNTUALES LIST (Libres + Vinculadas a Objetivos o Desafíos) */}
+      {viewMode === 'tasks' && (
+        <div className="conquo-tasks-block" id="tasks-cards-list">
+          <div className="task-status-filter-row">
+            <div className="task-status-chips" role="group" aria-label="Filtrar estado de tareas">
+              {(
+                [
+                  { id: 'all', label: `Todas (${tasks.length})` },
+                  {
+                    id: 'pending',
+                    label: `Pendientes (${tasks.filter(t => t.status === 'pending').length})`,
+                  },
+                  {
+                    id: 'completed',
+                    label: `Hechas (${tasks.filter(t => t.status === 'completed').length})`,
+                  },
+                  {
+                    id: 'paused',
+                    label: `Pausadas (${tasks.filter(t => t.status === 'paused').length})`,
+                  },
+                ] as const
+              ).map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  id={`btn-task-filter-${opt.id}`}
+                  className={`task-status-chip ${
+                    taskStatusFilter === opt.id ? 'task-status-chip--active' : ''
+                  }`}
+                  onClick={() => setTaskStatusFilter(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {onOpenTaskCreator && (
+              <button
+                type="button"
+                id="btn-desafios-new-task"
+                className="task-new-inline-btn"
+                onClick={() =>
+                  onOpenTaskCreator({
+                    mode: 'free',
+                    initialArea: filter !== 'all' ? filter : null,
+                  })
+                }
+              >
+                <Icon name="plus" size={14} />
+                <span>Nueva tarea</span>
+              </button>
+            )}
+          </div>
+
+          {onQuickCreateTask && onOpenTaskCreator && (
+            <TaskQuickAddBar
+              idPrefix="desafios"
+              onQuickCreate={onQuickCreateTask}
+              onOpenFullModal={draftTitle =>
+                onOpenTaskCreator({
+                  mode: 'free',
+                  initialTitle: draftTitle,
+                  initialArea: filter !== 'all' ? filter : null,
+                })
+              }
+            />
+          )}
+
+          {visibleTasks.length > 0 ? (
+            <div className="conquo-task-list">
+              {visibleTasks.map(task => (
+                <TaskCardItem
+                  key={task.id}
+                  task={task}
+                  objectives={allObjectives}
+                  challenges={challenges}
+                  customCategories={customCategories}
+                  onToggleComplete={t => onToggleTask?.(t)}
+                  onEdit={t => onEditTask?.(t)}
+                  onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                  onDelete={t => onDeleteTask?.(t)}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="conquo-tasks-empty">
+              No hay tareas para este filtro. Creá una tarea rápida arriba o tocá «Nueva tarea».
+            </p>
+          )}
         </div>
       )}
 

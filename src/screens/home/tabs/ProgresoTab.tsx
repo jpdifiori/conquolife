@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { EmptyObjectiveState } from '../../../components/EmptyObjectiveState';
 import { CategoryFilterStrip } from '../../../components/CreateCategorySheet';
 import {
+  computeChallengeWeeklyStats,
   formatShortDayMonth,
   GAMIFICATION_LEVELS,
   getDiaryNoteDateStr,
@@ -12,6 +13,7 @@ import {
   type ActivityLog,
   type AreaSlug,
   type Challenge,
+  type ConquoTask,
   type DiaryNote,
   type LevelIconKey,
   type UserCategory,
@@ -21,6 +23,7 @@ import {
 interface ProgresoTabProps {
   challenges: Challenge[];
   activityLogs: ActivityLog[];
+  tasks?: ConquoTask[];
   diaryNotes?: DiaryNote[];
   customCategories?: UserCategory[];
   selectedDate?: string;
@@ -154,6 +157,7 @@ function LevelIllustration({ iconKey, compact = false }: { iconKey: LevelIconKey
 export function ProgresoTab({
   challenges,
   activityLogs,
+  tasks = [],
   diaryNotes = [],
   customCategories = [],
   selectedDate,
@@ -177,12 +181,19 @@ export function ProgresoTab({
     () => activityLogs.filter(l => l.log_date === activeDateStr && l.completed),
     [activityLogs, activeDateStr]
   );
+  const dayCompletedTasks = useMemo(
+    () =>
+      tasks.filter(
+        t => t.status === 'completed' && t.completed_date?.slice(0, 10) === activeDateStr
+      ),
+    [tasks, activeDateStr]
+  );
   const dayDiaryNotes = useMemo(
     () => diaryNotes.filter(n => getDiaryNoteDateStr(n) === activeDateStr),
     [diaryNotes, activeDateStr]
   );
 
-  if (challenges.length === 0 && dayDiaryNotes.length === 0) {
+  if (challenges.length === 0 && tasks.length === 0 && dayDiaryNotes.length === 0) {
     return (
       <EmptyObjectiveState
         boldLabel="progresos registrados."
@@ -327,19 +338,13 @@ export function ProgresoTab({
       {/* Per-Challenge Progress Cards (Figma flow_20_s2.png) */}
       <div className="fig-progress-list">
         {visibleChallenges.map(ch => {
-          const weeklyTarget = Math.max(
-            1,
-            ch.activities.reduce((acc, a) => acc + (a.target_per_week || a.days_of_week.length || 1), 0)
-          );
-          const completedCount = activityLogs.filter(
-            l =>
-              l.challenge_id === ch.id &&
-              l.completed &&
-              l.log_date >= mondayStr &&
-              l.log_date <= sundayStr
-          ).length;
-          const pct = Math.min(100, Math.round((completedCount / weeklyTarget) * 100));
-          const earnedXp = completedCount * 50;
+          const { completedUnits, targetUnits, pct, earnedXp } = computeChallengeWeeklyStats({
+            challenge: ch,
+            activityLogs,
+            tasks,
+            mondayStr,
+            sundayStr,
+          });
           const xpTone = pct >= 50 ? 'peach' : 'yellow';
 
           return (
@@ -354,9 +359,9 @@ export function ProgresoTab({
               </div>
 
               <div className="fig-progress-card__bottom">
-                <span className="fig-progress-card__label">Actividades realizadas</span>
+                <span className="fig-progress-card__label">Acciones realizadas</span>
                 <span className="fig-progress-card__ratio">
-                  {completedCount}/{weeklyTarget}
+                  {completedUnits}/{targetUnits}
                 </span>
                 <span className={`fig-progress-card__xp fig-progress-card__xp--${xpTone}`}>
                   +{earnedXp} XP
@@ -366,7 +371,7 @@ export function ProgresoTab({
           );
         })}
 
-        {(dayCompletedLogs.length > 0 || dayDiaryNotes.length > 0) && (
+        {(dayCompletedLogs.length > 0 || dayCompletedTasks.length > 0 || dayDiaryNotes.length > 0) && (
           <section className="inicio-day-diary-box">
             <div className="inicio-day-diary-box__header">
               <span>Registros del {activeShortLabel}</span>
@@ -387,6 +392,12 @@ export function ProgresoTab({
                 </div>
               );
             })}
+
+            {dayCompletedTasks.map(task => (
+              <div key={task.id} className="inicio-day-diary-item">
+                <strong>⚡ ✓ {task.title}</strong>
+              </div>
+            ))}
 
             {dayDiaryNotes.map(n => (
               <div key={n.id} className="inicio-day-diary-item" onClick={onOpenDiary}>

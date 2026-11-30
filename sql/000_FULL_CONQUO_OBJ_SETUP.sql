@@ -397,12 +397,36 @@ CREATE TABLE IF NOT EXISTS conquo_obj.email_verifications (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- 13b. Tareas Puntuales (libres o asociadas a un Objetivo o Desafío activo)
+CREATE TABLE IF NOT EXISTS conquo_obj.tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES conquo_obj.users(id) ON DELETE CASCADE,
+  objective_id uuid REFERENCES conquo_obj.objectives(id) ON DELETE CASCADE,
+  challenge_id uuid REFERENCES conquo_obj.challenges(id) ON DELETE CASCADE,
+  area text CHECK (area IS NULL OR length(trim(area)) >= 2),
+  title text NOT NULL CHECK (length(trim(title)) >= 1),
+  description text,
+  due_date date,
+  scheduled_time text,
+  priority text NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paused', 'completed')),
+  pause_start date,
+  paused_until date,
+  completed_date date,
+  completed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 -- Índices
 CREATE INDEX IF NOT EXISTS idx_conquo_user_categories_user ON conquo_obj.user_categories(user_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS idx_conquo_objectives_user ON conquo_obj.objectives(user_id);
 CREATE INDEX IF NOT EXISTS idx_conquo_challenges_user ON conquo_obj.challenges(user_id, status);
 CREATE INDEX IF NOT EXISTS idx_conquo_activities_challenge ON conquo_obj.activities(challenge_id, status);
 CREATE INDEX IF NOT EXISTS idx_conquo_activity_logs_user_date ON conquo_obj.activity_logs(user_id, log_date);
+CREATE INDEX IF NOT EXISTS idx_conquo_tasks_user_status ON conquo_obj.tasks(user_id, status, due_date);
+CREATE INDEX IF NOT EXISTS idx_conquo_tasks_objective ON conquo_obj.tasks(objective_id);
+CREATE INDEX IF NOT EXISTS idx_conquo_tasks_challenge ON conquo_obj.tasks(challenge_id);
 CREATE INDEX IF NOT EXISTS idx_conquo_diary_notes_user_date ON conquo_obj.diary_notes(user_id, note_date DESC);
 CREATE INDEX IF NOT EXISTS idx_conquo_messages_conv ON conquo_obj.conqui_messages(conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_conquo_support_tickets_user ON conquo_obj.support_tickets(user_id, created_at DESC);
@@ -429,6 +453,7 @@ ALTER TABLE conquo_obj.conqui_conversations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE conquo_obj.conqui_messages ENABLE ROW LEVEL SECURITY;
 ALTER TABLE conquo_obj.user_gamification ENABLE ROW LEVEL SECURITY;
 ALTER TABLE conquo_obj.support_tickets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE conquo_obj.tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE conquo_obj.email_verifications ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS users_owner_all ON conquo_obj.users;
@@ -453,7 +478,8 @@ BEGIN
     'conqui_conversations',
     'conqui_messages',
     'user_gamification',
-    'support_tickets'
+    'support_tickets',
+    'tasks'
   ]
   LOOP
     EXECUTE format('DROP POLICY IF EXISTS %I_owner_all ON conquo_obj.%I;', tbl, tbl);
@@ -506,22 +532,29 @@ BEGIN
   END;
 
   WITH distinct_days AS (
-    SELECT DISTINCT log_date
+    SELECT DISTINCT log_date AS active_date
     FROM conquo_obj.activity_logs
     WHERE user_id = p_user_id
       AND completed = true
       AND log_date <= p_reference_date
+    UNION
+    SELECT DISTINCT completed_date AS active_date
+    FROM conquo_obj.tasks
+    WHERE user_id = p_user_id
+      AND status = 'completed'
+      AND completed_date IS NOT NULL
+      AND completed_date <= p_reference_date
   ),
   numbered AS (
     SELECT
-      log_date,
-      log_date - (ROW_NUMBER() OVER (ORDER BY log_date))::integer AS grp
+      active_date,
+      active_date - (ROW_NUMBER() OVER (ORDER BY active_date))::integer AS grp
     FROM distinct_days
   ),
   streaks AS (
     SELECT
-      MIN(log_date) AS start_date,
-      MAX(log_date) AS end_date,
+      MIN(active_date) AS start_date,
+      MAX(active_date) AS end_date,
       COUNT(*)::integer AS len
     FROM numbered
     GROUP BY grp
@@ -532,7 +565,7 @@ BEGIN
       0
     ),
     COALESCE((SELECT MAX(len) FROM streaks), 0),
-    (SELECT MAX(log_date) FROM distinct_days)
+    (SELECT MAX(active_date) FROM distinct_days)
   INTO v_current_streak, v_calc_longest, v_last_date;
 
   v_longest_streak := GREATEST(COALESCE(v_prev_longest, 0), v_calc_longest, v_current_streak);

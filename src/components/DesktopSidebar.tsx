@@ -20,6 +20,7 @@ interface DesktopSidebarProps {
   onSelectTab: (tab: TabId) => void;
   onToggleConqui: () => void;
   onNewObjective: () => void;
+  onNewTask?: () => void;
   onOpenProfile: () => void;
 }
 
@@ -44,6 +45,7 @@ export function DesktopSidebar({
   onSelectTab,
   onToggleConqui,
   onNewObjective,
+  onNewTask,
   onOpenProfile,
 }: DesktopSidebarProps) {
   const levelDef = resolveLevelFromXp(gamification.xp);
@@ -63,15 +65,29 @@ export function DesktopSidebar({
         </button>
       </div>
 
-      <button
-        type="button"
-        className="desktop-sidebar__new-btn"
-        id="btn-desktop-new-objective"
-        onClick={onNewObjective}
-      >
-        <Icon name="plus-circle" size={19} />
-        <span>Nuevo Objetivo</span>
-      </button>
+      <div className="desktop-sidebar__actions">
+        <button
+          type="button"
+          className="desktop-sidebar__new-btn"
+          id="btn-desktop-new-objective"
+          onClick={onNewObjective}
+        >
+          <Icon name="plus-circle" size={19} />
+          <span>Nuevo Objetivo</span>
+        </button>
+
+        {onNewTask && (
+          <button
+            type="button"
+            className="desktop-sidebar__new-task-btn"
+            id="btn-desktop-new-task"
+            onClick={onNewTask}
+          >
+            <Icon name="plus" size={16} />
+            <span>Nueva Tarea</span>
+          </button>
+        )}
+      </div>
 
       <nav className="desktop-sidebar__nav" aria-label="Navegación principal desktop">
         {SIDEBAR_ITEMS.map(item => {

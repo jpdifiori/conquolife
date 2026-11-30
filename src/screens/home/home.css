@@ -6726,8 +6726,8 @@ button.fig-act-week-check-col {
 
 .fig-entity-mode-switch {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
   margin: 0 18px 4px;
   padding: 4px;
   background: #F1EAFF;
@@ -6742,11 +6742,11 @@ button.fig-act-week-check-col {
   color: #5C468A;
   font-family: var(--font-poppins);
   font-weight: 600;
-  font-size: 13px;
+  font-size: 12.5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 5px;
   cursor: pointer;
   transition: background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }

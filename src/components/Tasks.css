@@ -1,0 +1,539 @@
+/* ==========================================================================
+   CONQUO TAREAS PUNTUALES — Shared Quick-Add, Task Cards & Creator Sheet
+   ========================================================================== */
+
+.conquo-tasks-block {
+  width: 100%;
+  background: #FFFFFF;
+  border: 1.5px solid #EBE3F8;
+  border-radius: 24px;
+  padding: 18px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 6px 20px rgba(26, 26, 26, 0.04);
+}
+
+.conquo-tasks-block__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.conquo-tasks-block__titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.conquo-tasks-block__heading {
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1.25;
+  color: #1A1A1A;
+  margin: 0;
+}
+
+.conquo-tasks-block__sub {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  color: #767082;
+}
+
+.conquo-tasks-block__link {
+  border: none;
+  background: none;
+  padding: 4px 2px;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12px;
+  color: #7A48D6;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+/* ---- Quick-Add Bar (1-Tap + Voice + Link/Date Modal Trigger) ---- */
+.task-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  background: #F7F4FC;
+  border: 1.5px solid #E5D9FA;
+  border-radius: 999px;
+  padding: 5px 6px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.task-quick-bar:focus-within {
+  background: #FFFFFF;
+  border-color: #9664F4;
+}
+
+.task-quick-bar__mic {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: #FFFFFF;
+  color: #1A1A1A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(26, 26, 26, 0.06);
+}
+
+.task-quick-bar__mic--active {
+  background: #D1FF74;
+  box-shadow: 0 0 0 3px rgba(209, 255, 116, 0.45);
+}
+
+.task-quick-bar__input {
+  flex: 1;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-noto-sans);
+  font-size: 13.5px;
+  color: #1A1A1A;
+  padding: 0 6px;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.task-quick-bar__input::placeholder {
+  color: #877F96;
+}
+
+.task-quick-bar__options {
+  border: 1px solid #DDCBF8;
+  background: #FFFFFF;
+  color: #5A32A3;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.task-quick-bar__options:hover {
+  background: #F2EAFF;
+}
+
+.task-quick-bar__send {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: none;
+  background: var(--lime);
+  color: #1A1A1A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.task-quick-bar__send:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---- Task Card List & Item ---- */
+.conquo-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+.conquo-task-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  background: #FFFFFF;
+  border: 1.5px solid #EDE9F5;
+  border-radius: 18px;
+  padding: 12px 12px 12px 13px;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.conquo-task-card:hover {
+  border-color: #D2B3FF;
+}
+
+.conquo-task-card--completed {
+  background: #F8FFE9;
+  border-color: #CEEFA0;
+}
+
+.conquo-task-card--paused {
+  background: #F6F5F9;
+  border-color: #E3E1EA;
+  opacity: 0.72;
+}
+
+.conquo-task-card__check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid #8D8898;
+  background: #FFFFFF;
+  color: transparent;
+  font-family: var(--font-poppins);
+  font-weight: 800;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.conquo-task-card__check--done {
+  background: var(--lime);
+  border-color: #1A1A1A;
+  color: #1A1A1A;
+}
+
+.conquo-task-card__check:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.conquo-task-card__body {
+  flex: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.conquo-task-card__title {
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1.3;
+  color: #1A1A1A;
+  word-break: break-word;
+}
+
+.conquo-task-card--completed .conquo-task-card__title {
+  text-decoration: line-through;
+  color: #637049;
+}
+
+.conquo-task-card__desc {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  line-height: 1.4;
+  color: #6D6878;
+}
+
+.conquo-task-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-noto-sans);
+  font-size: 11.5px;
+  color: #6E677D;
+}
+
+.conquo-task-card__link-badge {
+  font-weight: 600;
+  color: #453666;
+}
+
+.conquo-task-card__area-pill {
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 10.5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #F3ECFF;
+  color: #5D33A8;
+}
+
+.conquo-task-card__area-pill--bienestar {
+  background: #E8F4FF;
+  color: #1C6ED6;
+}
+
+.conquo-task-card__area-pill--finanzas {
+  background: #FFF0EE;
+  color: #D64937;
+}
+
+.conquo-task-card__area-pill--relaciones {
+  background: #FFF4E6;
+  color: #C47118;
+}
+
+.conquo-task-card__xp {
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--lime);
+  color: #1A1A1A;
+  flex-shrink: 0;
+}
+
+.conquo-tasks-empty {
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  color: #827B91;
+  text-align: center;
+  padding: 10px 8px 4px;
+}
+
+/* ---- Task Creator / Editor Sheet Form ---- */
+.task-sheet-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.task-sheet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+}
+
+.task-sheet-label {
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12.5px;
+  color: #3A3545;
+}
+
+.task-sheet-title-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1.8px solid #E2DAF0;
+  border-radius: 16px;
+  padding: 6px 8px 6px 14px;
+  background: #FCFAFF;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.task-sheet-title-box:focus-within {
+  background: #FFFFFF;
+  border-color: #9664F4;
+}
+
+.task-sheet-title-box input {
+  flex: 1;
+  min-inline-size: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-noto-sans);
+  font-size: 15px;
+  color: #1A1A1A;
+  outline: none;
+  padding: 6px 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.task-sheet-desc {
+  width: 100%;
+  border: 1.5px solid #E5DFEF;
+  border-radius: 14px;
+  padding: 10px 13px;
+  font-family: var(--font-noto-sans);
+  font-size: 13.5px;
+  color: #1A1A1A;
+  background: #FFFFFF;
+  resize: none;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.task-sheet-desc:focus {
+  border-color: #9664F4;
+}
+
+.task-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.task-mode-pill {
+  border: 1.5px solid #E2DAF0;
+  background: #FFFFFF;
+  color: #4D465C;
+  border-radius: 14px;
+  padding: 10px 6px;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.task-mode-pill--active {
+  border-color: #1A1A1A;
+  border-width: 2px;
+  background: var(--lime);
+  color: #1A1A1A;
+  font-weight: 700;
+}
+
+.task-sheet-select {
+  width: 100%;
+  height: 44px;
+  border-radius: 14px;
+  border: 1.5px solid #DDD5EC;
+  background: #FFFFFF;
+  padding: 0 12px;
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  color: #1A1A1A;
+  outline: none;
+}
+
+.task-sheet-select:focus {
+  border-color: #9664F4;
+}
+
+.task-date-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.task-date-mode-btn {
+  border: 1.5px solid #E2DAF0;
+  background: #FFFFFF;
+  color: #4D465C;
+  border-radius: 14px;
+  padding: 10px 10px;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.task-date-mode-btn--active {
+  border-color: #1A1A1A;
+  border-width: 2px;
+  background: #F3EAFF;
+  color: #1A1A1A;
+  font-weight: 700;
+}
+
+.task-date-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.task-date-chip {
+  border: 1.5px solid #E2DAF0;
+  background: #FFFFFF;
+  color: #4A4458;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.task-date-chip--active {
+  background: var(--lime);
+  border-color: #1A1A1A;
+  color: #1A1A1A;
+}
+
+.task-date-inputs-row {
+  display: grid;
+  grid-template-columns: 1fr 124px;
+  gap: 8px;
+}
+
+.task-date-inputs-row input {
+  width: 100%;
+  height: 42px;
+  border-radius: 12px;
+  border: 1.5px solid #DDD5EC;
+  background: #FFFFFF;
+  padding: 0 11px;
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  color: #1A1A1A;
+  outline: none;
+}
+
+/* Status filter chips inside DesafiosTab -> Tareas */
+.task-status-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.task-status-chips {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.task-status-chip {
+  border: 1.5px solid #E3DAFA;
+  background: #FFFFFF;
+  color: #5C5270;
+  border-radius: 999px;
+  padding: 6px 13px;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.task-status-chip--active {
+  background: #1A1A1A;
+  border-color: #1A1A1A;
+  color: var(--lime);
+}
+
+.task-new-inline-btn {
+  border: none;
+  border-radius: 999px;
+  background: var(--lime);
+  color: #1A1A1A;
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 12px;
+  padding: 7px 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}

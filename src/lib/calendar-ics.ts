@@ -3,7 +3,7 @@
    Generates weekly recurring reminders for Challenge activities.
    ========================================================================== */
 
-import { getAreaLabel, type Challenge } from '../types/conquo';
+import { getAreaLabel, parseLocalDate, type Challenge, type ConquoTask } from '../types/conquo';
 
 const ICS_BYDAY: Record<number, string> = {
   0: 'SU',
@@ -45,7 +45,7 @@ function nextOccurrenceForDays(daysOfWeek: number[]): Date {
   return now;
 }
 
-export function buildChallengesIcs(challenges: Challenge[]): string {
+export function buildChallengesIcs(challenges: Challenge[], tasks: ConquoTask[] = []): string {
   const activeChallenges = challenges.filter(c => c.status === 'active');
   const nowUtc = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
   const events: string[] = [];
@@ -93,6 +93,36 @@ export function buildChallengesIcs(challenges: Challenge[]): string {
     }
   }
 
+  for (const task of tasks) {
+    if (task.status !== 'pending' || !task.due_date) continue;
+    const due = parseLocalDate(task.due_date);
+    const [hhRaw, mmRaw] = (task.scheduled_time || '10:00').split(':');
+    const startH = Math.min(23, Math.max(0, Number(hhRaw) || 10));
+    const startM = Math.min(59, Math.max(0, Number(mmRaw) || 0));
+    const endTotalMin = startH * 60 + startM + 30;
+    const endH = Math.floor(endTotalMin / 60) % 24;
+    const endM = endTotalMin % 60;
+    const areaPrefix = task.area ? `[${getAreaLabel(task.area)}] ` : '';
+
+    events.push(
+      [
+        'BEGIN:VEVENT',
+        `UID:conquo-task-${task.id}@conquo.app`,
+        `DTSTAMP:${nowUtc}`,
+        `DTSTART:${formatIcsLocalDateTime(due, startH, startM)}`,
+        `DTEND:${formatIcsLocalDateTime(due, endH, endM)}`,
+        `SUMMARY:${escapeIcsText(`Conquo Tarea · ${task.title}`)}`,
+        `DESCRIPTION:${escapeIcsText(`${areaPrefix}${task.description || 'Tarea puntual en Conquo'}`)}`,
+        'BEGIN:VALARM',
+        'TRIGGER:-PT10M',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:${escapeIcsText(`Tarea pendiente: ${task.title}`)}`,
+        'END:VALARM',
+        'END:VEVENT',
+      ].join('\r\n')
+    );
+  }
+
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -104,13 +134,18 @@ export function buildChallengesIcs(challenges: Challenge[]): string {
   ].join('\r\n');
 }
 
-export function downloadChallengesIcs(challenges: Challenge[], filename = 'conquo-recordatorios.ics'): boolean {
+export function downloadChallengesIcs(
+  challenges: Challenge[],
+  tasks: ConquoTask[] = [],
+  filename = 'conquo-recordatorios.ics'
+): boolean {
   const activeActs = challenges
     .filter(c => c.status === 'active')
     .flatMap(c => c.activities.filter(a => a.status === 'active'));
-  if (activeActs.length === 0) return false;
+  const datedTasks = tasks.filter(t => t.status === 'pending' && Boolean(t.due_date));
+  if (activeActs.length === 0 && datedTasks.length === 0) return false;
 
-  const icsContent = buildChallengesIcs(challenges);
+  const icsContent = buildChallengesIcs(challenges, tasks);
   const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

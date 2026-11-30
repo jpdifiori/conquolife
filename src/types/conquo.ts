@@ -580,10 +580,163 @@ export function getWeekRangeForDate(anchorDateStr?: string): {
   };
 }
 
+export function resolveObjectiveDisplayTitle(
+  obj: Objective,
+  linkedChallenge?: Challenge
+): string {
+  return (
+    obj.title?.trim() ||
+    linkedChallenge?.title?.trim() ||
+    obj.topic?.trim() ||
+    obj.statement.slice(0, 60)
+  );
+}
+
 /** Resolves canonical YYYY-MM-DD date key for a DiaryNote */
 export function getDiaryNoteDateStr(note: Pick<DiaryNote, 'note_date' | 'created_at'>): string {
   if (note.note_date && note.note_date.length >= 10) {
     return note.note_date.slice(0, 10);
   }
   return getLocalDateStr(parseLocalDate(note.created_at));
+}
+
+/* ==========================================================================
+   TAREAS PUNTUALES — Types + Centralized Visibility & Weekly Progress Math
+   ========================================================================== */
+
+export type TaskPriority = 'low' | 'medium' | 'high';
+export type TaskStatus = 'pending' | 'paused' | 'completed';
+export type TaskLinkMode = 'free' | 'objective' | 'challenge';
+
+export interface ConquoTask {
+  id: string;
+  user_id: string;
+  objective_id: string | null;
+  challenge_id: string | null;
+  area: AreaSlug | null;
+  title: string;
+  description: string | null;
+  due_date: string | null;
+  scheduled_time: string | null;
+  priority: TaskPriority;
+  status: TaskStatus;
+  pause_start?: string | null;
+  paused_until?: string | null;
+  completed_date?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+}
+
+export interface TaskCreatorLaunchConfig {
+  mode?: TaskLinkMode;
+  objectiveId?: string | null;
+  challengeId?: string | null;
+  initialTitle?: string;
+  initialArea?: AreaSlug | null;
+  initialDueDate?: string | null;
+  editingTask?: ConquoTask | null;
+}
+
+/**
+ * Visibility rule in Inicio:
+ * - Paused tasks do not clutter Inicio.
+ * - Dated tasks (`due_date !== null`) appear ONLY on that exact `selectedDate`.
+ * - Undated tasks (`due_date === null`) appear every day while pending (and on the day they were completed).
+ */
+export function isTaskVisibleOnInicioDate(task: ConquoTask, selectedDate: string): boolean {
+  if (task.status === 'paused') return false;
+  if (task.due_date) {
+    return task.due_date.slice(0, 10) === selectedDate;
+  }
+  if (task.status === 'pending') return true;
+  return Boolean(task.completed_date && task.completed_date.slice(0, 10) === selectedDate);
+}
+
+/** Checks whether a non-paused task belongs to the `[mondayStr, sundayStr]` weekly window */
+export function isTaskInWeeklyWindow(
+  task: ConquoTask,
+  mondayStr: string,
+  sundayStr: string
+): boolean {
+  if (task.status === 'paused') return false;
+  if (task.due_date) {
+    const d = task.due_date.slice(0, 10);
+    return d >= mondayStr && d <= sundayStr;
+  }
+  if (task.status === 'pending') return true;
+  const cDate = task.completed_date?.slice(0, 10);
+  return Boolean(cDate && cDate >= mondayStr && cDate <= sundayStr);
+}
+
+/** Centralized weekly progress percentage for an Area (combines Challenge Habits + Area Tasks) */
+export function computeAreaWeeklyProgressPct(params: {
+  area: AreaSlug;
+  challenges: Challenge[];
+  activityLogs: ActivityLog[];
+  tasks: ConquoTask[];
+  mondayStr: string;
+  sundayStr: string;
+}): number {
+  const { area, challenges, activityLogs, tasks, mondayStr, sundayStr } = params;
+  const areaChallenges = challenges.filter(c => c.area === area && c.status !== 'paused');
+  const habitTarget = areaChallenges.reduce(
+    (sum, c) =>
+      sum +
+      c.activities.reduce(
+        (s, a) => s + (a.status === 'active' ? a.target_per_week || a.days_of_week.length || 1 : 0),
+        0
+      ),
+    0
+  );
+  const habitCompleted = activityLogs.filter(
+    l =>
+      l.completed &&
+      l.log_date >= mondayStr &&
+      l.log_date <= sundayStr &&
+      areaChallenges.some(c => c.id === l.challenge_id)
+  ).length;
+
+  const weekAreaTasks = tasks.filter(
+    t => t.area === area && isTaskInWeeklyWindow(t, mondayStr, sundayStr)
+  );
+  const taskTarget = weekAreaTasks.length;
+  const taskCompleted = weekAreaTasks.filter(t => t.status === 'completed').length;
+
+  const totalUnits = habitTarget + taskTarget;
+  if (totalUnits === 0) return 0;
+  return Math.min(100, Math.round(((habitCompleted + taskCompleted) / totalUnits) * 100));
+}
+
+/** Centralized weekly stats for a single Challenge (combines its Habits + its Linked Tasks) */
+export function computeChallengeWeeklyStats(params: {
+  challenge: Challenge;
+  activityLogs: ActivityLog[];
+  tasks: ConquoTask[];
+  mondayStr: string;
+  sundayStr: string;
+}): { completedUnits: number; targetUnits: number; pct: number; earnedXp: number } {
+  const { challenge, activityLogs, tasks, mondayStr, sundayStr } = params;
+  const habitTarget = challenge.activities.reduce(
+    (acc, a) => acc + (a.status === 'active' ? a.target_per_week || a.days_of_week.length || 1 : 0),
+    0
+  );
+  const habitCompleted = activityLogs.filter(
+    l =>
+      l.challenge_id === challenge.id &&
+      l.completed &&
+      l.log_date >= mondayStr &&
+      l.log_date <= sundayStr
+  ).length;
+
+  const linkedWeekTasks = tasks.filter(
+    t => t.challenge_id === challenge.id && isTaskInWeeklyWindow(t, mondayStr, sundayStr)
+  );
+  const taskCompleted = linkedWeekTasks.filter(t => t.status === 'completed').length;
+
+  const targetUnits = Math.max(1, habitTarget + linkedWeekTasks.length);
+  const completedUnits = habitCompleted + taskCompleted;
+  const pct = Math.min(100, Math.round((completedUnits / targetUnits) * 100));
+  const earnedXp = habitCompleted * 50 + taskCompleted * 25;
+
+  return { completedUnits, targetUnits, pct, earnedXp };
 }
