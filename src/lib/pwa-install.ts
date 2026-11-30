@@ -13,6 +13,9 @@ interface BeforeInstallPromptEvent extends Event {
 interface NavigatorWithInstall extends Navigator {
   install?: () => Promise<void>;
   standalone?: boolean;
+  userAgentData?: {
+    mobile?: boolean;
+  };
 }
 
 export interface PwaInstallSnapshot {
@@ -32,12 +35,16 @@ function notifySubscribers(): void {
 
 export function detectMobilePlatform(): MobilePlatform {
   if (typeof navigator === 'undefined') return 'desktop';
-  const ua = navigator.userAgent || '';
+  const nav = navigator as NavigatorWithInstall;
+  const ua = nav.userAgent || '';
   const isIOS =
     /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    (nav.platform === 'MacIntel' && nav.maxTouchPoints > 1);
   if (isIOS) return 'ios';
   if (/Android/i.test(ua)) return 'android';
+  if (nav.userAgentData?.mobile || /webOS|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua)) {
+    return 'android';
+  }
   return 'desktop';
 }
 

@@ -1,60 +1,15 @@
 /* ==========================================================================
-   CONQUO DESKTOP EXPERIENCE — Scoped strictly to [data-layout="desktop"]
-   Mobile (< 960px) and Mobile Preview mode remain 100% untouched.
+   CONQUO AUTOMATIC DEVICE LAYOUT — Desktop (>= 900px non-touch) vs Mobile
    ========================================================================== */
 
-/* Floating switcher shown on desktop ONLY when previewing the 393×852 mobile frame */
-.desktop-floating-return-btn {
-  position: fixed;
-  bottom: 24px;
-  right: 24px;
-  z-index: 999;
-  border: 1.5px solid rgba(209, 255, 116, 0.65);
-  background: #18171D;
-  color: #D1FF74;
-  font-family: var(--font-poppins);
-  font-weight: 600;
-  font-size: 13px;
-  padding: 11px 18px;
-  border-radius: 999px;
-  cursor: pointer;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
-  transition: transform 0.16s ease, background 0.16s ease;
-}
-
-.desktop-floating-return-btn:hover {
-  background: #23212B;
-  transform: translateY(-2px);
-}
-
-.desktop-viewport-switch {
+/* Real mobile/touch devices in landscape (> 480px) keep native full-bleed mobile container */
+.app-container[data-device="mobile"] {
   width: 100%;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.85);
-  font-family: var(--font-poppins);
-  font-weight: 500;
-  font-size: 12px;
-  padding: 8px 12px;
-  border-radius: 12px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
-}
-
-.desktop-viewport-switch:hover {
-  background: rgba(210, 179, 255, 0.16);
-  border-color: rgba(210, 179, 255, 0.45);
-  color: #FFFFFF;
-}
-
-.desktop-viewport-switch--dark {
-  width: auto;
-  border-radius: 999px;
-  padding: 7px 14px;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* ==========================================================================

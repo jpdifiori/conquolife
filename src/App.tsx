@@ -362,13 +362,13 @@ function AppStageShell({
   navigateTo,
   handleLogout,
 }: AppStageShellProps) {
-  const { canUseDesktop, isWideDesktop, previewMobileFrame, isDesktop, toggleMobilePreview } =
-    useDesktopLayout();
+  const { isMobileDevice, isWideDesktop, isDesktop } = useDesktopLayout();
   const layoutMode = isDesktop ? 'desktop' : 'mobile';
+  const deviceKind = isMobileDevice ? 'mobile' : 'desktop';
 
   if (!authReady) {
     return (
-      <div className="app-container" data-layout={layoutMode}>
+      <div className="app-container" data-layout={layoutMode} data-device={deviceKind}>
         <div className="app-screen-stage">
           <SplashScreen onNext={() => {}} />
         </div>
@@ -551,58 +551,41 @@ function AppStageShell({
   );
 
   return (
-    <>
-      <div className="app-container" data-layout={layoutMode}>
-        <div className="app-screen-stage">
-          <Suspense fallback={<SplashScreen onNext={() => {}} />}>
-            {screen !== 'home' &&
-              (isDesktop ? (
-                <DesktopAuthShowcase
-                  onGoLanding={() => navigateTo('landing')}
-                  onToggleMobilePreview={toggleMobilePreview}
-                >
-                  {authAndOnboardingScreens}
-                </DesktopAuthShowcase>
-              ) : (
-                authAndOnboardingScreens
-              ))}
+    <div className="app-container" data-layout={layoutMode} data-device={deviceKind}>
+      <div className="app-screen-stage">
+        <Suspense fallback={<SplashScreen onNext={() => {}} />}>
+          {screen !== 'home' &&
+            (isDesktop ? (
+              <DesktopAuthShowcase onGoLanding={() => navigateTo('landing')}>
+                {authAndOnboardingScreens}
+              </DesktopAuthShowcase>
+            ) : (
+              authAndOnboardingScreens
+            ))}
 
-            {/* ---- Home (connected to schema conquo_obj) ---- */}
-            {screen === 'home' && (
-              <HomeScreen
-                user={conquoUser}
-                userId={conquoUser?.id}
-                authId={conquoUser?.auth_id}
-                firstName={conquoUser?.first_name || regData.firstName || 'Usuario'}
-                lastName={conquoUser?.last_name ?? regData.lastName}
-                email={conquoUser?.email || regData.email || ''}
-                avatarUrl={conquoUser?.avatar_url || regData.avatarUrl}
-                preferences={conquoUser?.preferences}
-                isDesktop={isDesktop}
-                isWideDesktop={isWideDesktop}
-                onToggleMobilePreview={canUseDesktop ? toggleMobilePreview : undefined}
-                onUpdateAvatar={newUrl => {
-                  setConquoUser(prev => (prev ? { ...prev, avatar_url: newUrl } : prev));
-                  setRegData(prev => ({ ...prev, avatarUrl: newUrl }));
-                }}
-                onUserUpdated={updated => setConquoUser(updated)}
-                onLogout={handleLogout}
-              />
-            )}
-          </Suspense>
-        </div>
+          {/* ---- Home (connected to schema conquo_obj) ---- */}
+          {screen === 'home' && (
+            <HomeScreen
+              user={conquoUser}
+              userId={conquoUser?.id}
+              authId={conquoUser?.auth_id}
+              firstName={conquoUser?.first_name || regData.firstName || 'Usuario'}
+              lastName={conquoUser?.last_name ?? regData.lastName}
+              email={conquoUser?.email || regData.email || ''}
+              avatarUrl={conquoUser?.avatar_url || regData.avatarUrl}
+              preferences={conquoUser?.preferences}
+              isDesktop={isDesktop}
+              isWideDesktop={isWideDesktop}
+              onUpdateAvatar={newUrl => {
+                setConquoUser(prev => (prev ? { ...prev, avatar_url: newUrl } : prev));
+                setRegData(prev => ({ ...prev, avatarUrl: newUrl }));
+              }}
+              onUserUpdated={updated => setConquoUser(updated)}
+              onLogout={handleLogout}
+            />
+          )}
+        </Suspense>
       </div>
-
-      {canUseDesktop && previewMobileFrame && (
-        <button
-          type="button"
-          id="btn-return-to-desktop"
-          className="desktop-floating-return-btn"
-          onClick={toggleMobilePreview}
-        >
-          🖥️ Volver a versión Desktop
-        </button>
-      )}
-    </>
+    </div>
   );
 }

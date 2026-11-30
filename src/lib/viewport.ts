@@ -1,81 +1,65 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { detectMobilePlatform } from './pwa-install';
 
-export const DESKTOP_MIN_WIDTH = 960;
-export const WIDE_COPILOT_MIN_WIDTH = 1260;
+export const DESKTOP_MIN_WIDTH = 900;
+export const WIDE_COPILOT_MIN_WIDTH = 1240;
 
-const MOBILE_PREVIEW_STORAGE_KEY = 'conquo_desktop_mobile_preview';
-
-function readInitialMobilePreview(): boolean {
+/**
+ * Detects whether the user is accessing Conquo from a mobile/tablet touch device
+ * (iOS, Android, Client Hints mobile, or coarse-pointer touch-only screen).
+ * Reuses centralized `detectMobilePlatform()` from `pwa-install.ts`.
+ */
+export function isMobileOrTouchDevice(): boolean {
   if (typeof window === 'undefined') return false;
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('mobile') === '1') return true;
-  if (params.get('desktop') === '1') return false;
-  try {
-    return window.sessionStorage.getItem(MOBILE_PREVIEW_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
+  if (detectMobilePlatform() !== 'desktop') return true;
+  return window.matchMedia('(pointer: coarse) and (hover: none)').matches;
 }
 
 /**
- * Centralized responsive viewport & layout controller.
- * - On real mobile/tablet viewports (`< 960px`), `isDesktop` is strictly `false` (100% original mobile UI).
- * - On desktop viewports (`>= 960px`), `isDesktop` is `true` unless the user toggles the optional
- *   `Vista Mobile` preview frame (`393×852`) to compare both layouts side-by-side.
+ * Automatic device & viewport layout detector:
+ * - Mobile / Tablet devices ALWAYS receive the Mobile experience (even in landscape).
+ * - Desktop / Laptop computers (`>= 900px`) automatically receive the full Desktop experience.
  */
 export function useDesktopLayout() {
-  const [canUseDesktop, setCanUseDesktop] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia(`(min-width: ${DESKTOP_MIN_WIDTH}px)`).matches
-      : false
-  );
-  const [isWideDesktop, setIsWideDesktop] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? window.matchMedia(`(min-width: ${WIDE_COPILOT_MIN_WIDTH}px)`).matches
-      : false
-  );
-  const [previewMobileFrame, setPreviewMobileFrame] = useState<boolean>(readInitialMobilePreview);
+  const [state, setState] = useState(() => {
+    if (typeof window === 'undefined') {
+      return { isMobileDevice: false, isDesktop: false, isWideDesktop: false };
+    }
+    const mobileDevice = isMobileOrTouchDevice();
+    const wideEnough = window.matchMedia(`(min-width: ${DESKTOP_MIN_WIDTH}px)`).matches;
+    const wideCopilot = window.matchMedia(`(min-width: ${WIDE_COPILOT_MIN_WIDTH}px)`).matches;
+    return {
+      isMobileDevice: mobileDevice,
+      isDesktop: !mobileDevice && wideEnough,
+      isWideDesktop: !mobileDevice && wideCopilot,
+    };
+  });
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const desktopMedia = window.matchMedia(`(min-width: ${DESKTOP_MIN_WIDTH}px)`);
     const wideMedia = window.matchMedia(`(min-width: ${WIDE_COPILOT_MIN_WIDTH}px)`);
+    const pointerMedia = window.matchMedia('(pointer: coarse) and (hover: none)');
 
     const sync = () => {
-      setCanUseDesktop(desktopMedia.matches);
-      setIsWideDesktop(wideMedia.matches);
+      const mobileDevice = isMobileOrTouchDevice();
+      setState({
+        isMobileDevice: mobileDevice,
+        isDesktop: !mobileDevice && desktopMedia.matches,
+        isWideDesktop: !mobileDevice && wideMedia.matches,
+      });
     };
     sync();
 
     desktopMedia.addEventListener('change', sync);
     wideMedia.addEventListener('change', sync);
+    pointerMedia.addEventListener('change', sync);
     return () => {
       desktopMedia.removeEventListener('change', sync);
       wideMedia.removeEventListener('change', sync);
+      pointerMedia.removeEventListener('change', sync);
     };
   }, []);
 
-  const toggleMobilePreview = useCallback(() => {
-    setPreviewMobileFrame(prev => {
-      const next = !prev;
-      try {
-        if (next) {
-          window.sessionStorage.setItem(MOBILE_PREVIEW_STORAGE_KEY, '1');
-        } else {
-          window.sessionStorage.removeItem(MOBILE_PREVIEW_STORAGE_KEY);
-        }
-      } catch {
-        // Ignore storage quota/privacy restrictions
-      }
-      return next;
-    });
-  }, []);
-
-  return {
-    canUseDesktop,
-    isWideDesktop,
-    previewMobileFrame,
-    isDesktop: canUseDesktop && !previewMobileFrame,
-    toggleMobilePreview,
-  };
+  return state;
 }

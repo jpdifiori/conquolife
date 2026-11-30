@@ -3,14 +3,9 @@ import { Icon } from './Icon';
 interface DesktopAuthShowcaseProps {
   children: React.ReactNode;
   onGoLanding: () => void;
-  onToggleMobilePreview: () => void;
 }
 
-export function DesktopAuthShowcase({
-  children,
-  onGoLanding,
-  onToggleMobilePreview,
-}: DesktopAuthShowcaseProps) {
+export function DesktopAuthShowcase({ children, onGoLanding }: DesktopAuthShowcaseProps) {
   return (
     <div className="desktop-auth-layout">
       <aside className="desktop-auth-brand" aria-label="Presentación de Conquo">
@@ -23,15 +18,6 @@ export function DesktopAuthShowcase({
           >
             <img src="/favicon.svg" alt="" className="desktop-auth-brand__logo" draggable={false} />
             <span className="desktop-auth-brand__wordmark">CONQUO</span>
-          </button>
-
-          <button
-            type="button"
-            className="desktop-viewport-switch desktop-viewport-switch--dark"
-            onClick={onToggleMobilePreview}
-            id="btn-switch-to-mobile-auth"
-          >
-            <span>📱 Vista Mobile</span>
           </button>
         </div>
 
@@ -49,15 +35,15 @@ export function DesktopAuthShowcase({
             </div>
           </div>
 
-          <span className="desktop-auth-brand__eyebrow">CONQUO WEB · HÁBITOS CONSCIENTES</span>
+          <span className="desktop-auth-brand__eyebrow">HÁBITOS Y OBJETIVOS CONSCIENTES</span>
 
           <h2 className="desktop-auth-brand__headline">
             Transformá tus metas en <em>desafíos accionables</em> junto a Conqui IA.
           </h2>
 
           <p className="desktop-auth-brand__lead">
-            Diseñá objetivos claros, seguí tu progreso semanal y conversá con Conqui en pantalla
-            completa desde tu computadora o celular.
+            Diseñá objetivos claros, seguí tu progreso semanal y conversá con Conqui en tiempo real
+            desde tu computadora o tu celular.
           </p>
 
           <div className="desktop-auth-brand__pillars">
@@ -76,8 +62,8 @@ export function DesktopAuthShowcase({
                 <Icon name="sparkle-star" size={16} />
               </span>
               <div>
-                <strong>Conqui IA en panel lateral</strong>
-                <span>Ordená ideas y ajustá tus desafíos mientras navegás tu tablero.</span>
+                <strong>Conqui IA integrada a tu tablero</strong>
+                <span>Ordená ideas y ajustá tus desafíos mientras navegás tu semana.</span>
               </div>
             </div>
 
@@ -94,7 +80,7 @@ export function DesktopAuthShowcase({
         </div>
 
         <div className="desktop-auth-brand__footer">
-          <span>Sincronización en tiempo real entre Desktop y Mobile</span>
+          <span>Sincronizado automáticamente en todos tus dispositivos</span>
         </div>
       </aside>
 

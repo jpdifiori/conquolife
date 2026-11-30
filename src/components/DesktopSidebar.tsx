@@ -21,7 +21,6 @@ interface DesktopSidebarProps {
   onToggleConqui: () => void;
   onNewObjective: () => void;
   onOpenProfile: () => void;
-  onToggleMobilePreview?: () => void;
 }
 
 const SIDEBAR_ITEMS: { id: Exclude<TabId, 'conqui'>; label: string; icon: string }[] = [
@@ -46,7 +45,6 @@ export function DesktopSidebar({
   onToggleConqui,
   onNewObjective,
   onOpenProfile,
-  onToggleMobilePreview,
 }: DesktopSidebarProps) {
   const levelDef = resolveLevelFromXp(gamification.xp);
   const nextProgress = resolveNextLevelProgress(gamification.xp);
@@ -61,10 +59,7 @@ export function DesktopSidebar({
           onClick={() => onSelectTab('inicio')}
         >
           <img src="/favicon.svg" alt="" className="desktop-sidebar__logo" draggable={false} />
-          <div className="desktop-sidebar__brand-text">
-            <span className="desktop-sidebar__wordmark">CONQUO</span>
-            <span className="desktop-sidebar__badge">Desktop</span>
-          </div>
+          <span className="desktop-sidebar__wordmark">CONQUO</span>
         </button>
       </div>
 
@@ -154,7 +149,7 @@ export function DesktopSidebar({
         </div>
       </button>
 
-      {/* Profile + Mobile Preview Switcher */}
+      {/* Profile Footer */}
       <div className="desktop-sidebar__footer">
         <button
           type="button"
@@ -175,18 +170,6 @@ export function DesktopSidebar({
             <span>{email || 'Mi Perfil y ajustes'}</span>
           </span>
         </button>
-
-        {onToggleMobilePreview && (
-          <button
-            type="button"
-            id="btn-switch-to-mobile-home"
-            className="desktop-viewport-switch"
-            onClick={onToggleMobilePreview}
-            title="Previsualizar cómo se ve en celular"
-          >
-            <span>📱 Ver versión Mobile</span>
-          </button>
-        )}
       </div>
     </aside>
   );

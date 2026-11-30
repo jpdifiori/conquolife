@@ -71,7 +71,6 @@ interface HomeScreenProps {
   preferences?: UserPreferences;
   isDesktop?: boolean;
   isWideDesktop?: boolean;
-  onToggleMobilePreview?: () => void;
   onUpdateAvatar?: (url: string) => void;
   onUserUpdated?: (user: ConquoUser) => void;
   onLogout?: () => void;
@@ -107,7 +106,6 @@ export function HomeScreen({
   preferences,
   isDesktop = false,
   isWideDesktop = false,
-  onToggleMobilePreview,
   onUpdateAvatar,
   onUserUpdated,
   onLogout,
@@ -1230,7 +1228,6 @@ export function HomeScreen({
           onToggleConqui={() => setDesktopConquiOpen(prev => !prev)}
           onNewObjective={() => setCreatorLaunch({})}
           onOpenProfile={() => setShowProfile(true)}
-          onToggleMobilePreview={onToggleMobilePreview}
         />
 
         <div className="desktop-workspace">
