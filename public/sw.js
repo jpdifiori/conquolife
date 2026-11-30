@@ -1,5 +1,5 @@
-const CACHE_NAME = 'conquo-shell-v1';
-const APP_SHELL = ['/', '/manifest.json', '/images/icon-192.png', '/images/icon-512.png'];
+const CACHE_NAME = 'conquo-shell-v3';
+const APP_SHELL = ['/', '/manifest.json?v=3', '/images/icon-192.png?v=3', '/images/icon-512.png?v=3'];
 
 self.addEventListener('install', event => {
   self.skipWaiting();

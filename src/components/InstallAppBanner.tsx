@@ -174,7 +174,7 @@ export function InstallAppCta({ variant = 'splash', id }: InstallAppCtaProps) {
         <div className="pwa-guide-card">
           <div className="pwa-guide-card__header">
             <img
-              src="/images/icon-192.png"
+              src="/images/icon-192.png?v=3"
               alt="Ícono de Conquo"
               width={52}
               height={52}
