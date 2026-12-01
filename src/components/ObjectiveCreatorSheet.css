@@ -539,37 +539,6 @@
   border-color: #1A1A1A;
 }
 
-.obj-sheet__footer--stacked {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.obj-secondary-action-btn {
-  width: 100%;
-  min-height: 44px;
-  padding: 10px 16px;
-  border-radius: 999px;
-  border: 1.5px solid #D2B3FF;
-  background: #FAF5FF;
-  color: #3E2178;
-  font-family: var(--font-poppins);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease;
-}
-
-.obj-secondary-action-btn:hover:not(:disabled) {
-  background: #F1E5FF;
-  border-color: #B98DFF;
-}
-
-.obj-secondary-action-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
 .obj-manual-form {
   width: 100%;
   display: flex;

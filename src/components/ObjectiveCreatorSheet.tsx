@@ -1269,7 +1269,7 @@ export function ObjectiveCreatorSheet({
               )}
             </div>
 
-            <div className="obj-sheet__footer obj-sheet__footer--stacked">
+            <div className="obj-sheet__footer">
               <Button
                 onClick={() => handleStartConquiInterview()}
                 disabled={rawObjective.trim().length < 5 || !!rocketMode}
@@ -1277,20 +1277,11 @@ export function ObjectiveCreatorSheet({
               >
                 Enviar
               </Button>
-              <button
-                type="button"
-                className="obj-secondary-action-btn"
-                onClick={() => handleBuildDraft([])}
-                disabled={rawObjective.trim().length < 5 || !!rocketMode}
-                id="btn-objective-direct-draft"
-              >
-                ⚡ Diseñar propuesta directa con Conqui
-              </button>
             </div>
           </div>
         )}
 
-        {/* STEP 2B: Dedicated Challenge Setup for an Existing Objective (Conqui IA 1-Click / 5-Step OR Direct Manual) */}
+        {/* STEP 2B: Dedicated Challenge Setup for an Existing Objective (Conqui IA 5-Step Interview OR Direct Manual) */}
         {step === 'challenge-setup' && linkedObjective && (
           <div key="step-challenge-setup" className={`obj-sheet__body ${stepAnimClass}`}>
             <div className="obj-linked-banner">
@@ -1363,7 +1354,7 @@ export function ObjectiveCreatorSheet({
                   <textarea
                     id="input-challenge-focus"
                     className="obj-statement-textarea"
-                    placeholder="Ej: Sumar 2 días de fuerza en gimnasio, fondos de fin de semana... (opcional: si lo dejás vacío, Conqui propone una etapa complementaria)"
+                    placeholder="Ej: Incrementar mi VO2 a 44 en un mes, sumar 2 días de fuerza en gimnasio, entrenar cuestas los sábados..."
                     value={challengeFocus}
                     onChange={e => setChallengeFocus(e.target.value)}
                     rows={3}
@@ -1387,23 +1378,14 @@ export function ObjectiveCreatorSheet({
                   </div>
                 </div>
 
-                <div className="obj-sheet__footer obj-sheet__footer--stacked">
+                <div className="obj-sheet__footer">
                   <Button
-                    onClick={() => handleBuildDraft([])}
-                    disabled={!!rocketMode}
-                    id="btn-challenge-ai-direct"
-                  >
-                    ⚡ Diseñar desafío ahora con Conqui
-                  </Button>
-                  <button
-                    type="button"
-                    id="btn-challenge-ai-interview"
-                    className="obj-secondary-action-btn"
                     onClick={() => handleStartConquiInterview()}
-                    disabled={!!rocketMode}
+                    disabled={challengeFocus.trim().length < 3 || !!rocketMode}
+                    id="btn-challenge-ai-interview"
                   >
-                    💬 Conversar 5 preguntas con Conqui
-                  </button>
+                    Continuar con Conqui
+                  </Button>
                 </div>
               </>
             ) : (
@@ -1535,17 +1517,6 @@ export function ObjectiveCreatorSheet({
                       </button>
                     ))}
                   </div>
-                )}
-
-                {!interviewComplete && (
-                  <button
-                    type="button"
-                    className="obj-help-drawer__skip"
-                    onClick={() => handleBuildDraft(completedTurns)}
-                    id="btn-generate-draft-now"
-                  >
-                    ✨ Ya tengo claro mi enfoque, diseñar desafío ahora
-                  </button>
                 )}
               </div>
             )}
