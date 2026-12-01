@@ -2179,6 +2179,11 @@
   border-color: var(--core-black, #1A1A1A);
 }
 
+.fig-filter-pill:focus-visible {
+  outline: 2px solid #6B42C8;
+  outline-offset: -2px;
+}
+
 /* ---- Mis Desafíos (Figma f06_desafios_01.png) ---- */
 .desafios-fig-tab {
   display: flex;
@@ -6913,46 +6918,50 @@ button.fig-act-week-check-col {
 
 .fig-filter-strip-row {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
   width: 100%;
-  padding-right: 18px;
+  padding-right: 0;
 }
 
 .fig-filter-pills--with-plus {
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  padding-right: 6px;
+  padding: 4px 18px 4px;
 }
 
 .fig-filter-context-btn {
-  min-height: 32px;
-  padding: 0 13px;
-  margin-bottom: 4px;
-  border-radius: 999px;
-  border: 1.5px solid #1A1A1A;
-  background: var(--core-black, #1A1A1A);
-  color: var(--lime-lift, #D1FF74);
+  width: calc(100% - 36px);
+  min-height: 44px;
+  margin: 0 18px 2px;
+  padding: 0 16px;
+  border-radius: 16px;
+  border: 1.5px solid #BCEF58;
+  background: var(--lime-lift, #D1FF74);
+  color: var(--core-black, #1A1A1A);
   font-family: var(--font-poppins);
   font-weight: 700;
-  font-size: 11.5px;
+  font-size: 13.5px;
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 7px;
   flex-shrink: 0;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(26, 26, 26, 0.14);
-  transition: transform 0.14s ease, background-color 0.14s ease;
+  box-shadow: 0 4px 14px rgba(173, 224, 67, 0.24);
+  transition: transform 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .fig-filter-context-btn span {
-  color: #FFFFFF;
+  color: var(--core-black, #1A1A1A);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fig-filter-context-btn:hover {
-  background: #2C2C2C;
+  background: #C8FB5F;
   transform: translateY(-1px);
 }
 

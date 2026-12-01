@@ -73,7 +73,7 @@ export function CategoryFilterStrip({
           className="fig-filter-context-btn"
           onClick={rightAction.onClick}
         >
-          <Icon name="plus" size={15} />
+          <Icon name="plus-circle" size={17} />
           <span>{rightAction.label}</span>
         </button>
       )}

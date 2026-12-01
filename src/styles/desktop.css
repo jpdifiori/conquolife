@@ -1110,11 +1110,16 @@
 }
 
 .app-container[data-layout="desktop"] .fig-filter-strip-row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
   padding-right: 0;
-  gap: 10px;
+  gap: 12px;
 }
 
 .app-container[data-layout="desktop"] .fig-filter-pills {
+  flex: 1;
+  width: auto;
   flex-wrap: wrap;
   overflow: visible;
   padding: 2px 0 6px;
@@ -1129,11 +1134,13 @@
 }
 
 .app-container[data-layout="desktop"] .fig-filter-context-btn {
+  width: auto;
   min-height: 40px;
+  margin: 0 0 4px 0;
   padding: 0 18px;
+  border-radius: 999px;
   font-size: 13px;
   gap: 6px;
-  margin-bottom: 4px;
 }
 
 .app-container[data-layout="desktop"] .fig-challenges-list {
