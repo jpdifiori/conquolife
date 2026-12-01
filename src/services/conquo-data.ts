@@ -257,7 +257,7 @@ export async function adjustUserXp(userId: string, deltaXp: number): Promise<Use
   return (saved as UserGamification) || payload;
 }
 
-/** Persists a newly created Objective + Challenge + Activities + Weekly Resources (+ Conqui interview log) atomically via SQL RPC */
+/** Persists a newly created Objective + Challenge (or a new Challenge under an existing Objective) + Activities + Weekly Resources (+ Conqui interview log) */
 export async function createObjectiveAndChallenge(
   userId: string,
   params: {
@@ -267,10 +267,13 @@ export async function createObjectiveAndChallenge(
     interviewGreeting?: string;
     interviewTurns?: InterviewTurnItem[];
     draft: GeneratedChallengeDraft;
+    existingObjective?: Objective;
   }
 ): Promise<Challenge | null> {
   const db = conquoDb();
-  const areaLabel = getAreaLabel(params.area);
+  const effectiveArea = params.existingObjective?.area || params.area;
+  const effectiveTopic = params.existingObjective?.topic || params.topic;
+  const areaLabel = getAreaLabel(effectiveArea);
 
   const msgRows: {
     role: 'user' | 'assistant';
@@ -281,7 +284,7 @@ export async function createObjectiveAndChallenge(
   if (params.rawObjective) {
     msgRows.push({
       role: 'user',
-      content: `[${areaLabel} · ${params.topic}] ${params.rawObjective.trim()}`,
+      content: `[${areaLabel} · ${effectiveTopic}] ${params.rawObjective.trim()}`,
       metadata: { step: 'raw_objective' },
     });
   }
@@ -312,6 +315,114 @@ export async function createObjectiveAndChallenge(
     });
   }
 
+  // Branch A: Link new Challenge to an existing Objective (without duplicating conquo_obj.objectives)
+  if (params.existingObjective) {
+    const parentObj = params.existingObjective;
+    const { data: insertedCh, error: chErr } = await db
+      .from('challenges')
+      .insert({
+        user_id: userId,
+        objective_id: parentObj.id,
+        title: params.draft.title,
+        area: effectiveArea,
+        status: 'active',
+        duration_weeks: 4,
+      })
+      .select('*')
+      .single();
+
+    if (chErr || !insertedCh) {
+      console.error('[Conquo Data] Error creando desafío vinculado a objetivo existente:', chErr);
+      return null;
+    }
+
+    let insertedActs: Activity[] = [];
+    if (params.draft.activities.length > 0) {
+      const { data: actRows } = await db
+        .from('activities')
+        .insert(
+          params.draft.activities.map((a, idx) => ({
+            user_id: userId,
+            challenge_id: insertedCh.id,
+            title: a.title.trim() || 'Acción consciente',
+            description: a.description?.trim() || null,
+            frequency_type: 'weekly',
+            days_of_week: a.days_of_week.length > 0 ? a.days_of_week : [1, 3, 5],
+            target_per_week: a.target_per_week || a.days_of_week.length || 3,
+            status: 'active',
+            sort_order: idx,
+          }))
+        )
+        .select('*');
+      insertedActs = (actRows || []) as Activity[];
+    }
+
+    let insertedRes: WeeklyResource[] = [];
+    if (params.draft.resources.length > 0) {
+      const { data: resRows } = await db
+        .from('weekly_resources')
+        .insert(
+          params.draft.resources.map((r, idx) => ({
+            user_id: userId,
+            challenge_id: insertedCh.id,
+            title: r.title.trim() || 'Guía semanal',
+            content: r.content || '',
+            week_number: idx + 1,
+          }))
+        )
+        .select('*');
+      insertedRes = (resRows || []) as WeeklyResource[];
+    }
+
+    if (msgRows.length > 0) {
+      const { data: conv } = await db
+        .from('conqui_conversations')
+        .insert({
+          user_id: userId,
+          title: `Desafío · ${params.draft.title}`,
+          topic: `objective_creator:${effectiveArea}`,
+        })
+        .select('id')
+        .single();
+
+      if (conv?.id) {
+        await db.from('conqui_messages').insert(
+          msgRows.map(m => ({
+            conversation_id: conv.id,
+            user_id: userId,
+            role: m.role,
+            content: m.content,
+            metadata: {
+              ...m.metadata,
+              objective_id: parentObj.id,
+              challenge_id: insertedCh.id,
+            },
+          }))
+        );
+      }
+    }
+
+    let resolvedObjective: Objective = parentObj;
+    if (parentObj.status === 'completed') {
+      await db
+        .from('objectives')
+        .update({ status: 'active', updated_at: new Date().toISOString() })
+        .eq('id', parentObj.id);
+      resolvedObjective = { ...parentObj, status: 'active' };
+    }
+
+    await clearUserOnboardingDraft(userId);
+    await adjustUserXp(userId, 100);
+
+    return {
+      ...(insertedCh as Omit<Challenge, 'activities' | 'resources'>),
+      objective: resolvedObjective,
+      activities: insertedActs,
+      resources: insertedRes,
+    };
+  }
+
+  // Branch B: Create brand-new Objective + Challenge atomically via SQL RPC
   const { data: bundleData, error: rpcErr } = await db.rpc('create_objective_bundle', {
     p_user_id: userId,
     p_area: params.area,

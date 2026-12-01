@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { prefersReducedMotion, useChatStreamScroll, useSheetExit } from '../lib/motion';
@@ -7,8 +7,10 @@ import { buildAllAreas } from '../data/areas';
 import {
   getAreaLabel,
   getAreaSubtopics,
+  resolveObjectiveDisplayTitle,
   type AreaSlug,
   type Challenge,
+  type Objective,
   type ObjectiveDraftSession,
   type UserCategory,
 } from '../types/conquo';
@@ -34,6 +36,9 @@ import './ObjectiveCreatorSheet.css';
 interface ObjectiveCreatorSheetProps {
   userId: string;
   firstName: string;
+  intent?: 'objective' | 'challenge';
+  existingObjective?: Objective;
+  existingObjectives?: Objective[];
   initialArea?: AreaSlug;
   initialTopic?: string;
   initialStatement?: string;
@@ -46,11 +51,12 @@ interface ObjectiveCreatorSheetProps {
   onCreated: (challenge: Challenge) => void;
 }
 
-type CreatorStep = 'area' | 'subtopic' | 'statement' | 'conqui' | 'ready';
+type CreatorStep = 'pick-objective' | 'area' | 'subtopic' | 'statement' | 'conqui' | 'ready';
 type RocketOverlayMode = null | 'analyzing' | 'creating' | 'saved';
 type RocketPhase = 'launching' | 'exiting';
 
 const CREATOR_STEP_ORDER: Record<CreatorStep, number> = {
+  'pick-objective': -1,
   area: 0,
   subtopic: 1,
   statement: 2,
@@ -144,6 +150,9 @@ function buildHydratedChatEntries(session?: ObjectiveDraftSession): ChatLogEntry
 export function ObjectiveCreatorSheet({
   userId,
   firstName,
+  intent = 'objective',
+  existingObjective,
+  existingObjectives = [],
   initialArea,
   initialTopic,
   initialStatement,
@@ -156,14 +165,38 @@ export function ObjectiveCreatorSheet({
   onCreated,
 }: ObjectiveCreatorSheetProps) {
   const { backdropRef, requestClose } = useSheetExit(onClose);
-  const resolvedStartArea = resumeDraft?.area || initialArea || 'relaciones';
+
+  // Deduplicated active/paused/completed objectives available for linking a new Challenge
+  const availableObjectives = useMemo(() => {
+    const map = new Map<string, Objective>();
+    for (const o of existingObjectives) {
+      if (o.status !== 'archived') map.set(o.id, o);
+    }
+    for (const ch of existingChallenges) {
+      if (ch.objective && ch.objective.status !== 'archived' && !map.has(ch.objective.id)) {
+        map.set(ch.objective.id, ch.objective);
+      }
+    }
+    return Array.from(map.values());
+  }, [existingObjectives, existingChallenges]);
+
+  const [linkedObjective, setLinkedObjective] = useState<Objective | undefined>(existingObjective);
+  const [showAllAreasInPicker, setShowAllAreasInPicker] = useState<boolean>(false);
+
+  const resolvedStartArea =
+    existingObjective?.area || resumeDraft?.area || initialArea || 'relaciones';
   const resolvedStartTopic =
+    existingObjective?.topic ||
     resumeDraft?.topic ||
     initialTopic ||
-    (initialStatement ? getAreaSubtopics(resolvedStartArea, customCategories)[0]?.title || '' : '');
+    (existingObjective || initialStatement
+      ? getAreaSubtopics(resolvedStartArea, customCategories)[0]?.title || 'Hábito consciente'
+      : '');
 
   const [step, setStep] = useState<CreatorStep>(() => {
     if (resumeDraft?.step) return resumeDraft.step;
+    if (existingObjective) return 'statement';
+    if (intent === 'challenge' && availableObjectives.length > 0) return 'pick-objective';
     if (initialStatement || initialTopic) return 'statement';
     return initialArea ? 'subtopic' : 'area';
   });
@@ -171,7 +204,7 @@ export function ObjectiveCreatorSheet({
   const [area, setArea] = useState<AreaSlug>(resolvedStartArea);
   const [topic, setTopic] = useState<string>(resolvedStartTopic);
   const [rawObjective, setRawObjective] = useState<string>(
-    resumeDraft?.rawObjective || initialStatement || ''
+    resumeDraft?.rawObjective || initialStatement || existingObjective?.statement || ''
   );
   const [showTip, setShowTip] = useState<boolean>(false);
 
@@ -268,7 +301,9 @@ export function ObjectiveCreatorSheet({
 
   // Auto-save in-progress ObjectiveDraftSession to conquo_obj.user_onboarding.draft_state
   useEffect(() => {
-    if (!userId || savedSuccessfullyRef.current) return;
+    if (!userId || savedSuccessfullyRef.current || linkedObjective || step === 'pick-objective') {
+      return;
+    }
     const hasMeaningfulProgress =
       rawObjective.trim().length >= 3 || completedTurns.length > 0 || Boolean(draft);
     if (!hasMeaningfulProgress) return;
@@ -324,8 +359,39 @@ export function ObjectiveCreatorSheet({
     coachTip,
     interviewComplete,
     draft,
+    linkedObjective,
     onDraftChanged,
   ]);
+
+  const pickerObjectives = useMemo(() => {
+    if (initialArea && !showAllAreasInPicker) {
+      return availableObjectives.filter(o => o.area === initialArea);
+    }
+    return availableObjectives;
+  }, [availableObjectives, initialArea, showAllAreasInPicker]);
+
+  const handleSelectExistingObjective = (obj: Objective) => {
+    const fallbackTopic =
+      obj.topic || getAreaSubtopics(obj.area, customCategories)[0]?.title || 'Hábito consciente';
+    setLinkedObjective(obj);
+    setArea(obj.area);
+    setTopic(fallbackTopic);
+    setRawObjective(obj.statement || resolveObjectiveDisplayTitle(obj));
+    setStatementSuggestion(null);
+    goToCreatorStep('statement');
+  };
+
+  const handleStartBrandNewObjectiveFromChallengePicker = () => {
+    setLinkedObjective(undefined);
+    setRawObjective('');
+    setStatementSuggestion(null);
+    if (initialArea) {
+      setArea(initialArea);
+      goToCreatorStep('subtopic');
+    } else {
+      goToCreatorStep('area');
+    }
+  };
 
   const handleSelectArea = (picked: AreaSlug) => {
     setArea(picked);
@@ -664,6 +730,7 @@ export function ObjectiveCreatorSheet({
       interviewGreeting,
       interviewTurns: completedTurns,
       draft,
+      existingObjective: linkedObjective,
     });
     setSaving(false);
     if (created) {
@@ -681,9 +748,25 @@ export function ObjectiveCreatorSheet({
     if (rocketMode) return;
     if (step === 'ready') goToCreatorStep('conqui');
     else if (step === 'conqui') goToCreatorStep('statement');
-    else if (step === 'statement') goToCreatorStep('subtopic');
-    else if (step === 'subtopic' && !initialArea) goToCreatorStep('area');
-    else requestClose();
+    else if (step === 'statement') {
+      if (linkedObjective) {
+        if (existingObjective) requestClose();
+        else goToCreatorStep('pick-objective');
+      } else {
+        goToCreatorStep('subtopic');
+      }
+    } else if (step === 'subtopic') {
+      if (!initialArea) goToCreatorStep('area');
+      else if (intent === 'challenge' && availableObjectives.length > 0) {
+        goToCreatorStep('pick-objective');
+      } else {
+        requestClose();
+      }
+    } else if (step === 'area' && intent === 'challenge' && availableObjectives.length > 0) {
+      goToCreatorStep('pick-objective');
+    } else {
+      requestClose();
+    }
   };
 
   const stepAnimClass =
@@ -727,6 +810,90 @@ export function ObjectiveCreatorSheet({
             <Icon name="close" size={15} />
           </button>
         </div>
+
+        {/* STEP -1: Pick Existing Objective or Start Brand-New Objective (when opened from "+ Nuevo desafío") */}
+        {step === 'pick-objective' && (
+          <div key="step-pick-objective" className={`obj-sheet__body ${stepAnimClass}`}>
+            <h2 className="obj-sheet__serif-heading">
+              ¿Para qué <strong>objetivo</strong> querés<br />
+              crear este <strong>nuevo desafío?</strong>
+            </h2>
+
+            <p className="obj-pick-lead">
+              Podés sumar un desafío de 4 semanas a uno de tus objetivos actuales o crear un
+              objetivo nuevo desde cero.
+            </p>
+
+            {initialArea && availableObjectives.length > pickerObjectives.length && (
+              <div className="obj-pick-filter-bar">
+                <span>Filtrado por: <strong>{getAreaLabel(initialArea, customCategories)}</strong></span>
+                <button
+                  type="button"
+                  className="obj-pick-filter-toggle"
+                  onClick={() => setShowAllAreasInPicker(true)}
+                >
+                  Ver todas las áreas ({availableObjectives.length})
+                </button>
+              </div>
+            )}
+
+            <div className="obj-pick-list">
+              {pickerObjectives.map(obj => {
+                const linkedChs = existingChallenges.filter(c => c.objective_id === obj.id);
+                const objTitle = resolveObjectiveDisplayTitle(obj, linkedChs[0]);
+                return (
+                  <button
+                    key={obj.id}
+                    type="button"
+                    className="obj-pick-card"
+                    onClick={() => handleSelectExistingObjective(obj)}
+                  >
+                    <div className="obj-pick-card__top">
+                      <span className="obj-pick-card__pill">
+                        {getAreaLabel(obj.area, customCategories)}
+                        {obj.topic ? ` · ${obj.topic}` : ''}
+                      </span>
+                      <span className="obj-pick-card__count">
+                        {linkedChs.length} {linkedChs.length === 1 ? 'desafío' : 'desafíos'}
+                      </span>
+                    </div>
+                    <strong className="obj-pick-card__title">{objTitle}</strong>
+                    {obj.statement && <span className="obj-pick-card__stmt">{obj.statement}</span>}
+                    <span className="obj-pick-card__cta">
+                      Sumar nuevo desafío a este objetivo →
+                    </span>
+                  </button>
+                );
+              })}
+
+              {pickerObjectives.length === 0 && initialArea && (
+                <div className="obj-pick-empty">
+                  Todavía no tenés objetivos activos en{' '}
+                  <strong>{getAreaLabel(initialArea, customCategories)}</strong>.
+                </div>
+              )}
+
+              <button
+                type="button"
+                id="btn-pick-create-new-objective"
+                className="obj-pick-new-btn"
+                onClick={handleStartBrandNewObjectiveFromChallengePicker}
+              >
+                <span className="obj-pick-new-btn__icon" aria-hidden="true">
+                  <Icon name="plus" size={18} />
+                </span>
+                <span className="obj-pick-new-btn__copy">
+                  <strong>
+                    {initialArea
+                      ? `Crear un nuevo objetivo en ${getAreaLabel(initialArea, customCategories)}`
+                      : 'Crear un nuevo objetivo desde cero'}
+                  </strong>
+                  <span>Definí primero el objetivo y diseñá su desafío junto a Conqui IA.</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* STEP 0: Area Picker (when opened from + OBJETIVO) */}
         {step === 'area' && (
@@ -825,6 +992,22 @@ export function ObjectiveCreatorSheet({
               </svg>
               <span>{topic}</span>
             </div>
+
+            {linkedObjective && (
+              <div className="obj-linked-banner">
+                <span className="obj-linked-banner__tag">OBJETIVO VINCULADO</span>
+                <strong>
+                  {resolveObjectiveDisplayTitle(
+                    linkedObjective,
+                    existingChallenges.find(c => c.objective_id === linkedObjective.id)
+                  )}
+                </strong>
+                <span>
+                  Ajustá abajo el enfoque puntual de este nuevo desafío de 4 semanas o tocá Enviar
+                  para diseñarlo con Conqui.
+                </span>
+              </div>
+            )}
 
             <div className="obj-statement-box">
               <div className="obj-statement-toolbar">

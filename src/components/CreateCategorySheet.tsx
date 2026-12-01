@@ -18,19 +18,23 @@ const CATEGORY_ICON_CHOICES: { id: string; label: string }[] = [
 ];
 
 /**
- * Shared Horizontal Category Filter Strip + "+" Add Category Button.
- * Reused across Mis Desafíos (Desafíos & Objetivos) and Mi Progreso.
+ * Shared Horizontal Category Filter Strip + Optional Contextual Primary Action.
+ * Reused across Mis Desafíos (Desafíos, Objetivos, Tareas) and Mi Progreso (read-only filters).
  */
 export function CategoryFilterStrip({
   activeFilter,
   onSelectFilter,
   customCategories = [],
-  onOpenCreateCategory,
+  rightAction,
 }: {
   activeFilter: 'all' | AreaSlug;
   onSelectFilter: (next: 'all' | AreaSlug) => void;
   customCategories?: UserCategory[];
-  onOpenCreateCategory?: () => void;
+  rightAction?: {
+    id?: string;
+    label: string;
+    onClick: () => void;
+  };
 }) {
   const pills = buildCategoryFilterPills(customCategories);
   const filterStrip = useHorizontalCarousel({
@@ -43,7 +47,7 @@ export function CategoryFilterStrip({
     <div className="fig-filter-strip-row">
       <div
         ref={filterStrip.trackRef}
-        className="fig-filter-pills fig-filter-pills--with-plus"
+        className={`fig-filter-pills ${rightAction ? 'fig-filter-pills--with-plus' : ''}`}
         onPointerDown={filterStrip.dragHandlers.onPointerDown}
         onPointerMove={filterStrip.dragHandlers.onPointerMove}
         onPointerUp={e => filterStrip.finishMouseDrag(e)}
@@ -62,16 +66,15 @@ export function CategoryFilterStrip({
         ))}
       </div>
 
-      {onOpenCreateCategory && (
+      {rightAction && (
         <button
           type="button"
-          id="btn-add-category-pill"
-          className="fig-filter-plus-btn"
-          onClick={onOpenCreateCategory}
-          aria-label="Crear nueva categoría"
-          title="Crear nueva categoría"
+          id={rightAction.id}
+          className="fig-filter-context-btn"
+          onClick={rightAction.onClick}
         >
-          <Icon name="plus" size={16} />
+          <Icon name="plus" size={15} />
+          <span>{rightAction.label}</span>
         </button>
       )}
     </div>

@@ -6925,34 +6925,42 @@ button.fig-act-week-check-col {
   padding-right: 6px;
 }
 
-.fig-filter-plus-btn {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
+.fig-filter-context-btn {
   min-height: 32px;
+  padding: 0 13px;
   margin-bottom: 4px;
-  border-radius: 50%;
-  border: none;
-  background: #1A1A1A;
-  color: #D1FF74;
+  border-radius: 999px;
+  border: 1.5px solid #1A1A1A;
+  background: var(--core-black, #1A1A1A);
+  color: var(--lime-lift, #D1FF74);
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 11.5px;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
   flex-shrink: 0;
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(26, 26, 26, 0.16);
+  box-shadow: 0 4px 12px rgba(26, 26, 26, 0.14);
   transition: transform 0.14s ease, background-color 0.14s ease;
 }
 
-.fig-filter-plus-btn:hover {
+.fig-filter-context-btn span {
+  color: #FFFFFF;
+}
+
+.fig-filter-context-btn:hover {
   background: #2C2C2C;
+  transform: translateY(-1px);
 }
 
-.fig-filter-plus-btn:active {
-  transform: scale(0.95);
+.fig-filter-context-btn:active {
+  transform: scale(0.97);
 }
 
-.fig-filter-plus-btn:focus-visible {
+.fig-filter-context-btn:focus-visible {
   outline: 2px solid #7B4CE2;
   outline-offset: 2px;
 }

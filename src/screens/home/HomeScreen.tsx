@@ -1300,6 +1300,8 @@ export function HomeScreen({
               onToggleActivity={handleToggleActivity}
               onStartNewObjective={preset =>
                 setCreatorLaunch({
+                  intent: preset?.intent || 'objective',
+                  existingObjective: preset?.existingObjective,
                   area: preset?.area,
                   initialTopic: preset?.topic,
                   initialStatement: preset?.statement,
@@ -1339,7 +1341,6 @@ export function HomeScreen({
               selectedDate={selectedDate}
               gamification={gamification}
               onStartNewObjective={() => setCreatorLaunch({})}
-              onOpenCreateCategory={handleOpenCreateCategory}
               onOpenDiary={() => switchTab('diario')}
             />
           )}
@@ -1399,6 +1400,9 @@ export function HomeScreen({
         <ObjectiveCreatorSheet
           userId={userId}
           firstName={firstName}
+          intent={creatorLaunch.intent}
+          existingObjective={creatorLaunch.existingObjective}
+          existingObjectives={objectives}
           initialArea={creatorLaunch.area}
           initialTopic={creatorLaunch.initialTopic}
           initialStatement={creatorLaunch.initialStatement}

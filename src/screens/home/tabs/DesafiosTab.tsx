@@ -52,7 +52,13 @@ interface DesafiosTabProps {
   onDetailBackChange?: (backHandler: (() => void) | null) => void;
   onSelectDate?: (dateStr: string) => void;
   onToggleActivity?: (challengeId: string, activityId: string, completed: boolean) => void;
-  onStartNewObjective: (preset?: { area?: AreaSlug; topic?: string; statement?: string }) => void;
+  onStartNewObjective: (preset?: {
+    intent?: 'objective' | 'challenge';
+    existingObjective?: Objective;
+    area?: AreaSlug;
+    topic?: string;
+    statement?: string;
+  }) => void;
   onQuickCreateTask?: (title: string) => Promise<void>;
   onOpenTaskCreator?: (launch?: TaskCreatorLaunchConfig) => void;
   onToggleTask?: (task: ConquoTask) => void;
@@ -595,6 +601,8 @@ export function DesafiosTab({
             variant="ghost"
             onClick={() =>
               onStartNewObjective({
+                intent: 'challenge',
+                existingObjective: selectedObjective,
                 area: selectedObjective.area,
                 topic: selectedObjective.topic,
                 statement: selectedObjective.statement,
@@ -1310,12 +1318,44 @@ export function DesafiosTab({
         </button>
       </div>
 
-      {/* Shared Area Filter Strip + "+" Add Category Pill */}
+      {/* Shared Area Filter Strip + Contextual Primary Action (+ Nuevo desafío / objetivo / tarea) */}
       <CategoryFilterStrip
         activeFilter={filter}
         onSelectFilter={setFilter}
         customCategories={customCategories}
-        onOpenCreateCategory={onOpenCreateCategory}
+        rightAction={
+          viewMode === 'challenges'
+            ? {
+                id: 'btn-context-new-challenge',
+                label: 'Nuevo desafío',
+                onClick: () =>
+                  onStartNewObjective({
+                    intent: 'challenge',
+                    area: filter !== 'all' ? filter : undefined,
+                  }),
+              }
+            : viewMode === 'objectives'
+              ? {
+                  id: 'btn-context-new-objective',
+                  label: 'Nuevo objetivo',
+                  onClick: () =>
+                    onStartNewObjective({
+                      intent: 'objective',
+                      area: filter !== 'all' ? filter : undefined,
+                    }),
+                }
+              : onOpenTaskCreator
+                ? {
+                    id: 'btn-context-new-task',
+                    label: 'Nueva tarea',
+                    onClick: () =>
+                      onOpenTaskCreator({
+                        mode: 'free',
+                        initialArea: filter !== 'all' ? filter : null,
+                      }),
+                  }
+                : undefined
+        }
       />
 
       {/* VIEW 1: DESAFÍOS LIST */}
@@ -1492,23 +1532,6 @@ export function DesafiosTab({
                 </button>
               ))}
             </div>
-
-            {onOpenTaskCreator && (
-              <button
-                type="button"
-                id="btn-desafios-new-task"
-                className="task-new-inline-btn"
-                onClick={() =>
-                  onOpenTaskCreator({
-                    mode: 'free',
-                    initialArea: filter !== 'all' ? filter : null,
-                  })
-                }
-              >
-                <Icon name="plus" size={14} />
-                <span>Nueva tarea</span>
-              </button>
-            )}
           </div>
 
           {onQuickCreateTask && onOpenTaskCreator && (

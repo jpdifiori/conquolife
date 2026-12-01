@@ -1128,9 +1128,12 @@
   font-size: 12px;
 }
 
-.app-container[data-layout="desktop"] .fig-filter-plus-btn {
-  width: 36px;
-  height: 36px;
+.app-container[data-layout="desktop"] .fig-filter-context-btn {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 13px;
+  gap: 6px;
+  margin-bottom: 4px;
 }
 
 .app-container[data-layout="desktop"] .fig-challenges-list {

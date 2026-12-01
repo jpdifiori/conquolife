@@ -218,6 +218,10 @@ export interface ObjectiveDraftSession {
 }
 
 export interface CreatorLaunchConfig {
+  /** 'objective' = nuevo objetivo; 'challenge' = nuevo desafío (eligiendo un objetivo existente o creando uno nuevo) */
+  intent?: 'objective' | 'challenge';
+  /** Objetivo padre existente cuando se suma un nuevo desafío a ese objetivo */
+  existingObjective?: Objective;
   area?: AreaSlug;
   initialTopic?: string;
   initialStatement?: string;

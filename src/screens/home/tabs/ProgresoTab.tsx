@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { DoodleBurst, DoodleScribble } from '../../../components/ConquoDoodles';
+import { DoodleScribble } from '../../../components/ConquoDoodles';
 import { EmptyObjectiveState } from '../../../components/EmptyObjectiveState';
 import { CategoryFilterStrip } from '../../../components/CreateCategorySheet';
 import {
@@ -30,7 +30,6 @@ interface ProgresoTabProps {
   selectedDate?: string;
   gamification: UserGamification;
   onStartNewObjective: () => void;
-  onOpenCreateCategory?: () => void;
   onOpenDiary?: () => void;
 }
 
@@ -164,7 +163,6 @@ export function ProgresoTab({
   selectedDate,
   gamification,
   onStartNewObjective,
-  onOpenCreateCategory,
   onOpenDiary,
 }: ProgresoTabProps) {
   const [filter, setFilter] = useState<'all' | AreaSlug>('all');
@@ -256,7 +254,6 @@ export function ProgresoTab({
               <div key={`badge-${displayedLevel.level}`} className="fig-level-card__badge fig-level-pop">
                 <DoodleScribble color="#D1FF74" />
                 <span>{displayedLevel.name}</span>
-                <DoodleBurst color="#1A1A1A" width={18} height={18} />
               </div>
 
               <p key={`sub-${displayedLevel.level}`} className="fig-level-card__subtitle">
@@ -324,12 +321,11 @@ export function ProgresoTab({
         )}
       </div>
 
-      {/* Shared Area Filter Strip + "+" Add Category Pill */}
+      {/* Shared Area Filter Strip (Read-only filters in Mi Progreso) */}
       <CategoryFilterStrip
         activeFilter={filter}
         onSelectFilter={setFilter}
         customCategories={customCategories}
-        onOpenCreateCategory={onOpenCreateCategory}
       />
 
       {/* Per-Challenge Progress Cards (Figma flow_20_s2.png) */}
