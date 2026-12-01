@@ -236,6 +236,17 @@ export function DesafiosTab({
     }
   }, [initialAreaFilter, onClearInitialAreaFilter]);
 
+  const newestChallengeIdRef = useRef<string | undefined>(challenges[0]?.id);
+  useEffect(() => {
+    const newest = challenges[0];
+    if (newest && newest.id !== newestChallengeIdRef.current) {
+      newestChallengeIdRef.current = newest.id;
+      if (filter !== 'all' && newest.area !== filter) {
+        setFilter(newest.area);
+      }
+    }
+  }, [challenges, filter]);
+
   // Sync TopBar `<` back button in HomeScreen whenever either Detail view is open
   useEffect(() => {
     if (!onDetailBackChange) return;
@@ -599,13 +610,13 @@ export function DesafiosTab({
 
           <Button
             variant="ghost"
+            id="btn-objective-detail-new-challenge"
             onClick={() =>
               onStartNewObjective({
                 intent: 'challenge',
                 existingObjective: selectedObjective,
                 area: selectedObjective.area,
                 topic: selectedObjective.topic,
-                statement: selectedObjective.statement,
               })
             }
           >
@@ -1425,6 +1436,33 @@ export function DesafiosTab({
               </div>
             );
           })}
+
+          {visibleChallenges.length === 0 && (
+            <div className="desafios-empty-area-card" id="challenges-empty-area-card">
+              <h3>
+                {filter !== 'all'
+                  ? `Todavía no tenés desafíos en ${getAreaLabel(filter, customCategories)}`
+                  : 'Todavía no tenés desafíos activos'}
+              </h3>
+              <p>
+                Creá tu primer desafío de 4 semanas en esta categoría junto a Conqui IA o de forma
+                manual.
+              </p>
+              <Button
+                id="btn-empty-area-new-challenge"
+                onClick={() =>
+                  onStartNewObjective({
+                    intent: 'challenge',
+                    area: filter !== 'all' ? filter : undefined,
+                  })
+                }
+              >
+                {filter !== 'all'
+                  ? `+ Crear desafío en ${getAreaLabel(filter, customCategories)}`
+                  : '+ Nuevo desafío'}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 
@@ -1494,6 +1532,30 @@ export function DesafiosTab({
               </div>
             );
           })}
+
+          {visibleObjectives.length === 0 && (
+            <div className="desafios-empty-area-card" id="objectives-empty-area-card">
+              <h3>
+                {filter !== 'all'
+                  ? `Todavía no tenés objetivos en ${getAreaLabel(filter, customCategories)}`
+                  : 'Todavía no tenés objetivos activos'}
+              </h3>
+              <p>Definí un objetivo claro en esta categoría y diseñá su primer desafío.</p>
+              <Button
+                id="btn-empty-area-new-objective"
+                onClick={() =>
+                  onStartNewObjective({
+                    intent: 'objective',
+                    area: filter !== 'all' ? filter : undefined,
+                  })
+                }
+              >
+                {filter !== 'all'
+                  ? `+ Crear objetivo en ${getAreaLabel(filter, customCategories)}`
+                  : '+ Nuevo objetivo'}
+              </Button>
+            </div>
+          )}
         </div>
       )}
 

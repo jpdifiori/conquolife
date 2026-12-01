@@ -51,18 +51,38 @@ interface ObjectiveCreatorSheetProps {
   onCreated: (challenge: Challenge) => void;
 }
 
-type CreatorStep = 'pick-objective' | 'area' | 'subtopic' | 'statement' | 'conqui' | 'ready';
+type CreatorStep =
+  | 'pick-objective'
+  | 'area'
+  | 'subtopic'
+  | 'statement'
+  | 'challenge-setup'
+  | 'conqui'
+  | 'ready';
 type RocketOverlayMode = null | 'analyzing' | 'creating' | 'saved';
 type RocketPhase = 'launching' | 'exiting';
+type ChallengeCreationMode = 'ai' | 'manual';
+
+interface ManualActivityInput {
+  title: string;
+  days_of_week: number[];
+}
 
 const CREATOR_STEP_ORDER: Record<CreatorStep, number> = {
   'pick-objective': -1,
   area: 0,
   subtopic: 1,
   statement: 2,
+  'challenge-setup': 2,
   conqui: 3,
   ready: 4,
 };
+
+const CHALLENGE_FOCUS_CHIPS = [
+  'Sumar un hábito complementario 2 veces por semana',
+  'Subir un escalón gradual de constancia',
+  'Reforzar mis días más libres de la semana',
+];
 
 interface ChatLogEntry {
   id: string;
@@ -183,6 +203,14 @@ export function ObjectiveCreatorSheet({
   const [linkedObjective, setLinkedObjective] = useState<Objective | undefined>(existingObjective);
   const [showAllAreasInPicker, setShowAllAreasInPicker] = useState<boolean>(false);
 
+  const initialAreaObjectives = useMemo(
+    () =>
+      initialArea
+        ? availableObjectives.filter(o => o.area === initialArea)
+        : availableObjectives,
+    [availableObjectives, initialArea]
+  );
+
   const resolvedStartArea =
     existingObjective?.area || resumeDraft?.area || initialArea || 'relaciones';
   const resolvedStartTopic =
@@ -195,8 +223,13 @@ export function ObjectiveCreatorSheet({
 
   const [step, setStep] = useState<CreatorStep>(() => {
     if (resumeDraft?.step) return resumeDraft.step;
-    if (existingObjective) return 'statement';
-    if (intent === 'challenge' && availableObjectives.length > 0) return 'pick-objective';
+    if (existingObjective) return 'challenge-setup';
+    if (intent === 'challenge') {
+      if (initialArea) {
+        return initialAreaObjectives.length > 0 ? 'pick-objective' : 'subtopic';
+      }
+      return availableObjectives.length > 0 ? 'pick-objective' : 'area';
+    }
     if (initialStatement || initialTopic) return 'statement';
     return initialArea ? 'subtopic' : 'area';
   });
@@ -204,9 +237,20 @@ export function ObjectiveCreatorSheet({
   const [area, setArea] = useState<AreaSlug>(resolvedStartArea);
   const [topic, setTopic] = useState<string>(resolvedStartTopic);
   const [rawObjective, setRawObjective] = useState<string>(
-    resumeDraft?.rawObjective || initialStatement || existingObjective?.statement || ''
+    resumeDraft?.rawObjective || (!existingObjective ? initialStatement : '') || ''
   );
   const [showTip, setShowTip] = useState<boolean>(false);
+
+  // Dedicated Challenge Setup state when adding a 2nd/3rd Challenge to an existing Objective
+  const [challengeMode, setChallengeMode] = useState<ChallengeCreationMode>('ai');
+  const [challengeFocus, setChallengeFocus] = useState<string>(
+    existingObjective && initialStatement ? initialStatement : ''
+  );
+  const [manualTitle, setManualTitle] = useState<string>('');
+  const [manualActivities, setManualActivities] = useState<ManualActivityInput[]>([
+    { title: '', days_of_week: [1, 3, 5] },
+  ]);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Step 2 AI statement refiner
   const [refiningStatement, setRefiningStatement] = useState<boolean>(false);
@@ -219,6 +263,7 @@ export function ObjectiveCreatorSheet({
 
   const goToCreatorStep = useCallback(
     (next: CreatorStep) => {
+      setSaveError(null);
       setStepDir(CREATOR_STEP_ORDER[next] >= CREATOR_STEP_ORDER[step] ? 'forward' : 'backward');
       setStep(next);
     },
@@ -287,6 +332,22 @@ export function ObjectiveCreatorSheet({
   const subtopicGuide = activeAgent.getSubtopicGuide(topic);
   const starterIdeas = topic ? getSubtopicStarterIdeas(area, topic, areaLabel) : [];
 
+  const siblingChallenges = useMemo(
+    () =>
+      linkedObjective
+        ? existingChallenges.filter(c => c.objective_id === linkedObjective.id)
+        : [],
+    [existingChallenges, linkedObjective]
+  );
+
+  const linkedObjectiveTitle = useMemo(
+    () =>
+      linkedObjective
+        ? resolveObjectiveDisplayTitle(linkedObjective, siblingChallenges[0])
+        : '',
+    [linkedObjective, siblingChallenges]
+  );
+
   const chatStreamRef = useChatStreamScroll({
     hasContent: step === 'conqui' && chatEntries.length > 0,
     keepAtTop: completedTurns.length === 0 && !thinkingTurn && !interviewComplete,
@@ -301,7 +362,13 @@ export function ObjectiveCreatorSheet({
 
   // Auto-save in-progress ObjectiveDraftSession to conquo_obj.user_onboarding.draft_state
   useEffect(() => {
-    if (!userId || savedSuccessfullyRef.current || linkedObjective || step === 'pick-objective') {
+    if (
+      !userId ||
+      savedSuccessfullyRef.current ||
+      linkedObjective ||
+      step === 'pick-objective' ||
+      step === 'challenge-setup'
+    ) {
       return;
     }
     const hasMeaningfulProgress =
@@ -376,9 +443,12 @@ export function ObjectiveCreatorSheet({
     setLinkedObjective(obj);
     setArea(obj.area);
     setTopic(fallbackTopic);
-    setRawObjective(obj.statement || resolveObjectiveDisplayTitle(obj));
+    setChallengeFocus('');
+    setChallengeMode('ai');
+    setManualTitle('');
+    setManualActivities([{ title: '', days_of_week: [1, 3, 5] }]);
     setStatementSuggestion(null);
-    goToCreatorStep('statement');
+    goToCreatorStep('challenge-setup');
   };
 
   const handleStartBrandNewObjectiveFromChallengePicker = () => {
@@ -431,9 +501,18 @@ export function ObjectiveCreatorSheet({
     setRefiningStatement(false);
   };
 
-  // Step 2 → Step 3: Launch Conqui Rocket ("Conqui está analizando tu objetivo...") + Gemini Q1
-  const handleStartConquiInterview = async () => {
-    if (rawObjective.trim().length < 5 || rocketMode) return;
+  // Step 2 / Challenge Setup → Step 3: Launch Conqui Rocket + Gemini Q1
+  const handleStartConquiInterview = async (overrideObjectiveText?: string) => {
+    const effectiveRaw = (
+      overrideObjectiveText ??
+      (linkedObjective
+        ? challengeFocus.trim() ||
+          `Sumar un nuevo desafío complementario de 4 semanas para: ${linkedObjectiveTitle}`
+        : rawObjective)
+    ).trim();
+
+    if (effectiveRaw.length < 3 || rocketMode) return;
+    setRawObjective(effectiveRaw);
     launchRocket('analyzing');
 
     const minDelay = new Promise(resolve => setTimeout(resolve, 900));
@@ -442,8 +521,9 @@ export function ObjectiveCreatorSheet({
         firstName,
         area,
         topic,
-        rawObjective,
+        rawObjective: effectiveRaw,
         existingChallenges,
+        parentObjective: linkedObjective,
       }),
       minDelay,
     ]);
@@ -478,10 +558,20 @@ export function ObjectiveCreatorSheet({
     await exitRocket();
   };
 
-  // Step 3 → Step 4: Build tailored 4-week Challenge Draft ("Conqui está creando tu desafío...")
+  // Step 3 / Direct 1-Click → Step 4: Build tailored 4-week Challenge Draft
   const handleBuildDraft = useCallback(
-    async (turnsToUse: InterviewTurnItem[]) => {
+    async (turnsToUse: InterviewTurnItem[], overrideObjectiveText?: string) => {
       if (rocketMode) return;
+      const effectiveRaw = (
+        overrideObjectiveText ??
+        (linkedObjective
+          ? challengeFocus.trim() ||
+            `Diseñar un nuevo desafío complementario de 4 semanas para avanzar en: ${linkedObjectiveTitle}`
+          : rawObjective)
+      ).trim();
+
+      if (effectiveRaw.length < 3) return;
+      setRawObjective(effectiveRaw);
       setShowHelpPanel(false);
       launchRocket('creating');
 
@@ -491,9 +581,10 @@ export function ObjectiveCreatorSheet({
           firstName,
           area,
           topic,
-          rawObjective,
+          rawObjective: effectiveRaw,
           qaHistory: turnsToUse.map(t => ({ question: t.question, answer: t.answer })),
           existingChallenges,
+          parentObjective: linkedObjective,
         }),
         minDelay,
       ]);
@@ -507,6 +598,9 @@ export function ObjectiveCreatorSheet({
       area,
       topic,
       rawObjective,
+      challengeFocus,
+      linkedObjective,
+      linkedObjectiveTitle,
       existingChallenges,
       rocketMode,
       launchRocket,
@@ -560,6 +654,7 @@ export function ObjectiveCreatorSheet({
       currentQuestion,
       userMessage: trimmed,
       existingChallenges,
+      parentObjective: linkedObjective,
     });
 
     const replyTime = nowTimeLabel();
@@ -638,7 +733,7 @@ export function ObjectiveCreatorSheet({
     setThinkingTurn(false);
   };
 
-  const handleToggleVoiceDictation = () => {
+  const handleToggleVoiceDictation = (target: 'chat' | 'challenge-focus' = 'chat') => {
     if (listening) {
       recognitionRef.current?.stop();
       setListening(false);
@@ -646,16 +741,45 @@ export function ObjectiveCreatorSheet({
     }
 
     const session = startSpanishSpeechDictation({
-      onTranscript: transcript =>
-        setCurrentAnswer(prev => (prev ? `${prev} ${transcript}` : transcript)),
+      onTranscript: transcript => {
+        if (target === 'challenge-focus') {
+          setChallengeFocus(prev => (prev ? `${prev} ${transcript}` : transcript));
+        } else {
+          setCurrentAnswer(prev => (prev ? `${prev} ${transcript}` : transcript));
+        }
+      },
       onEnd: () => setListening(false),
-      onUnsupported: () => setShowHelpPanel(true),
+      onUnsupported: () => {
+        if (target === 'chat') setShowHelpPanel(true);
+      },
     });
 
     if (session) {
       recognitionRef.current = session;
       setListening(true);
     }
+  };
+
+  // Manual mode activity helpers
+  const handleToggleManualActivityDay = (actIdx: number, dayNum: number) => {
+    setManualActivities(prev =>
+      prev.map((act, idx) => {
+        if (idx !== actIdx) return act;
+        const exists = act.days_of_week.includes(dayNum);
+        const nextDays = exists
+          ? act.days_of_week.filter(d => d !== dayNum)
+          : [...act.days_of_week, dayNum];
+        return { ...act, days_of_week: nextDays.length > 0 ? nextDays : [dayNum] };
+      })
+    );
+  };
+
+  const handleAddManualActivityRow = () => {
+    setManualActivities(prev => [...prev, { title: '', days_of_week: [2, 4] }]);
+  };
+
+  const handleRemoveManualActivityRow = (idx: number) => {
+    setManualActivities(prev => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
   };
 
   // Step 4: Ask Conqui to refine the generated draft
@@ -719,17 +843,21 @@ export function ObjectiveCreatorSheet({
     });
   };
 
-  const handleSaveChallenge = async () => {
-    if (!draft || saving || rocketMode) return;
+  const persistChallengeDraft = async (
+    draftToSave: GeneratedChallengeDraft,
+    rawTextOverride?: string
+  ) => {
+    if (saving || rocketMode) return;
     setSaving(true);
+    setSaveError(null);
     savedSuccessfullyRef.current = true;
     const created = await createObjectiveAndChallenge(userId, {
       area,
       topic,
-      rawObjective,
+      rawObjective: rawTextOverride || rawObjective || draftToSave.statement,
       interviewGreeting,
       interviewTurns: completedTurns,
-      draft,
+      draft: draftToSave,
       existingObjective: linkedObjective,
     });
     setSaving(false);
@@ -741,23 +869,81 @@ export function ObjectiveCreatorSheet({
       onCreated(created);
     } else {
       savedSuccessfullyRef.current = false;
+      setSaveError(
+        'No pudimos guardar el desafío en este momento. Verificá tu conexión e intentá nuevamente.'
+      );
     }
+  };
+
+  const handleSaveChallenge = async () => {
+    if (!draft) return;
+    await persistChallengeDraft(draft);
+  };
+
+  const canSaveManualChallenge = useMemo(
+    () =>
+      manualTitle.trim().length >= 2 &&
+      manualActivities.some(act => act.title.trim().length >= 2 && act.days_of_week.length > 0),
+    [manualTitle, manualActivities]
+  );
+
+  const handleSaveManualChallenge = async () => {
+    if (!canSaveManualChallenge) return;
+    const validActs = manualActivities
+      .filter(a => a.title.trim().length >= 2)
+      .map(a => ({
+        title: a.title.trim(),
+        description: '',
+        days_of_week: a.days_of_week,
+        target_per_week: a.days_of_week.length,
+      }));
+    const cleanTitle = manualTitle.trim();
+    const manualDraft: GeneratedChallengeDraft = {
+      title: cleanTitle,
+      statement: linkedObjective?.statement || cleanTitle,
+      motivation: linkedObjective?.motivation || 'Avanzar con constancia semana a semana.',
+      coachSummary: '',
+      activities: validActs,
+      resources: [
+        {
+          title: 'Semana 1 · Activación consciente',
+          content: `Arrancá "${cleanTitle}" priorizando cumplir tus días elegidos sin sobreexigirte.`,
+        },
+        {
+          title: 'Semana 2 · Ritmo sostenible',
+          content: 'Protegé tus bloques semanales y registrá cómo te sentís después de cada sesión.',
+        },
+        {
+          title: 'Semana 3 · Consolidación',
+          content: 'Ajustá horarios si hace falta sin cortar tu continuidad.',
+        },
+        {
+          title: 'Semana 4 · Cierre e integración',
+          content: 'Celebrá tu progreso de 4 semanas y decidí el próximo escalón de tu objetivo.',
+        },
+      ],
+    };
+    await persistChallengeDraft(manualDraft, cleanTitle);
   };
 
   const handleBack = () => {
     if (rocketMode) return;
-    if (step === 'ready') goToCreatorStep('conqui');
-    else if (step === 'conqui') goToCreatorStep('statement');
-    else if (step === 'statement') {
-      if (linkedObjective) {
-        if (existingObjective) requestClose();
-        else goToCreatorStep('pick-objective');
+    if (step === 'ready') {
+      if (completedTurns.length > 0 || chatEntries.length > 0) {
+        goToCreatorStep('conqui');
       } else {
-        goToCreatorStep('subtopic');
+        goToCreatorStep(linkedObjective ? 'challenge-setup' : 'statement');
       }
+    } else if (step === 'conqui') {
+      goToCreatorStep(linkedObjective ? 'challenge-setup' : 'statement');
+    } else if (step === 'challenge-setup') {
+      if (existingObjective) requestClose();
+      else goToCreatorStep('pick-objective');
+    } else if (step === 'statement') {
+      goToCreatorStep('subtopic');
     } else if (step === 'subtopic') {
       if (!initialArea) goToCreatorStep('area');
-      else if (intent === 'challenge' && availableObjectives.length > 0) {
+      else if (intent === 'challenge' && initialAreaObjectives.length > 0) {
         goToCreatorStep('pick-objective');
       } else {
         requestClose();
@@ -993,22 +1179,6 @@ export function ObjectiveCreatorSheet({
               <span>{topic}</span>
             </div>
 
-            {linkedObjective && (
-              <div className="obj-linked-banner">
-                <span className="obj-linked-banner__tag">OBJETIVO VINCULADO</span>
-                <strong>
-                  {resolveObjectiveDisplayTitle(
-                    linkedObjective,
-                    existingChallenges.find(c => c.objective_id === linkedObjective.id)
-                  )}
-                </strong>
-                <span>
-                  Ajustá abajo el enfoque puntual de este nuevo desafío de 4 semanas o tocá Enviar
-                  para diseñarlo con Conqui.
-                </span>
-              </div>
-            )}
-
             <div className="obj-statement-box">
               <div className="obj-statement-toolbar">
                 <button
@@ -1099,15 +1269,245 @@ export function ObjectiveCreatorSheet({
               )}
             </div>
 
-            <div className="obj-sheet__footer">
+            <div className="obj-sheet__footer obj-sheet__footer--stacked">
               <Button
-                onClick={handleStartConquiInterview}
+                onClick={() => handleStartConquiInterview()}
                 disabled={rawObjective.trim().length < 5 || !!rocketMode}
                 id="btn-objective-send"
               >
                 Enviar
               </Button>
+              <button
+                type="button"
+                className="obj-secondary-action-btn"
+                onClick={() => handleBuildDraft([])}
+                disabled={rawObjective.trim().length < 5 || !!rocketMode}
+                id="btn-objective-direct-draft"
+              >
+                ⚡ Diseñar propuesta directa con Conqui
+              </button>
             </div>
+          </div>
+        )}
+
+        {/* STEP 2B: Dedicated Challenge Setup for an Existing Objective (Conqui IA 1-Click / 5-Step OR Direct Manual) */}
+        {step === 'challenge-setup' && linkedObjective && (
+          <div key="step-challenge-setup" className={`obj-sheet__body ${stepAnimClass}`}>
+            <div className="obj-linked-banner">
+              <div className="obj-linked-banner__tag">
+                SUMANDO DESAFÍO #{siblingChallenges.length + 1} A TU OBJETIVO
+              </div>
+              <strong>{linkedObjectiveTitle}</strong>
+              <p className="obj-linked-banner__desc">
+                {areaLabel}
+                {topic ? ` · ${topic}` : ''}
+                {siblingChallenges.length > 0
+                  ? ` · Activos hoy: ${siblingChallenges.map(c => c.title).join(', ')}`
+                  : ''}
+              </p>
+            </div>
+
+            <h2 className="obj-sheet__serif-heading">
+              Diseñá tu <strong>nuevo desafío</strong><br />
+              de 4 semanas
+            </h2>
+
+            <div className="obj-mode-tabs" role="group" aria-label="Modo de creación del desafío">
+              <button
+                type="button"
+                id="btn-challenge-mode-ai"
+                className={`obj-mode-tab ${challengeMode === 'ai' ? 'obj-mode-tab--active' : ''}`}
+                aria-pressed={challengeMode === 'ai'}
+                onClick={() => {
+                  setChallengeMode('ai');
+                  setSaveError(null);
+                }}
+              >
+                ✨ Con Conqui IA
+              </button>
+              <button
+                type="button"
+                id="btn-challenge-mode-manual"
+                className={`obj-mode-tab ${
+                  challengeMode === 'manual' ? 'obj-mode-tab--active' : ''
+                }`}
+                aria-pressed={challengeMode === 'manual'}
+                onClick={() => {
+                  setChallengeMode('manual');
+                  setSaveError(null);
+                }}
+              >
+                ✍️ Carga manual
+              </button>
+            </div>
+
+            {challengeMode === 'ai' ? (
+              <>
+                <div className="obj-statement-box">
+                  <div className="obj-statement-toolbar">
+                    <label htmlFor="input-challenge-focus" className="obj-challenge-field-label">
+                      ¿Qué nuevo hábito o etapa querés sumar?
+                    </label>
+                    <button
+                      type="button"
+                      className={`obj-statement-ai-btn ${
+                        listening ? 'obj-statement-ai-btn--listening' : ''
+                      }`}
+                      onClick={() => handleToggleVoiceDictation('challenge-focus')}
+                    >
+                      <Icon name="mic" size={13} />
+                      <span>{listening ? 'Escuchando...' : 'Dictar'}</span>
+                    </button>
+                  </div>
+
+                  <textarea
+                    id="input-challenge-focus"
+                    className="obj-statement-textarea"
+                    placeholder="Ej: Sumar 2 días de fuerza en gimnasio, fondos de fin de semana... (opcional: si lo dejás vacío, Conqui propone una etapa complementaria)"
+                    value={challengeFocus}
+                    onChange={e => setChallengeFocus(e.target.value)}
+                    rows={3}
+                    autoFocus
+                  />
+
+                  <div className="obj-starter-ideas">
+                    <span className="obj-starter-ideas__label">Ideas rápidas para sumar:</span>
+                    <div className="obj-starter-ideas__list">
+                      {CHALLENGE_FOCUS_CHIPS.map(chip => (
+                        <button
+                          key={chip}
+                          type="button"
+                          className="obj-starter-idea-chip"
+                          onClick={() => setChallengeFocus(chip)}
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="obj-sheet__footer obj-sheet__footer--stacked">
+                  <Button
+                    onClick={() => handleBuildDraft([])}
+                    disabled={!!rocketMode}
+                    id="btn-challenge-ai-direct"
+                  >
+                    ⚡ Diseñar desafío ahora con Conqui
+                  </Button>
+                  <button
+                    type="button"
+                    id="btn-challenge-ai-interview"
+                    className="obj-secondary-action-btn"
+                    onClick={() => handleStartConquiInterview()}
+                    disabled={!!rocketMode}
+                  >
+                    💬 Conversar 5 preguntas con Conqui
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="obj-manual-form">
+                  <div className="obj-manual-field">
+                    <label
+                      htmlFor="input-manual-challenge-title"
+                      className="obj-challenge-field-label"
+                    >
+                      Título del nuevo desafío *
+                    </label>
+                    <input
+                      id="input-manual-challenge-title"
+                      type="text"
+                      className="obj-manual-input"
+                      placeholder="Ej: Fuerza en gimnasio 2x por semana"
+                      value={manualTitle}
+                      onChange={e => setManualTitle(e.target.value)}
+                      autoFocus
+                    />
+                  </div>
+
+                  <div className="obj-manual-field">
+                    <span className="obj-challenge-field-label">
+                      Actividades semanales y días *
+                    </span>
+                    <div className="obj-ready-activities">
+                      {manualActivities.map((act, idx) => (
+                        <div key={idx} className="obj-ready-act-item">
+                          <div className="obj-ready-act-item__top">
+                            <input
+                              type="text"
+                              id={`input-manual-activity-${idx}`}
+                              className="obj-ready-act-item__title"
+                              placeholder={`Actividad ${idx + 1} (ej: Rutina de tren inferior)`}
+                              value={act.title}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setManualActivities(prev =>
+                                  prev.map((item, i) => (i === idx ? { ...item, title: val } : item))
+                                );
+                              }}
+                            />
+                            {manualActivities.length > 1 && (
+                              <button
+                                type="button"
+                                className="obj-ready-act-item__del"
+                                onClick={() => handleRemoveManualActivityRow(idx)}
+                                aria-label="Quitar actividad"
+                              >
+                                <Icon name="close" size={14} />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="obj-ready-act-days">
+                            {DAY_PILLS.map(dp => {
+                              const active = act.days_of_week.includes(dp.day);
+                              return (
+                                <button
+                                  key={dp.day}
+                                  type="button"
+                                  className={`obj-day-pill ${active ? 'obj-day-pill--active' : ''}`}
+                                  onClick={() => handleToggleManualActivityDay(idx, dp.day)}
+                                >
+                                  {dp.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
+
+                      <button
+                        type="button"
+                        id="btn-add-manual-activity"
+                        className="obj-manual-add-act-btn"
+                        onClick={handleAddManualActivityRow}
+                      >
+                        + Agregar otra actividad
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {saveError && (
+                  <p className="obj-save-error" role="alert">
+                    {saveError}
+                  </p>
+                )}
+
+                <div className="obj-sheet__footer">
+                  <Button
+                    onClick={handleSaveManualChallenge}
+                    disabled={!canSaveManualChallenge || saving || !!rocketMode}
+                    className={saving ? 'btn--loading' : ''}
+                    id="btn-save-manual-challenge"
+                  >
+                    Comenzar desafío
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -1144,7 +1544,7 @@ export function ObjectiveCreatorSheet({
                     onClick={() => handleBuildDraft(completedTurns)}
                     id="btn-generate-draft-now"
                   >
-                    ✨ Ya tengo claro mi objetivo, diseñar desafío ahora
+                    ✨ Ya tengo claro mi enfoque, diseñar desafío ahora
                   </button>
                 )}
               </div>
@@ -1169,10 +1569,17 @@ export function ObjectiveCreatorSheet({
 
                 <span className="obj-agent-pill">{activeAgent.specialistTitle}</span>
 
-                <h2 className="obj-sheet__serif-heading">
-                  <strong>Conqui quiere saber más</strong><br />
-                  sobre <strong>tu objetivo.</strong>
-                </h2>
+                {linkedObjective ? (
+                  <h2 className="obj-sheet__serif-heading">
+                    <strong>Conqui quiere afinar</strong><br />
+                    tu <strong>nuevo desafío.</strong>
+                  </h2>
+                ) : (
+                  <h2 className="obj-sheet__serif-heading">
+                    <strong>Conqui quiere saber más</strong><br />
+                    sobre <strong>tu objetivo.</strong>
+                  </h2>
+                )}
               </div>
 
               {chatEntries.map(entry => {
@@ -1278,7 +1685,7 @@ export function ObjectiveCreatorSheet({
                 <button
                   type="button"
                   className={`obj-chat-mic-btn ${listening ? 'obj-chat-mic-btn--active' : ''}`}
-                  onClick={handleToggleVoiceDictation}
+                  onClick={() => handleToggleVoiceDictation('chat')}
                   aria-label={listening ? 'Detener dictado por voz' : 'Dictar por voz'}
                   title="Dictar respuesta por voz"
                 >
@@ -1332,6 +1739,13 @@ export function ObjectiveCreatorSheet({
               <strong>¡Tu desafío está listo!</strong>
             </h2>
 
+            {linkedObjective && (
+              <div className="obj-linked-banner">
+                <div className="obj-linked-banner__tag">SE SUMARÁ A TU OBJETIVO</div>
+                <strong>{linkedObjectiveTitle}</strong>
+              </div>
+            )}
+
             {draft.coachSummary && (
               <div className="obj-coach-summary">
                 <div className="obj-coach-summary__badge">
@@ -1352,7 +1766,7 @@ export function ObjectiveCreatorSheet({
                 >
                   <Icon name="pencil" size={16} />
                 </button>
-                <span className="obj-ready-card__label">TÍTULO</span>
+                <span className="obj-ready-card__label">TÍTULO DEL DESAFÍO</span>
                 <span className="obj-ready-card__underline" />
                 {editingTitle ? (
                   <input
@@ -1373,29 +1787,32 @@ export function ObjectiveCreatorSheet({
                 )}
               </div>
 
-              {/* OBJETIVO */}
-              <div className="obj-ready-card">
-                <span className="obj-ready-card__label">OBJETIVO</span>
-                <span className="obj-ready-card__underline" />
-                <textarea
-                  className="obj-ready-card__textarea"
-                  value={draft.statement}
-                  onChange={e => setDraft({ ...draft, statement: e.target.value })}
-                  rows={3}
-                />
-              </div>
+              {/* OBJETIVO & MOTIVACIÓN solo cuando se está creando un Objetivo nuevo */}
+              {!linkedObjective && (
+                <>
+                  <div className="obj-ready-card">
+                    <span className="obj-ready-card__label">OBJETIVO</span>
+                    <span className="obj-ready-card__underline" />
+                    <textarea
+                      className="obj-ready-card__textarea"
+                      value={draft.statement}
+                      onChange={e => setDraft({ ...draft, statement: e.target.value })}
+                      rows={3}
+                    />
+                  </div>
 
-              {/* MOTIVACIÓN */}
-              <div className="obj-ready-card">
-                <span className="obj-ready-card__label">MOTIVACIÓN</span>
-                <span className="obj-ready-card__underline" />
-                <textarea
-                  className="obj-ready-card__textarea"
-                  value={draft.motivation}
-                  onChange={e => setDraft({ ...draft, motivation: e.target.value })}
-                  rows={3}
-                />
-              </div>
+                  <div className="obj-ready-card">
+                    <span className="obj-ready-card__label">MOTIVACIÓN</span>
+                    <span className="obj-ready-card__underline" />
+                    <textarea
+                      className="obj-ready-card__textarea"
+                      value={draft.motivation}
+                      onChange={e => setDraft({ ...draft, motivation: e.target.value })}
+                      rows={3}
+                    />
+                  </div>
+                </>
+              )}
 
               {/* ACTIVIDADES */}
               <div className="obj-ready-card">
@@ -1534,6 +1951,12 @@ export function ObjectiveCreatorSheet({
                 </div>
               </div>
             </div>
+
+            {saveError && (
+              <p className="obj-save-error" role="alert">
+                {saveError}
+              </p>
+            )}
 
             <div className="obj-sheet__footer">
               <Button

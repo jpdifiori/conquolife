@@ -463,13 +463,13 @@
   padding: 12px 15px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   text-align: left;
 }
 
-.obj-linked-banner__tag {
+.obj-linked-banner .obj-linked-banner__tag {
   align-self: flex-start;
-  padding: 2px 9px;
+  padding: 3px 10px;
   border-radius: 999px;
   background: #1A1A1A;
   color: #D1FF74;
@@ -481,16 +481,158 @@
 
 .obj-linked-banner strong {
   font-family: var(--font-poppins);
-  font-size: 14px;
+  font-size: 14.5px;
   font-weight: 700;
   color: #1A1A1A;
 }
 
-.obj-linked-banner span {
+.obj-linked-banner__desc {
+  margin: 0;
   font-family: var(--font-noto-sans);
   font-size: 12.5px;
   line-height: 1.45;
   color: #4D465A;
+}
+
+/* Dedicated Challenge Setup Mode Switcher & Manual Form */
+.obj-mode-tabs {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #F4F2F8;
+  border: 1px solid #E5DFEF;
+}
+
+.obj-mode-tab {
+  height: 38px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #4D465A;
+  font-family: var(--font-poppins);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.obj-mode-tab--active {
+  background: #1A1A1A;
+  color: #D1FF74;
+  box-shadow: 0 3px 10px rgba(26, 26, 26, 0.14);
+}
+
+.obj-challenge-field-label {
+  font-family: var(--font-poppins);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1A1A1A;
+  text-align: left;
+}
+
+.obj-statement-ai-btn--listening {
+  background: #1A1A1A;
+  color: #D1FF74;
+  border-color: #1A1A1A;
+}
+
+.obj-sheet__footer--stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.obj-secondary-action-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1.5px solid #D2B3FF;
+  background: #FAF5FF;
+  color: #3E2178;
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.obj-secondary-action-btn:hover:not(:disabled) {
+  background: #F1E5FF;
+  border-color: #B98DFF;
+}
+
+.obj-secondary-action-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.obj-manual-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+
+.obj-manual-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.obj-manual-input {
+  width: 100%;
+  height: 46px;
+  border-radius: 14px;
+  border: 1.8px solid #E2E2E2;
+  background: #FFFFFF;
+  padding: 0 14px;
+  font-family: var(--font-noto-sans);
+  font-size: 15px;
+  color: #1A1A1A;
+  outline: none;
+  transition: border-color 0.16s ease;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.obj-manual-input:focus {
+  border-color: #B9F24E;
+}
+
+.obj-manual-add-act-btn {
+  align-self: flex-start;
+  border: 1.5px dashed #C7B2EB;
+  background: #FAF7FF;
+  color: #4A288A;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.obj-manual-add-act-btn:hover {
+  background: #F1E6FF;
+}
+
+.obj-save-error {
+  width: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #FFF1F0;
+  border: 1px solid #FFCCC7;
+  color: #A8071A;
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
 }
 
 /* Statement textarea & AI improver */

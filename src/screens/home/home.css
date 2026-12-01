@@ -7101,3 +7101,33 @@ button.fig-act-week-check-col {
   color: #5B32B8 !important;
   font-weight: 700 !important;
 }
+
+.desafios-empty-area-card {
+  grid-column: 1 / -1;
+  background: #FFFFFF;
+  border: 1.5px dashed #D8C5FA;
+  border-radius: 24px;
+  padding: 28px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+
+.desafios-empty-area-card h3 {
+  margin: 0;
+  font-family: var(--font-poppins);
+  font-size: 16px;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.desafios-empty-area-card p {
+  margin: 0 0 6px;
+  max-width: 360px;
+  font-family: var(--font-noto-sans);
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: #5C5568;
+}

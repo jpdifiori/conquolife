@@ -330,7 +330,7 @@ export function HomeScreen({
       setCreatorLaunch(null);
       setTabDir('forward');
       setActiveTab('desafios');
-      pushToast('¡Desafío creado! Sumaste +100 XP 🚀');
+      pushToast(`¡Desafío "${created.title}" creado! (+100 XP) 🚀`);
     },
     [pushToast]
   );
@@ -692,8 +692,7 @@ export function HomeScreen({
       if (!userId) return;
       const { ok, completedAt, gamification: updatedGam } = await completeChallengeInDb(
         userId,
-        ch.id,
-        ch.objective_id
+        ch.id
       );
       if (ok) {
         setChallenges(prev =>
@@ -707,13 +706,19 @@ export function HomeScreen({
     [userId, applyGamificationUpdate]
   );
 
-  const handleEvolveChallenge = useCallback((ch: Challenge) => {
-    setCreatorLaunch({
-      area: ch.area,
-      initialTopic: ch.objective?.topic,
-      initialStatement: `Quiero evolucionar mi desafío "${ch.title}" hacia un siguiente nivel sostenible.`,
-    });
-  }, []);
+  const handleEvolveChallenge = useCallback(
+    (ch: Challenge) => {
+      const parentObj = objectives.find(o => o.id === ch.objective_id) || ch.objective;
+      setCreatorLaunch({
+        intent: 'challenge',
+        existingObjective: parentObj,
+        area: ch.area,
+        initialTopic: parentObj?.topic,
+        initialStatement: `Quiero evolucionar mi desafío "${ch.title}" hacia un siguiente nivel sostenible.`,
+      });
+    },
+    [objectives]
+  );
 
   const handleExportCalendar = useCallback(() => {
     const ok = downloadChallengesIcs(challenges, tasks);
@@ -1235,7 +1240,15 @@ export function HomeScreen({
               customCategories={userCategories}
               selectedDate={selectedDate}
               onboardingDraft={onboardingDraft}
-              onSelectArea={area => setCreatorLaunch({ area })}
+              onSelectArea={area => {
+                const hasAreaObjectives =
+                  objectives.some(o => o.area === area && o.status !== 'archived') ||
+                  challenges.some(c => c.area === area && c.objective?.status !== 'archived');
+                setCreatorLaunch({
+                  intent: hasAreaObjectives ? 'challenge' : 'objective',
+                  area,
+                });
+              }}
               onOpenCreateCategory={handleOpenCreateCategory}
               onNavigateAreaFilter={area => {
                 setDesafiosAreaFilter(area);

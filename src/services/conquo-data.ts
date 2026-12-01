@@ -488,11 +488,10 @@ export async function clearUserOnboardingDraft(userId: string): Promise<void> {
   await upsertUserOnboardingProgress(userId, { draft_state: {} });
 }
 
-/** Graduates/completes a 4-week challenge (+200 XP) and marks parent objective completed */
+/** Graduates/completes a 4-week challenge (+200 XP) while keeping its parent Objective open/active */
 export async function completeChallengeInDb(
   userId: string,
-  challengeId: string,
-  objectiveId?: string
+  challengeId: string
 ): Promise<{ ok: boolean; completedAt: string; gamification?: UserGamification }> {
   const db = conquoDb();
   const completedAt = new Date().toISOString();
@@ -508,13 +507,6 @@ export async function completeChallengeInDb(
     .eq('id', challengeId);
 
   if (error) return { ok: false, completedAt };
-
-  if (objectiveId) {
-    await db
-      .from('objectives')
-      .update({ status: 'completed', updated_at: completedAt })
-      .eq('id', objectiveId);
-  }
 
   const gamification = await adjustUserXp(userId, 200);
   return { ok: true, completedAt, gamification };

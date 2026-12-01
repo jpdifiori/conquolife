@@ -8,10 +8,12 @@
 
 import {
   getAreaLabel,
+  resolveObjectiveDisplayTitle,
   type AreaSlug,
   type BuiltinAreaSlug,
   type Challenge,
   type ConquiMessage,
+  type Objective,
   type UserGamification,
 } from '../types/conquo';
 import { bienestarAgent } from './agents/bienestar-agent';
@@ -215,6 +217,38 @@ En "reason", explicá en 1 oración cálida por qué esta formulación le va a a
 }
 
 /**
+ * Construye el contexto del Objetivo padre cuando el usuario está sumando un
+ * nuevo Desafío complementario (2.º, 3.º, etc.) a un Objetivo que ya existe.
+ */
+function buildParentObjectiveContext(
+  parentObjective?: Objective,
+  existingChallenges: Challenge[] = []
+): string {
+  if (!parentObjective) return '';
+  const siblingChallenges = existingChallenges.filter(
+    c => c.objective_id === parentObjective.id
+  );
+  const objTitle = resolveObjectiveDisplayTitle(parentObjective, siblingChallenges[0]);
+  const siblingsSummary =
+    siblingChallenges.length > 0
+      ? siblingChallenges
+          .map(
+            c =>
+              `  • "${c.title}" (${c.status}) — Actividades actuales: ${
+                c.activities.map(a => a.title).join('; ') || 'ninguna'
+              }`
+          )
+          .join('\n')
+      : '  • (Sin desafíos activos previos)';
+
+  return `CONTEXTO IMPORTANTE — NUEVO DESAFÍO COMPLEMENTARIO PARA UN OBJETIVO EXISTENTE:
+- Este usuario YA TIENE creado el Objetivo padre "${objTitle}": "${parentObjective.statement}".
+- Desafíos que ya existen dentro de este mismo objetivo:
+${siblingsSummary}
+- Tu misión NO es volver a definir el objetivo general desde cero, sino diseñar un NUEVO DESAFÍO DE 4 SEMANAS (etapa o foco específico) que complemente lo anterior sin repetir el mismo título ni duplicar las mismas actividades.`;
+}
+
+/**
  * Step 3 Start: El agente especialista del área analiza el objetivo inicial + portafolio activo
  * y abre la entrevista personalizada con la Pregunta 1 de 5.
  */
@@ -224,11 +258,13 @@ export async function startObjectiveInterviewWithConqui(params: {
   topic: string;
   rawObjective: string;
   existingChallenges?: Challenge[];
+  parentObjective?: Objective;
 }): Promise<ConquiInterviewStart> {
   const agent = getObjectiveAgent(params.area);
   const areaLabel = getAreaLabel(params.area);
   const subGuide = agent.getSubtopicGuide(params.topic);
   const portfolio = agent.diagnosePortfolio(params.existingChallenges);
+  const parentCtx = buildParentObjectiveContext(params.parentObjective, params.existingChallenges);
 
   const aiResult = await callGeminiStructured<{
     greeting: string;
@@ -247,9 +283,9 @@ Agente activo: ${agent.specialistTitle} (${agent.methodologySummary})
 Área: ${areaLabel} — Subtema: ${params.topic}
 Foco experto del subtema: ${subGuide.focus}
 Trampa habitual a detectar: ${subGuide.commonPitfall}
-Objetivo inicial escrito por ${params.firstName}: "${params.rawObjective.trim()}"
+${params.parentObjective ? `Nuevo enfoque de desafío que quiere sumar ${params.firstName}` : `Objetivo inicial escrito por ${params.firstName}`}: "${params.rawObjective.trim()}"
 
-${portfolio.schedulingDirective}
+${parentCtx ? `${parentCtx}\n\n` : ''}${portfolio.schedulingDirective}
 
 TAREA — APERTURA DE ENTREVISTA DEL AGENTE DE ${areaLabel.toUpperCase()} (PREGUNTA 1 DE ${TOTAL_INTERVIEW_QUESTIONS}):
 1. En "greeting": Saludá a ${params.firstName} ("Hola ${params.firstName}! 👋✨"), validá con criterio experto un detalle puntual de lo que escribió sobre ${params.topic.toLowerCase()} (demostrando comprensión real) y contale que vas a hacerle ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave para diseñar su desafío a medida ("Van ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇"). Usá saltos de línea limpios.
@@ -308,11 +344,13 @@ export async function nextObjectiveQuestionWithConqui(params: {
   currentQuestion: string;
   userMessage: string;
   existingChallenges?: Challenge[];
+  parentObjective?: Objective;
 }): Promise<ConquiInterviewNext> {
   const agent = getObjectiveAgent(params.area);
   const areaLabel = getAreaLabel(params.area);
   const subGuide = agent.getSubtopicGuide(params.topic);
   const portfolio = agent.diagnosePortfolio(params.existingChallenges);
+  const parentCtx = buildParentObjectiveContext(params.parentObjective, params.existingChallenges);
 
   const nextStepTarget = Math.min(params.currentStepNumber + 1, 5) as 2 | 3 | 4 | 5;
   const isFinalAnswer = params.currentStepNumber >= TOTAL_INTERVIEW_QUESTIONS;
@@ -334,8 +372,8 @@ export async function nextObjectiveQuestionWithConqui(params: {
             text: `Usuario: ${params.firstName}
 Agente especialista activo: ${agent.specialistTitle}
 Área: ${areaLabel} — Subtema: ${params.topic} (${subGuide.focus})
-Objetivo inicial: "${params.rawObjective.trim()}"
-${portfolio.schedulingDirective}
+Enfoque del usuario: "${params.rawObjective.trim()}"
+${parentCtx ? `${parentCtx}\n` : ''}${portfolio.schedulingDirective}
 
 HISTORIAL PREVIO DE LA ENTREVISTA:
 ${transcript || '(Sin turnos previos)'}
@@ -431,11 +469,13 @@ export async function generateChallengeDraftWithAI(params: {
   rawObjective: string;
   qaHistory: { question: string; answer: string }[];
   existingChallenges?: Challenge[];
+  parentObjective?: Objective;
 }): Promise<GeneratedChallengeDraft> {
   const agent = getObjectiveAgent(params.area);
   const areaLabel = getAreaLabel(params.area);
   const subGuide = agent.getSubtopicGuide(params.topic);
   const portfolio = agent.diagnosePortfolio(params.existingChallenges);
+  const parentCtx = buildParentObjectiveContext(params.parentObjective, params.existingChallenges);
 
   const qaText = params.qaHistory
     .map(
@@ -461,10 +501,10 @@ DATOS DEL OBJETIVO:
 - Área: ${areaLabel} · Subtema: ${params.topic}
 - Foco experto del subtema: ${subGuide.focus}
 - Trampa común que tu diseño DEBE evitar: ${subGuide.commonPitfall}
-- Enunciado inicial del usuario: "${params.rawObjective.trim()}"
-${qaText ? `\nENTREVISTA DIAGNÓSTICA COMPLETADA:\n${qaText}` : '\n(Diseño directo a partir del enunciado inicial)'}
+- ${params.parentObjective ? 'Enfoque específico para este nuevo desafío' : 'Enunciado inicial del usuario'}: "${params.rawObjective.trim()}"
+${qaText ? `\nENTREVISTA DIAGNÓSTICA COMPLETADA:\n${qaText}` : '\n(Diseño directo en 1 clic a partir del enfoque indicado)'}
 
-${portfolio.schedulingDirective}
+${parentCtx ? `${parentCtx}\n\n` : ''}${portfolio.schedulingDirective}
 
 ARQUITECTURA DE PROGRESIÓN DE 4 SEMANAS DE TU ESPECIALIDAD:
 ${blueprintText}
@@ -525,9 +565,17 @@ REGLAS ESTRICTAS DE SALIDA:
     return sanitizeChallengeDraft(aiDraft);
   }
 
+  const siblingCount = params.parentObjective
+    ? (params.existingChallenges || []).filter(c => c.objective_id === params.parentObjective!.id)
+        .length
+    : 0;
+  const fallbackFocusShort = params.rawObjective.trim().slice(0, 38);
+
   return sanitizeChallengeDraft({
-    title: `${params.topic}: acción consciente`,
-    statement: params.rawObjective.trim(),
+    title: params.parentObjective
+      ? fallbackFocusShort || `${params.topic} · Etapa ${siblingCount + 1}`
+      : `${params.topic}: acción consciente`,
+    statement: params.parentObjective?.statement || params.rawObjective.trim(),
     motivation: `Sostener estos pasos en ${params.topic.toLowerCase()} te va a dar la tranquilidad, claridad y coherencia que buscás.`,
     coachSummary: `${params.firstName}, desde ${agent.specialistTitle} armé 3 micro-acciones distribuidas en tus días más livianos para empezar sin fricción.`,
     activities: [

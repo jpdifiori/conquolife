@@ -16,10 +16,10 @@
 }
 
 .conquo-toast[popover] {
-  position: relative;
-  inset: auto;
-  margin: 0;
-  width: min(356px, calc(100vw - 32px));
+  position: fixed;
+  inset: auto 0 calc(96px + var(--sab)) 0;
+  margin-inline: auto;
+  width: min(380px, calc(100vw - 32px));
   border: 1.5px solid #2E2E2E;
   border-radius: 18px;
   background: #1A1A1A;
@@ -113,5 +113,11 @@
     .conquo-toast[popover]:popover-open {
       translate: none;
     }
+  }
+}
+
+@media (min-width: 1024px) {
+  .conquo-toast[popover] {
+    bottom: 28px;
   }
 }
