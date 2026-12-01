@@ -1,3 +1,4 @@
+import { ConquoLogo } from './ConquoLogo';
 import { Icon } from './Icon';
 import type { TabId } from './BottomNav';
 import {
@@ -59,9 +60,9 @@ export function DesktopSidebar({
           type="button"
           className="desktop-sidebar__logo-btn"
           onClick={() => onSelectTab('inicio')}
+          aria-label="Ir al inicio de Conquo"
         >
-          <img src="/favicon.svg" alt="" className="desktop-sidebar__logo" draggable={false} />
-          <span className="desktop-sidebar__wordmark">CONQUO</span>
+          <ConquoLogo variant="light" height={50} />
         </button>
       </div>
 

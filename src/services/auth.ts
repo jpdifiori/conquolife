@@ -626,17 +626,25 @@ export async function signInWithEmailPassword(
   return { success: true, user: profile || undefined };
 }
 
-/** Sends password recovery email via Supabase Auth */
+/** Sends branded Conquo password recovery email via conquo-auth-otp (Brevo) */
 export async function sendPasswordReset(
   email: string
 ): Promise<{ success: boolean; error?: string }> {
-  if (!isValidEmail(email)) {
+  const normalized = email.trim().toLowerCase();
+  if (!isValidEmail(normalized)) {
     return { success: false, error: 'Ingresá tu email arriba para recuperar tu contraseña' };
   }
-  const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+  const { ok, data } = await callAuthOtpFunction({
+    action: 'send_password_reset',
+    email: normalized,
     redirectTo: `${window.location.origin}/?screen=reset-password`,
   });
-  if (error) return { success: false, error: error.message };
+  if (!ok) {
+    return {
+      success: false,
+      error: String(data.error || 'No se pudo enviar el correo de recuperación'),
+    };
+  }
   return { success: true };
 }
 

@@ -1,0 +1,39 @@
+/* ==========================================================================
+   CONQUO OFFICIAL LOGO — Subtle Eye-Gaze Micro-Interaction
+   ========================================================================== */
+
+.conquo-logo {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.conquo-logo__pupil-gaze,
+.conquo-logo__pupil-orb {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .conquo-logo__pupil-gaze {
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .conquo-logo__pupil-orb {
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .conquo-logo:hover .conquo-logo__pupil-gaze,
+  button:hover > .conquo-logo .conquo-logo__pupil-gaze,
+  a:hover > .conquo-logo .conquo-logo__pupil-gaze,
+  a:hover .landing-wordmark > .conquo-logo .conquo-logo__pupil-gaze {
+    transform: translate3d(-12px, -2px, 0);
+  }
+
+  .conquo-logo:hover .conquo-logo__pupil-orb,
+  button:hover > .conquo-logo .conquo-logo__pupil-orb,
+  a:hover > .conquo-logo .conquo-logo__pupil-orb,
+  a:hover .landing-wordmark > .conquo-logo .conquo-logo__pupil-orb {
+    transform: translate3d(-5px, -1px, 0) scale(1.05);
+  }
+}

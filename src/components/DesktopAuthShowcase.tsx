@@ -1,3 +1,4 @@
+import { ConquoLogo } from './ConquoLogo';
 import { Icon } from './Icon';
 
 interface DesktopAuthShowcaseProps {
@@ -15,9 +16,9 @@ export function DesktopAuthShowcase({ children, onGoLanding }: DesktopAuthShowca
             className="desktop-auth-brand__logo-btn"
             onClick={onGoLanding}
             title="Volver a la portada de Conquo"
+            aria-label="Volver a la portada de Conquo"
           >
-            <img src="/favicon.svg" alt="" className="desktop-auth-brand__logo" draggable={false} />
-            <span className="desktop-auth-brand__wordmark">CONQUO</span>
+            <ConquoLogo variant="light" height={48} />
           </button>
         </div>
 

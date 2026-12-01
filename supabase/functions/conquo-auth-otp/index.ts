@@ -9,7 +9,8 @@ const CORS_HEADERS = {
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const SENDER = { name: 'Conquo', email: 'team@finaply.com' };
 const CONQUO_APP_URL = 'https://www.conquo.app';
-const CONQUO_LOGO_PNG_URL = 'https://www.conquo.app/favicon-256x256.png';
+const CONQUO_LOGO_DARK_URL = 'https://www.conquo.app/images/conquo-logo-dark.png?v=2';
+const CONQUO_LOGO_LIGHT_URL = 'https://www.conquo.app/images/conquo-logo-light.png?v=2';
 const MAX_OTP_ATTEMPTS = 5;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -105,9 +106,20 @@ function buildVerificationEmailHtml(code: string): { html: string; text: string 
       <td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:460px;background:#FFFFFF;border-radius:28px;padding:36px 28px;box-shadow:0 10px 30px rgba(26,26,26,0.06);">
           <tr>
+            <td align="center" style="padding-bottom:18px;">
+              <img
+                src="${CONQUO_LOGO_DARK_URL}"
+                width="216"
+                height="55"
+                alt="Conquo"
+                style="display:block;width:216px;height:auto;margin:0 auto;border:0;"
+              />
+            </td>
+          </tr>
+          <tr>
             <td align="center" style="padding-bottom:16px;">
-              <div style="display:inline-block;background:#D1FF74;color:#1A1A1A;font-weight:700;font-size:12px;letter-spacing:0.1em;padding:6px 18px;border-radius:999px;">
-                CONQUO · SEGURIDAD
+              <div style="display:inline-block;background:#D1FF74;color:#1A1A1A;font-weight:700;font-size:11px;letter-spacing:0.1em;padding:5px 16px;border-radius:999px;">
+                CÓDIGO DE SEGURIDAD
               </div>
             </td>
           </tr>
@@ -144,6 +156,83 @@ function buildVerificationEmailHtml(code: string): { html: string; text: string 
   </table>
 </body>
 </html>`;
+  return { html, text };
+}
+
+function buildPasswordRecoveryEmailHtml(recoveryUrl: string): { html: string; text: string } {
+  const safeUrl = escapeHtml(recoveryUrl);
+  const text = [
+    `Recibimos una solicitud para restablecer tu contraseña en Conquo.`,
+    ``,
+    `Abrí este enlace para elegir una nueva contraseña:`,
+    `${recoveryUrl}`,
+    ``,
+    `Este enlace es de un solo uso. Si no solicitaste cambiar tu contraseña, podés ignorar este correo de forma segura.`,
+  ].join('\n');
+
+  const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recuperá tu contraseña en Conquo</title>
+</head>
+<body style="margin:0;padding:0;background-color:#F6F2FF;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1A1A1A;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:460px;background:#FFFFFF;border-radius:28px;padding:36px 28px;box-shadow:0 10px 30px rgba(26,26,26,0.06);">
+          <tr>
+            <td align="center" style="padding-bottom:18px;">
+              <img
+                src="${CONQUO_LOGO_DARK_URL}"
+                width="216"
+                height="55"
+                alt="Conquo"
+                style="display:block;width:216px;height:auto;margin:0 auto;border:0;"
+              />
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-bottom:16px;">
+              <div style="display:inline-block;background:#D2B3FF;color:#1A1A1A;font-weight:700;font-size:11px;letter-spacing:0.1em;padding:5px 16px;border-radius:999px;">
+                RECUPERAR CONTRASEÑA
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="font-size:22px;font-weight:700;line-height:30px;color:#1A1A1A;padding-bottom:10px;">
+              Elegí tu nueva contraseña
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="font-size:14px;line-height:22px;color:#5C5C5C;padding-bottom:26px;">
+              Recibimos tu solicitud para restablecer el acceso a tu espacio en Conquo. Tocá el botón de abajo para crear una nueva clave segura:
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="padding-bottom:24px;">
+              <a
+                href="${safeUrl}"
+                target="_blank"
+                style="display:inline-block;background:#D1FF74;color:#1A1A1A;font-size:15px;font-weight:700;text-decoration:none;padding:15px 32px;border-radius:999px;border:2px solid #1A1A1A;"
+              >
+                Crear nueva contraseña &rarr;
+              </a>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="border-top:1px solid #EFEFEF;padding-top:16px;font-size:11.5px;line-height:17px;color:#9A9A9A;">
+              Si no solicitaste cambiar tu contraseña, ignorá este correo: tu cuenta sigue protegida.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
   return { html, text };
 }
 
@@ -200,26 +289,19 @@ function buildWelcomeEmailHtml(params: {
         <!-- CONTENEDOR PRINCIPAL -->
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border-radius:32px;border:2px solid #1A1A1A;overflow:hidden;box-shadow:0 14px 0 #1A1A1A;">
 
-          <!-- 1. HERO VIBRANTE (Violeta eléctrico + Lima neón + Logo oficial) -->
+          <!-- 1. HERO VIBRANTE (Violeta eléctrico + Lima neón + Logo oficial conquo) -->
           <tr>
             <td align="center" style="background-color:#240E4D;background-image:linear-gradient(145deg,#140B29 0%,#6B24E6 56%,#1A1A1A 100%);padding:42px 28px 38px;border-bottom:2px solid #1A1A1A;">
               <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td align="center" style="padding-bottom:16px;">
+                  <td align="center" style="padding-bottom:22px;">
                     <img
-                      src="${CONQUO_LOGO_PNG_URL}"
-                      width="62"
-                      height="62"
+                      src="${CONQUO_LOGO_LIGHT_URL}"
+                      width="236"
+                      height="60"
                       alt="Conquo"
-                      style="display:block;width:62px;height:62px;border-radius:50%;border:2px solid rgba(255,255,255,0.22);"
+                      style="display:block;width:236px;height:auto;margin:0 auto;border:0;"
                     />
-                  </td>
-                </tr>
-                <tr>
-                  <td align="center" style="padding-bottom:20px;">
-                    <span style="font-size:28px;font-weight:800;letter-spacing:-0.8px;color:#FFFFFF;line-height:1;">
-                      c<span style="color:#D2B3FF;">o</span>nqu<span style="color:#D1FF74;">o</span>
-                    </span>
                   </td>
                 </tr>
                 <tr>
@@ -355,7 +437,16 @@ function buildWelcomeEmailHtml(params: {
 
           <!-- 5. PIE DE CORREO -->
           <tr>
-            <td align="center" style="background-color:#FAF7FF;border-top:1px solid #EBE2FA;padding:22px 26px;font-size:12px;line-height:19px;color:#6E6385;">
+            <td align="center" style="background-color:#FAF7FF;border-top:1px solid #EBE2FA;padding:24px 26px;font-size:12px;line-height:19px;color:#6E6385;">
+              <div style="margin-bottom:12px;">
+                <img
+                  src="${CONQUO_LOGO_DARK_URL}"
+                  width="138"
+                  height="35"
+                  alt="Conquo"
+                  style="display:block;width:138px;height:auto;margin:0 auto;border:0;"
+                />
+              </div>
               <div style="margin-bottom:6px;">
                 Cuenta registrada con <strong>${safeEmail}</strong> · ${escapeHtml(loginHint)}
               </div>
@@ -1055,6 +1146,59 @@ Deno.serve(async (req: Request) => {
         { ok: true, email: profile.email, welcomeEmailSent },
         { status: 200, headers: CORS_HEADERS }
       );
+    }
+
+    // =========================================================================
+    // ACTION: send_password_reset (Branded Conquo password recovery via Brevo)
+    // =========================================================================
+    if (action === 'send_password_reset') {
+      const email = String(body.email || '')
+        .trim()
+        .toLowerCase();
+      if (!EMAIL_REGEX.test(email)) {
+        return Response.json(
+          { error: 'Ingresá una dirección de email válida.' },
+          { status: 400, headers: CORS_HEADERS }
+        );
+      }
+
+      const rawRedirect = String(body.redirectTo || '').trim();
+      const redirectTo =
+        rawRedirect.startsWith('http://localhost:') ||
+        rawRedirect.startsWith('https://conquo.app') ||
+        rawRedirect.startsWith('https://www.conquo.app')
+          ? rawRedirect
+          : `${CONQUO_APP_URL}/?screen=reset-password`;
+
+      const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
+        type: 'recovery',
+        email,
+        options: { redirectTo },
+      });
+
+      // Return 200 even if email is not registered (prevents account enumeration)
+      if (linkErr || !linkData?.properties?.action_link) {
+        return Response.json({ ok: true }, { status: 200, headers: CORS_HEADERS });
+      }
+
+      const isAutomatedLocalTest = email.endsWith('@finaply-test.local');
+      if (!isAutomatedLocalTest) {
+        const { html, text } = buildPasswordRecoveryEmailHtml(linkData.properties.action_link);
+        const sendRes = await sendBrevoTransactionalEmail({
+          toEmail: email,
+          subject: 'Recuperá tu contraseña en Conquo',
+          html,
+          text,
+        });
+        if (!sendRes.ok) {
+          return Response.json(
+            { error: 'No pudimos enviar el correo de recuperación. Intentá nuevamente.' },
+            { status: 502, headers: CORS_HEADERS }
+          );
+        }
+      }
+
+      return Response.json({ ok: true }, { status: 200, headers: CORS_HEADERS });
     }
 
     return Response.json(

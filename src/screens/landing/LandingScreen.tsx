@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ConquoLogo } from '../../components/ConquoLogo';
 import { InstallAppCta } from '../../components/InstallAppBanner';
 import { SUBSCRIPTION_BENEFITS, SUBSCRIPTION_PLANS } from '../../types/conquo';
 import './LandingScreen.css';
@@ -337,11 +338,7 @@ function ConquoEyeMark({ size = 36 }: { size?: number }) {
 function ConquoWordmark({ darkText = false }: { darkText?: boolean }) {
   return (
     <span className={`landing-wordmark ${darkText ? 'landing-wordmark--dark' : ''}`}>
-      <ConquoEyeMark size={32} />
-      <span className="landing-wordmark__text" aria-label="Conquo">
-        c<span className="landing-wordmark__crescent">o</span>nqu
-        <span className="landing-wordmark__lime">o</span>
-      </span>
+      <ConquoLogo variant={darkText ? 'dark' : 'light'} height={42} />
     </span>
   );
 }
