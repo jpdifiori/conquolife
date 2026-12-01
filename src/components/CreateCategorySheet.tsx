@@ -3,6 +3,7 @@ import { Icon } from './Icon';
 import { animateElementClose, useHorizontalCarousel } from '../lib/motion';
 import {
   buildCategoryFilterPills,
+  CONQUO_CATEGORY_COLOR_OPTIONS,
   type AreaSlug,
   type UserCategory,
 } from '../types/conquo';
@@ -14,14 +15,6 @@ const CATEGORY_ICON_CHOICES: { id: string; label: string }[] = [
   { id: 'heart', label: 'Energía' },
   { id: 'tulip', label: 'Crecimiento' },
   { id: 'coin', label: 'Proyectos' },
-];
-
-const CATEGORY_COLOR_CHOICES: { hex: string; name: string }[] = [
-  { hex: '#9664F4', name: 'Violeta' },
-  { hex: '#3598FF', name: 'Azul' },
-  { hex: '#08B84F', name: 'Verde' },
-  { hex: '#FFAE5C', name: 'Ámbar' },
-  { hex: '#FF786C', name: 'Coral' },
 ];
 
 /**
@@ -112,7 +105,7 @@ export function CreateCategorySheet({
   const [name, setName] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [icon, setIcon] = useState<string>('sparkle-star');
-  const [color, setColor] = useState<string>('#9664F4');
+  const [color, setColor] = useState<string>(CONQUO_CATEGORY_COLOR_OPTIONS[0].hex);
   const [subtopicsText, setSubtopicsText] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [saving, setSaving] = useState<boolean>(false);
@@ -262,7 +255,7 @@ export function CreateCategorySheet({
           <fieldset className="fig-edit-fieldset">
             <legend className="fig-delete-reasons__label">Color distintivo</legend>
             <div className="fig-edit-radio-pills">
-              {CATEGORY_COLOR_CHOICES.map(c => {
+              {CONQUO_CATEGORY_COLOR_OPTIONS.map(c => {
                 const radioId = `cat-color-${c.hex.slice(1)}`;
                 const checked = color === c.hex;
                 return (

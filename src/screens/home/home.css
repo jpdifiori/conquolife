@@ -48,6 +48,34 @@
   gap: 28px;
 }
 
+.inicio-empty-top-stack {
+  width: 100%;
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 720px;
+}
+
+.area-card__desktop-top,
+.area-card__desktop-tag,
+.area-card__cta-label,
+.area-card__cta-row--add {
+  display: none;
+}
+
+.area-card__cta-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.area-card__add-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .inicio-tab__heading {
   font-family: var(--font-noto-serif);
   font-weight: 400;
@@ -2134,19 +2162,21 @@
   height: 30px;
   padding: 0 14px;
   border-radius: 999px;
-  border: none;
-  background: #D8BFFF;
-  color: #FFFFFF;
+  border: 1px solid rgba(26, 26, 26, 0.08);
+  background: var(--lavender-flow, #D2B3FF);
+  color: var(--core-black, #1A1A1A);
   font-family: var(--font-poppins);
   font-weight: 700;
   font-size: 10.5px;
   letter-spacing: 0.04em;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .fig-filter-pill--active {
-  background: #9664F4;
+  background: var(--core-black, #1A1A1A);
+  color: var(--lime-lift, #D1FF74);
+  border-color: var(--core-black, #1A1A1A);
 }
 
 /* ---- Mis Desafíos (Figma f06_desafios_01.png) ---- */
@@ -2969,16 +2999,18 @@
 
 .fig-rings-legend__row span {
   flex: 1;
+  color: var(--core-black, #1A1A1A);
 }
 
 .fig-rings-legend__row strong {
   font-weight: 700;
   font-size: 15.5px;
+  color: var(--core-black, #1A1A1A);
 }
 
-.fig-rings-legend__row--bienestar { color: #3598FF; }
-.fig-rings-legend__row--relaciones { color: #FF9F43; }
-.fig-rings-legend__row--finanzas { color: #FF786C; }
+.fig-rings-legend__row--bienestar { color: var(--blue-drive, #3D9AFF); }
+.fig-rings-legend__row--relaciones { color: var(--orange-pulse, #FFB273); }
+.fig-rings-legend__row--finanzas { color: var(--coral-kick, #FF7973); }
 
 /* ---- Activity Focus & Progress View (Figma Flow 11: flow_11_s2.png & flow_11_s4.png) ---- */
 .fig-act-focus-view,

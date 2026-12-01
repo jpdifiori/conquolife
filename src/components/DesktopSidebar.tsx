@@ -1,4 +1,4 @@
-import { ConquoLogo } from './ConquoLogo';
+import { ConquoLogo, ConquoSymbol } from './ConquoLogo';
 import { Icon } from './Icon';
 import type { TabId } from './BottomNav';
 import {
@@ -62,7 +62,7 @@ export function DesktopSidebar({
           onClick={() => onSelectTab('inicio')}
           aria-label="Ir al inicio de Conquo"
         >
-          <ConquoLogo variant="light" height={50} />
+          <ConquoLogo variant="primary" height={38} />
         </button>
       </div>
 
@@ -128,7 +128,7 @@ export function DesktopSidebar({
         onClick={onToggleConqui}
       >
         <span className="desktop-sidebar__conqui-orb" aria-hidden="true">
-          <span className="desktop-sidebar__conqui-eye" />
+          <ConquoSymbol size={26} variant="primary" />
         </span>
         <span className="desktop-sidebar__conqui-info">
           <strong>Conqui IA</strong>

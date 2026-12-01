@@ -3,21 +3,50 @@
    ========================================================================== */
 
 :root {
-  /* Conquo Palette (from Figma) */
+  /* ========================================================================
+     CONQUO MANUAL DE MARCA v1.0 — Colores Primarios Oficiales (Pág. 19)
+     ======================================================================== */
+  --core-black: #1A1A1A;
+  --lime-lift: #D1FF74;
+  --lavender-flow: #D2B3FF;
+  --grey-calm: #F2F2F2;
   --white: #FFFFFF;
-  --dark: #1A1A1A;
-  --lilac: #D2B3FF;
-  --lime: #D1FF74;
-  --gray-light: #E8E8E8;
+
+  /* Tintes oficiales Primarios (75% / 50% / 25% / 12%) */
+  --lavender-flow-50: #E8D9FF;
+  --lavender-flow-25: #F4ECFF;
+  --lime-lift-50: #E8FFBA;
+  --lime-lift-25: #F4FFDC;
+
+  /* ========================================================================
+     CONQUO MANUAL DE MARCA v1.0 — Colores Secundarios Oficiales (Pág. 21)
+     ======================================================================== */
+  --yellow-glow: #FFF073;
+  --orange-pulse: #FFB273;
+  --coral-kick: #FF7973;
+  --pink-drift: #FF8DB2;
+  --blue-drive: #3D9AFF;
+  --sky-ripple: #73BEFF;
+  --aqua-breeze: #73EAFF;
+  --mint-flash: #73FFB6;
+
+  /* Legacy semantic aliases preserved across components */
+  --dark: var(--core-black);
+  --lilac: var(--lavender-flow);
+  --lime: var(--lime-lift);
+  --gray-light: var(--grey-calm);
   --gray-border: #D9D9D9;
-  --gray-text: #858585;
-  --purple-link: #8152D6;
+  --gray-text: #6E6E6E;
+  --purple-link: #6E3BD0;
   --green-accent: #08B84F;
 
-  /* Typography */
+  /* ========================================================================
+     Tipografías Oficiales (Manual de Marca v1.0 Págs. 24–29)
+     ======================================================================== */
   --font-poppins: 'Poppins', sans-serif;
-  --font-noto-serif: 'Noto Serif', serif;
+  --font-expressive: 'Dreaming Outloud Sans', 'Patrick Hand', cursive;
   --font-noto-sans: 'Noto Sans', sans-serif;
+  --font-noto-serif: 'Noto Serif', serif;
 
   /* Safe areas for notch devices */
   --sat: env(safe-area-inset-top, 0px);

@@ -1,5 +1,12 @@
 import { useState } from 'react';
-import { ConquoLogo } from '../../components/ConquoLogo';
+import { ConquoLogo, ConquoSymbol } from '../../components/ConquoLogo';
+import {
+  DoodleArrow,
+  DoodleBurst,
+  DoodleFrame,
+  DoodleScribble,
+  DoodleUnderline,
+} from '../../components/ConquoDoodles';
 import { InstallAppCta } from '../../components/InstallAppBanner';
 import { SUBSCRIPTION_BENEFITS, SUBSCRIPTION_PLANS } from '../../types/conquo';
 import './LandingScreen.css';
@@ -264,7 +271,7 @@ const AREA_SHOWCASE: AreaShowcaseDef[] = [
   {
     id: 'bienestar',
     name: 'Bienestar',
-    color: '#9664F4',
+    color: '#3D9AFF',
     tag: 'Salud física y descanso',
     objective: 'Recuperar mi energía diaria entrenando sin exigirme extremos imposibles.',
     challenge: 'Movimiento consciente 3x por semana (4 sem)',
@@ -275,7 +282,7 @@ const AREA_SHOWCASE: AreaShowcaseDef[] = [
   {
     id: 'relaciones',
     name: 'Relaciones',
-    color: '#FFAE5C',
+    color: '#FFB273',
     tag: 'Pareja, familia y amistades',
     objective: 'Cultivar conversaciones profundas y tiempo de calidad sin pantallas.',
     challenge: 'Vínculos presentes cada semana (4 sem)',
@@ -286,7 +293,7 @@ const AREA_SHOWCASE: AreaShowcaseDef[] = [
   {
     id: 'finanzas',
     name: 'Finanzas',
-    color: '#FF786C',
+    color: '#FF7973',
     tag: 'Ahorro e inversión consciente',
     objective: 'Construir mi fondo de tranquilidad separando ahorro antes de gastar.',
     challenge: 'Ritual financiero de 15 min (4 sem)',
@@ -297,7 +304,7 @@ const AREA_SHOWCASE: AreaShowcaseDef[] = [
   {
     id: 'carrera',
     name: '+ Carrera',
-    color: '#3598FF',
+    color: '#73BEFF',
     tag: 'Categoría creada por vos (+)',
     objective: 'Avanzar en mi proyecto profesional propio sin descuidar mi equilibrio.',
     challenge: 'Bloques profundos de creación (4 sem)',
@@ -316,32 +323,6 @@ const WEEK_LABELS = [
   { d: 6, l: 'S' },
   { d: 0, l: 'D' },
 ];
-
-function ConquoEyeMark({ size = 36 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 276 276"
-      fill="none"
-      aria-hidden="true"
-      className="landing-eye-mark"
-    >
-      <circle cx="138" cy="138" r="138" fill="#1A1A1A" />
-      <circle cx="138" cy="138" r="134" stroke="rgba(255,255,255,0.18)" strokeWidth="4" />
-      <circle cx="138" cy="138" r="98" fill="#D1FF74" />
-      <circle cx="138" cy="138" r="58" fill="#1A1A1A" />
-    </svg>
-  );
-}
-
-function ConquoWordmark({ darkText = false }: { darkText?: boolean }) {
-  return (
-    <span className={`landing-wordmark ${darkText ? 'landing-wordmark--dark' : ''}`}>
-      <ConquoLogo variant={darkText ? 'dark' : 'light'} height={42} />
-    </span>
-  );
-}
 
 function TestimonialCard({ item }: { item: TestimonialItem }) {
   return (
@@ -384,12 +365,12 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
   return (
     <div className="landing-viewport" id="conquo-landing-page">
       {/* ====================================================================
-          1. STICKY GLASS NAVBAR (Logo + Navigation + Ingresar / Registrarse)
+          1. STICKY WHITE NAVBAR — Imagotipo primario sobre Blanco (Pág. 15)
           ==================================================================== */}
       <header className="landing-nav">
         <div className="landing-nav__inner">
-          <a href="#top" className="landing-nav__brand">
-            <ConquoWordmark />
+          <a href="#top" className="landing-nav__brand" aria-label="Inicio de Conquo">
+            <ConquoLogo variant="primary" height={38} />
           </a>
 
           <nav className="landing-nav__links" aria-label="Secciones principales">
@@ -404,7 +385,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
             <button
               type="button"
               id="btn-nav-login"
-              className="landing-btn landing-btn--ghost-light"
+              className="landing-btn landing-btn--ghost-dark"
               onClick={onLogin}
             >
               Ingresar
@@ -412,7 +393,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
             <button
               type="button"
               id="btn-nav-register"
-              className="landing-btn landing-btn--lime"
+              className="landing-btn landing-btn--lime-bordered"
               onClick={onRegister}
             >
               Registrarse
@@ -423,7 +404,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
 
       <main id="top">
         {/* ==================================================================
-            2. INTENSELY VIBRANT HERO SECTION
+            2. HERO SECTION — Manual de Marca Págs. 6, 7, 26, 29 y 34
             ================================================================== */}
         <section className="landing-hero">
           <div className="landing-hero__orb landing-hero__orb--violet" aria-hidden="true" />
@@ -434,33 +415,29 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
             <div className="landing-hero__copy">
               <div className="landing-eyebrow-pill">
                 <span className="landing-eyebrow-pill__dot" aria-hidden="true" />
-                <span>TU SISTEMA DE ACCIÓN CONSCIENTE · CONQUI IA</span>
+                <span>SISTEMA SOBRE MOTIVACIÓN · WIN THE DAY, EVERY DAY</span>
               </div>
 
               <h1 className="landing-hero__title">
-                Convertí tus metas en{' '}
+                Una{' '}
                 <span className="landing-brush-word">
-                  <svg
-                    viewBox="0 0 360 76"
-                    fill="none"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <path
-                      d="M12 20C68 8 294 6 346 15C356 18 358 42 350 58C341 68 256 66 172 66C84 66 20 68 10 56C2 44 3 23 12 20Z"
-                      fill="#D1FF74"
-                    />
-                  </svg>
-                  <em>hábitos vivos</em>
+                  <DoodleScribble color="#D1FF74" />
+                  <span className="landing-expressive">app</span>
                 </span>{' '}
-                que sí sostenés.
+                para salir del{' '}
+                <span className="landing-underline-word">
+                  piloto automático
+                  <DoodleUnderline color="#D2B3FF" className="landing-underline-svg" />
+                  <DoodleBurst color="#D1FF74" width={30} height={30} className="landing-title-burst" />
+                </span>
               </h1>
 
               <p className="landing-hero__subtitle">
-                Diseñá objetivos realistas junto a <strong>Conqui IA</strong>, organizalos en{' '}
+                <strong>Conquo hace foco. Escucha. Acompaña. Impulsa.</strong> Diseñá objetivos
+                claros junto a <strong>Conqui IA</strong>, organizalos en{' '}
                 <strong>Relaciones, Bienestar, Finanzas</strong> o creá tus propias categorías con{' '}
-                <strong>+</strong>, soltá tu mente en <strong>Mi Diario</strong> y evolucioná a tu
-                propio ritmo.
+                <strong>+</strong>, soltá tu mente en <strong>Mi Diario</strong> y transformá tu
+                intención en acción diaria sostenible.
               </p>
 
               <div className="landing-hero__ctas">
@@ -477,6 +454,13 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                 <a href="#planes" className="landing-btn landing-btn--glass-lg">
                   Ver planes
                 </a>
+
+                <DoodleArrow
+                  color="#D1FF74"
+                  width={54}
+                  height={40}
+                  className="landing-hero__doodle-arrow"
+                />
               </div>
 
               <div className="landing-hero__mobile-install">
@@ -485,15 +469,17 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
 
               <div className="landing-hero__trust">
                 <div className="landing-hero__avatars" aria-hidden="true">
-                  <span style={{ background: '#9664F4' }}>VG</span>
-                  <span style={{ background: '#FF786C' }}>MP</span>
-                  <span style={{ background: '#FFAE5C' }}>CR</span>
-                  <span style={{ background: '#08B84F' }}>LF</span>
+                  <span style={{ background: '#D2B3FF', color: '#1A1A1A' }}>VG</span>
+                  <span style={{ background: '#FF7973', color: '#1A1A1A' }}>MP</span>
+                  <span style={{ background: '#FFB273', color: '#1A1A1A' }}>CR</span>
+                  <span style={{ background: '#D1FF74', color: '#1A1A1A' }}>LF</span>
                 </div>
                 <p>
-                  <strong>Planes claros: USD {SUBSCRIPTION_PLANS.monthly.priceFormatted}/mes o USD{' '}
-                  {SUBSCRIPTION_PLANS.annual.priceFormatted}/año</strong> · Alta rápida con Email o
-                  Google.
+                  <strong>
+                    Planes claros: USD {SUBSCRIPTION_PLANS.monthly.priceFormatted}/mes o USD{' '}
+                    {SUBSCRIPTION_PLANS.annual.priceFormatted}/año
+                  </strong>{' '}
+                  · Alta rápida con Email o Google.
                 </p>
               </div>
             </div>
@@ -534,14 +520,14 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                 <div className="landing-phone__rings-card">
                   <svg viewBox="0 0 116 116" className="landing-phone__rings-svg">
                     <g transform="rotate(-90 58 58)">
-                      <circle cx="58" cy="58" r="44" stroke="#EFE8FC" strokeWidth="7" fill="none" />
+                      <circle cx="58" cy="58" r="44" stroke="#E6F2FF" strokeWidth="7" fill="none" />
                       <circle cx="58" cy="58" r="34" stroke="#FFF1E2" strokeWidth="7" fill="none" />
                       <circle cx="58" cy="58" r="24" stroke="#FFEAE8" strokeWidth="7" fill="none" />
                       <circle
                         cx="58"
                         cy="58"
                         r="44"
-                        stroke="#8D5CF6"
+                        stroke="#3D9AFF"
                         strokeWidth="7"
                         strokeLinecap="round"
                         strokeDasharray="232 276"
@@ -551,7 +537,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                         cx="58"
                         cy="58"
                         r="34"
-                        stroke="#FFAE5C"
+                        stroke="#FFB273"
                         strokeWidth="7"
                         strokeLinecap="round"
                         strokeDasharray="165 214"
@@ -561,7 +547,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                         cx="58"
                         cy="58"
                         r="24"
-                        stroke="#FF786C"
+                        stroke="#FF7973"
                         strokeWidth="7"
                         strokeLinecap="round"
                         strokeDasharray="130 151"
@@ -571,23 +557,23 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                   </svg>
                   <div className="landing-phone__rings-legend">
                     <div>
-                      <i style={{ background: '#8D5CF6' }} /> Bienestar <strong>84%</strong>
+                      <i style={{ background: '#3D9AFF' }} /> Bienestar <strong>84%</strong>
                     </div>
                     <div>
-                      <i style={{ background: '#FFAE5C' }} /> Relaciones <strong>77%</strong>
+                      <i style={{ background: '#FFB273' }} /> Relaciones <strong>77%</strong>
                     </div>
                     <div>
-                      <i style={{ background: '#FF786C' }} /> Finanzas <strong>86%</strong>
+                      <i style={{ background: '#FF7973' }} /> Finanzas <strong>86%</strong>
                     </div>
                     <div>
-                      <i style={{ background: '#3598FF' }} /> + Carrera <strong>90%</strong>
+                      <i style={{ background: '#73BEFF' }} /> + Carrera <strong>90%</strong>
                     </div>
                   </div>
                 </div>
 
                 <div className="landing-phone__conqui-card">
                   <div className="landing-phone__conqui-head">
-                    <ConquoEyeMark size={26} />
+                    <ConquoSymbol size={26} variant="primary" />
                     <div>
                       <strong>Conqui IA · Especialista</strong>
                       <span>Plan de 4 semanas listo ✨</span>
@@ -603,7 +589,7 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                   <span className="active">Inicio</span>
                   <span>Desafíos</span>
                   <span className="eye">
-                    <ConquoEyeMark size={30} />
+                    <ConquoSymbol size={28} variant="primary" />
                   </span>
                   <span>Progreso</span>
                   <span>Diario</span>
@@ -619,37 +605,88 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
         </section>
 
         {/* ==================================================================
-            3. ELECTRIC LIME RIBBON
+            3. ELECTRIC LIME RIBBON — Valores de Marca (Pág. 7)
             ================================================================== */}
-        <div className="landing-lime-strip" aria-label="Pilares de Conquo">
+        <div className="landing-lime-strip" aria-label="Valores esenciales de Conquo">
           <div className="landing-lime-strip__inner">
-            <span>✦ ENTREVISTA IA EN 5 PASOS</span>
-            <span>✦ OBJETIVOS, DESAFÍOS Y TAREAS</span>
-            <span>✦ CATEGORÍAS PERSONALIZADAS (+)</span>
-            <span>✦ DIARIO EMOCIONAL Y NOTAS DE VOZ</span>
-            <span>✦ VERSIÓN WEB DESKTOP Y MOBILE</span>
+            <span>✦ AUTOCONCIENCIA</span>
+            <span>✦ ACCIÓN DIARIA</span>
+            <span>✦ CLARIDAD Y FOCO</span>
+            <span>✦ PROGRESO SOSTENIBLE</span>
+            <span>✦ SISTEMA SOBRE MOTIVACIÓN</span>
           </div>
         </div>
 
         {/* ==================================================================
-            4. VIBRANT BENTO FEATURES GRID (#funcionalidades & #conqui-ia)
+            4. CONCEPTO DE IDENTIDAD (Pág. 11) + BENTO FEATURES (#funcionalidades)
             ================================================================== */}
         <section className="landing-section landing-section--light" id="funcionalidades">
           <div className="landing-container">
             <div className="landing-section__head">
-              <span className="landing-kicker">TODO EN UN MISMO LUGAR</span>
+              <span className="landing-kicker">EL MÉTODO CONQUO</span>
               <h2 className="landing-h2">
-                Diseñado para que <em>avances de verdad</em>,<br />
-                con el color y la calma de tu día a día.
+                De la observación honesta al{' '}
+                <span className="landing-expressive-inline">objetivo cumplido</span>.
               </h2>
+              <p className="landing-lead">
+                Cada detalle de nuestra identidad une autoconciencia con ejecución diaria: primero
+                miramos dónde estás hoy y luego enfocamos en un blanco concreto.
+              </p>
+            </div>
+
+            {/* Concepto de Identidad (Manual Pág. 11) + Coaches (Manual Pág. 8) */}
+            <div className="landing-concept-grid">
+              <article className="landing-concept-card landing-concept-card--lavender">
+                <div className="landing-concept-card__head">
+                  <span className="landing-pill-tag landing-pill-tag--dark">
+                    1 · OBSERVACIÓN Y ANÁLISIS
+                  </span>
+                  <DoodleFrame color="#1A1A1A" width={32} height={32} />
+                </div>
+                <h3>Mirar con claridad para salir de la dispersión.</h3>
+                <p>
+                  Las miradas de nuestra <strong>o</strong> y <strong>q</strong> representan
+                  autoconciencia sin juicio: detectar qué te frena, registrar cómo te sentís y elegir
+                  con intención.
+                </p>
+              </article>
+
+              <article className="landing-concept-card landing-concept-card--lime">
+                <div className="landing-concept-card__head">
+                  <span className="landing-pill-tag landing-pill-tag--dark">
+                    2 · OBJETIVOS Y PRECISIÓN
+                  </span>
+                  <ConquoSymbol size={34} variant="primary" />
+                </div>
+                <h3>Un sistema claro que convierte foco en hábito.</h3>
+                <p>
+                  El símbolo final de <strong>conquo</strong> es tu blanco diario: desafíos de 4
+                  semanas, tareas puntuales y seguimiento visual para ganar el día, todos los días.
+                </p>
+              </article>
+
+              <article className="landing-concept-card landing-concept-card--grey">
+                <div className="landing-concept-card__head">
+                  <span className="landing-pill-tag landing-pill-tag--lilac">
+                    PERSONAS, LÍDERES & COACHES
+                  </span>
+                  <DoodleBurst color="#1A1A1A" width={30} height={30} />
+                </div>
+                <h3>Ideal para tu evolución personal o para acompañar procesos.</h3>
+                <p>
+                  Diseñado para personas en transición, profesionales exigentes y{' '}
+                  <strong>coaches del desarrollo personal</strong> que buscan estructura real entre
+                  sesiones.
+                </p>
+              </article>
             </div>
 
             <div className="landing-bento" id="conqui-ia">
-              {/* Bento 1: Conqui IA */}
-              <article className="landing-bento-card landing-bento-card--violet landing-bento-card--wide">
+              {/* Bento 1: Conqui IA — Lavender Flow + Core Black (WCAG VÁLIDO Pág. 20) */}
+              <article className="landing-bento-card landing-bento-card--lavender landing-bento-card--wide">
                 <div className="landing-bento-card__top">
-                  <span className="landing-pill-tag landing-pill-tag--lime">CONQUI IA</span>
-                  <ConquoEyeMark size={40} />
+                  <span className="landing-pill-tag landing-pill-tag--dark">CONQUI IA</span>
+                  <ConquoSymbol size={40} variant="primary" />
                 </div>
                 <h3>Tu coach especialista que convierte deseos vagos en planes de 4 semanas.</h3>
                 <p>
@@ -1007,7 +1044,9 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
         <section className="landing-final-cta">
           <div className="landing-container">
             <div className="landing-final-cta__box">
-              <ConquoEyeMark size={68} />
+              <div className="landing-final-cta__symbol">
+                <ConquoSymbol size={52} variant="primary" />
+              </div>
 
               <h2>
                 Empezá hoy tu primer{' '}
@@ -1045,13 +1084,16 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
       </main>
 
       {/* ====================================================================
-          8. FOOTER
+          9. FOOTER — Core Black (#1A1A1A) + Negativo Blanco Oficial (Págs. 15 y 37)
           ==================================================================== */}
       <footer className="landing-footer">
         <div className="landing-container landing-footer__inner">
           <div className="landing-footer__brand">
-            <ConquoWordmark />
-            <p>Tu sistema de acción consciente para Relaciones, Bienestar, Finanzas y más.</p>
+            <ConquoLogo variant="negative" height={36} />
+            <p>
+              Conquo hace foco. Escucha. Acompaña. Impulsa. · Sistema de acción consciente para
+              Relaciones, Bienestar, Finanzas y más.
+            </p>
           </div>
 
           <div className="landing-footer__links">

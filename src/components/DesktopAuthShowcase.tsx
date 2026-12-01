@@ -1,4 +1,4 @@
-import { ConquoLogo } from './ConquoLogo';
+import { ConquoLogo, ConquoSymbol } from './ConquoLogo';
 import { Icon } from './Icon';
 
 interface DesktopAuthShowcaseProps {
@@ -18,33 +18,26 @@ export function DesktopAuthShowcase({ children, onGoLanding }: DesktopAuthShowca
             title="Volver a la portada de Conquo"
             aria-label="Volver a la portada de Conquo"
           >
-            <ConquoLogo variant="light" height={48} />
+            <ConquoLogo variant="primary" height={38} />
           </button>
         </div>
 
         <div className="desktop-auth-brand__hero">
           <div className="desktop-auth-brand__conqui">
-            <span className="desktop-auth-brand__symbols" aria-hidden="true">
-              <span>!</span>
-              <span>#</span>
-              <span>?</span>
-              <span>@</span>
-              <span>*</span>
-            </span>
             <div className="desktop-auth-brand__orb">
-              <div className="desktop-auth-brand__orb-eye" />
+              <ConquoSymbol size={44} variant="primary" />
             </div>
           </div>
 
-          <span className="desktop-auth-brand__eyebrow">HÁBITOS Y OBJETIVOS CONSCIENTES</span>
+          <span className="desktop-auth-brand__eyebrow">SISTEMA SOBRE MOTIVACIÓN · WIN THE DAY</span>
 
           <h2 className="desktop-auth-brand__headline">
-            Transformá tus metas en <em>desafíos accionables</em> junto a Conqui IA.
+            Salí del piloto automático con <em>claridad y acción diaria</em>.
           </h2>
 
           <p className="desktop-auth-brand__lead">
-            Diseñá objetivos claros, seguí tu progreso semanal y conversá con Conqui en tiempo real
-            desde tu computadora o tu celular.
+            Conquo hace foco, escucha, acompaña e impulsa. Transformá tus metas en desafíos
+            sostenibles junto a Conqui IA desde tu computadora o tu celular.
           </p>
 
           <div className="desktop-auth-brand__pillars">

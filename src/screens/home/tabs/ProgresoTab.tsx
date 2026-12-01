@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { DoodleBurst, DoodleScribble } from '../../../components/ConquoDoodles';
 import { EmptyObjectiveState } from '../../../components/EmptyObjectiveState';
 import { CategoryFilterStrip } from '../../../components/CreateCategorySheet';
 import {
@@ -253,13 +254,9 @@ export function ProgresoTab({
               </div>
 
               <div key={`badge-${displayedLevel.level}`} className="fig-level-card__badge fig-level-pop">
-                <svg viewBox="0 0 180 46" fill="none" preserveAspectRatio="none" aria-hidden="true">
-                  <path
-                    d="M8 12C36 6 142 5 170 10C176 13 175 28 168 37C160 42 126 40 88 40C48 40 16 41 10 35C4 28 3 15 8 12Z"
-                    fill="#D1FF74"
-                  />
-                </svg>
+                <DoodleScribble color="#D1FF74" />
                 <span>{displayedLevel.name}</span>
+                <DoodleBurst color="#1A1A1A" width={18} height={18} />
               </div>
 
               <p key={`sub-${displayedLevel.level}`} className="fig-level-card__subtitle">

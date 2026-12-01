@@ -19,21 +19,21 @@ export const AREAS: Area[] = [
     id: 'relaciones',
     name: 'Relaciones',
     description: 'Tus vínculos en los ámbitos de pareja, familia, amistades y trabajo.',
-    color: '#D2B3FF',
+    color: '#FFB273',
     icon: 'chat-bubbles',
   },
   {
     id: 'bienestar',
     name: 'Bienestar',
     description: 'Aspectos sobre tu salud física y mental, tiempo libre y desarrollo personal.',
-    color: '#D2B3FF',
+    color: '#3D9AFF',
     icon: 'heart',
   },
   {
     id: 'finanzas',
     name: 'Finanzas',
     description: 'Gestión de tus ingresos económicos, gastos, ahorros e inversiones.',
-    color: '#D2B3FF',
+    color: '#FF7973',
     icon: 'coin',
   },
 ];
@@ -49,7 +49,7 @@ export function buildAllAreas(customCategories: UserCategory[] = []): Area[] {
         description:
           cat.description?.trim() ||
           `Objetivos y hábitos conscientes personalizados para tu área de ${cat.name}.`,
-        color: cat.color || '#9664F4',
+        color: cat.color || '#73BEFF',
         icon: cat.icon || 'sparkle-star',
         isCustom: true,
         categoryId: cat.id,

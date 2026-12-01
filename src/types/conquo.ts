@@ -4,6 +4,35 @@ export type BuiltinAreaLabel = 'Relaciones' | 'Bienestar' | 'Finanzas';
 export type AreaSlug = BuiltinAreaSlug | (string & {});
 export type AreaLabel = BuiltinAreaLabel | (string & {});
 
+/** Paleta Primaria y Secundaria Oficial — Manual de Marca Conquo v1.0 (Págs. 19 y 21) */
+export const CONQUO_BRAND_PALETTE = {
+  coreBlack: '#1A1A1A',
+  limeLift: '#D1FF74',
+  lavenderFlow: '#D2B3FF',
+  greyCalm: '#F2F2F2',
+  white: '#FFFFFF',
+  yellowGlow: '#FFF073',
+  orangePulse: '#FFB273',
+  coralKick: '#FF7973',
+  pinkDrift: '#FF8DB2',
+  blueDrive: '#3D9AFF',
+  skyRipple: '#73BEFF',
+  aquaBreeze: '#73EAFF',
+  mintFlash: '#73FFB6',
+} as const;
+
+export const CONQUO_CATEGORY_COLOR_OPTIONS: readonly { hex: string; name: string }[] = [
+  { hex: CONQUO_BRAND_PALETTE.lavenderFlow, name: 'Lavender Flow' },
+  { hex: CONQUO_BRAND_PALETTE.blueDrive, name: 'Blue Drive' },
+  { hex: CONQUO_BRAND_PALETTE.skyRipple, name: 'Sky Ripple' },
+  { hex: CONQUO_BRAND_PALETTE.aquaBreeze, name: 'Aqua Breeze' },
+  { hex: CONQUO_BRAND_PALETTE.mintFlash, name: 'Mint Flash' },
+  { hex: CONQUO_BRAND_PALETTE.yellowGlow, name: 'Yellow Glow' },
+  { hex: CONQUO_BRAND_PALETTE.orangePulse, name: 'Orange Pulse' },
+  { hex: CONQUO_BRAND_PALETTE.coralKick, name: 'Coral Kick' },
+  { hex: CONQUO_BRAND_PALETTE.pinkDrift, name: 'Pink Drift' },
+];
+
 export interface UserCategory {
   id: string;
   user_id: string;

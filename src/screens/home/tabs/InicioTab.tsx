@@ -118,6 +118,18 @@ function AreaCircleCard({
         className="area-card__circle area-card__circle-btn"
         onClick={() => onSelect(area.id as AreaSlug)}
       >
+        <div className="area-card__desktop-top" aria-hidden="true">
+          <span
+            className="area-card__desktop-icon"
+            style={{ backgroundColor: area.color || '#D2B3FF' }}
+          >
+            <Icon name={area.icon || getAreaIcon(area.id as AreaSlug)} size={18} />
+          </span>
+          <span className="area-card__desktop-tag">
+            {area.isCustom ? 'Categoría propia' : 'Pilar esencial'}
+          </span>
+        </div>
+
         <div className="area-card__name-wrap">
           <svg
             className="area-card__brush"
@@ -144,9 +156,12 @@ function AreaCircleCard({
           }}
         />
 
-        <span className="area-card__arrow" aria-hidden="true">
-          <Icon name="arrow-forward" size={18} />
-        </span>
+        <div className="area-card__cta-row" aria-hidden="true">
+          <span className="area-card__cta-label">Crear objetivo</span>
+          <span className="area-card__arrow">
+            <Icon name="arrow-forward" size={18} />
+          </span>
+        </div>
       </button>
     </div>
   );
@@ -325,13 +340,22 @@ function AreaCategoryCarousel({
                 className="area-card__circle area-card__circle-btn area-card__circle-btn--add"
                 onClick={onOpenCreateCategory}
               >
-                <span className="area-card__plus-circle" aria-hidden="true">
-                  <Icon name="plus" size={26} />
-                </span>
+                <div className="area-card__add-head">
+                  <span className="area-card__plus-circle" aria-hidden="true">
+                    <Icon name="plus" size={24} />
+                  </span>
+                  <span className="area-card__desktop-tag">A tu medida</span>
+                </div>
                 <span className="area-card__name">Nueva categoría</span>
                 <p className="area-card__desc">
                   Creá un <strong>área personalizada</strong> para tus próximos objetivos y hábitos.
                 </p>
+                <div className="area-card__cta-row area-card__cta-row--add" aria-hidden="true">
+                  <span className="area-card__cta-label">Crear con +</span>
+                  <span className="area-card__arrow">
+                    <Icon name="arrow-forward" size={18} />
+                  </span>
+                </div>
               </button>
             </div>
           )}
@@ -757,10 +781,10 @@ export function InicioTab({
 
       <div className="fig-rings-card__content">
         <svg className="fig-rings-svg" viewBox="0 0 116 116" aria-hidden="true">
-          <circle cx="58" cy="58" r="50" fill="#EFEFEF" />
-          <circle cx="58" cy="58" r={rOuter} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
-          <circle cx="58" cy="58" r={rMid} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
-          <circle cx="58" cy="58" r={rInner} fill="none" stroke="#E7E7E7" strokeWidth="5.8" />
+          <circle cx="58" cy="58" r="50" fill="var(--grey-calm, #F2F2F2)" />
+          <circle cx="58" cy="58" r={rOuter} fill="none" stroke="#E5E5E5" strokeWidth="5.8" />
+          <circle cx="58" cy="58" r={rMid} fill="none" stroke="#E5E5E5" strokeWidth="5.8" />
+          <circle cx="58" cy="58" r={rInner} fill="none" stroke="#E5E5E5" strokeWidth="5.8" />
 
           <g transform="rotate(-90 58 58)">
             <circle
@@ -769,7 +793,7 @@ export function InicioTab({
               cy="58"
               r={rOuter}
               fill="none"
-              stroke="#3598FF"
+              stroke="var(--blue-drive, #3D9AFF)"
               strokeWidth="5.8"
               strokeLinecap="round"
               strokeDasharray={dash(rOuter, areaRingStats.bienestar)}
@@ -780,7 +804,7 @@ export function InicioTab({
               cy="58"
               r={rMid}
               fill="none"
-              stroke="#FFAE5C"
+              stroke="var(--orange-pulse, #FFB273)"
               strokeWidth="5.8"
               strokeLinecap="round"
               strokeDasharray={dash(rMid, areaRingStats.relaciones)}
@@ -791,7 +815,7 @@ export function InicioTab({
               cy="58"
               r={rInner}
               fill="none"
-              stroke="#FF786C"
+              stroke="var(--coral-kick, #FF7973)"
               strokeWidth="5.8"
               strokeLinecap="round"
               strokeDasharray={dash(rInner, areaRingStats.finanzas)}
@@ -906,7 +930,7 @@ export function InicioTab({
       <div className="inicio-tab">
         {draftBanner}
 
-        <div style={{ width: '100%', padding: '0 20px', display: 'flex', flexDirection: 'column', gap: '18px', maxWidth: '720px' }}>
+        <div className="inicio-empty-top-stack">
           {tasksSection}
           {hasAreaTasks && ringsCardSection}
         </div>

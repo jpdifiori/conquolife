@@ -260,27 +260,27 @@
 
 .conquo-task-card__area-pill {
   font-family: var(--font-poppins);
-  font-weight: 600;
+  font-weight: 700;
   font-size: 10.5px;
-  padding: 2px 8px;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: #F3ECFF;
-  color: #5D33A8;
+  background: var(--lavender-flow, #D2B3FF);
+  color: var(--core-black, #1A1A1A);
 }
 
 .conquo-task-card__area-pill--bienestar {
-  background: #E8F4FF;
-  color: #1C6ED6;
+  background: var(--sky-ripple, #73BEFF);
+  color: var(--core-black, #1A1A1A);
 }
 
 .conquo-task-card__area-pill--finanzas {
-  background: #FFF0EE;
-  color: #D64937;
+  background: var(--coral-kick, #FF7973);
+  color: var(--core-black, #1A1A1A);
 }
 
 .conquo-task-card__area-pill--relaciones {
-  background: #FFF4E6;
-  color: #C47118;
+  background: var(--orange-pulse, #FFB273);
+  color: var(--core-black, #1A1A1A);
 }
 
 .conquo-task-card__xp {

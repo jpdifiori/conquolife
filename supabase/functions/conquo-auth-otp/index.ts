@@ -9,8 +9,8 @@ const CORS_HEADERS = {
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const SENDER = { name: 'Conquo', email: 'team@finaply.com' };
 const CONQUO_APP_URL = 'https://www.conquo.app';
-const CONQUO_LOGO_DARK_URL = 'https://www.conquo.app/images/conquo-logo-dark.png?v=2';
-const CONQUO_LOGO_LIGHT_URL = 'https://www.conquo.app/images/conquo-logo-light.png?v=2';
+const CONQUO_LOGO_DARK_URL = 'https://www.conquo.app/images/conquo-logo-dark.png?v=3';
+const CONQUO_LOGO_LIGHT_URL = 'https://www.conquo.app/images/conquo-logo-light.png?v=3';
 const MAX_OTP_ATTEMPTS = 5;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -289,25 +289,27 @@ function buildWelcomeEmailHtml(params: {
         <!-- CONTENEDOR PRINCIPAL -->
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background-color:#FFFFFF;border-radius:32px;border:2px solid #1A1A1A;overflow:hidden;box-shadow:0 14px 0 #1A1A1A;">
 
-          <!-- 1. HERO VIBRANTE (Violeta eléctrico + Lima neón + Logo oficial conquo) -->
+          <!-- 0. CABECERA BLANCA OFICIAL — Imagotipo Primario a Color sobre Blanco (Manual Pág. 15) -->
           <tr>
-            <td align="center" style="background-color:#240E4D;background-image:linear-gradient(145deg,#140B29 0%,#6B24E6 56%,#1A1A1A 100%);padding:42px 28px 38px;border-bottom:2px solid #1A1A1A;">
+            <td align="center" style="background-color:#FFFFFF;padding:24px 28px 20px;border-bottom:2px solid #1A1A1A;">
+              <img
+                src="${CONQUO_LOGO_DARK_URL}"
+                width="216"
+                height="55"
+                alt="Conquo"
+                style="display:block;width:216px;height:auto;margin:0 auto;border:0;"
+              />
+            </td>
+          </tr>
+
+          <!-- 1. HERO CORE BLACK + LIME LIFT + LAVENDER FLOW (Manual Págs. 6, 7 y 20) -->
+          <tr>
+            <td align="center" style="background-color:#1A1A1A;padding:38px 28px 36px;border-bottom:2px solid #1A1A1A;">
               <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td align="center" style="padding-bottom:22px;">
-                    <img
-                      src="${CONQUO_LOGO_LIGHT_URL}"
-                      width="236"
-                      height="60"
-                      alt="Conquo"
-                      style="display:block;width:236px;height:auto;margin:0 auto;border:0;"
-                    />
-                  </td>
-                </tr>
-                <tr>
-                  <td align="center" style="padding-bottom:18px;">
+                  <td align="center" style="padding-bottom:16px;">
                     <span style="display:inline-block;background-color:#D1FF74;color:#1A1A1A;font-size:11px;font-weight:800;letter-spacing:1.2px;padding:6px 16px;border-radius:999px;">
-                      ✦ CUENTA CREADA · NIVEL 1 DESPERTAR
+                      ✦ SALÍ DEL PILOTO AUTOMÁTICO · NIVEL 1 DESPERTAR
                     </span>
                   </td>
                 </tr>
@@ -317,8 +319,13 @@ function buildWelcomeEmailHtml(params: {
                   </td>
                 </tr>
                 <tr>
-                  <td align="center" style="font-size:15px;line-height:24px;color:#EFE7FF;max-width:440px;padding-bottom:28px;">
-                    Acabás de abrir tu <strong>sistema de acción consciente</strong>. A partir de hoy, tus metas dejan de ser deseos sueltos y se transforman en hábitos vivos, flexibles y diseñados a tu medida.
+                  <td align="center" style="font-size:15px;line-height:24px;color:#F2F2F2;max-width:440px;padding-bottom:14px;">
+                    <strong>Conquo hace foco. Escucha. Acompaña. Impulsa.</strong> A partir de hoy, tus metas dejan de ser deseos sueltos y se transforman en acción consciente diaria.
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="font-size:12.5px;font-weight:700;letter-spacing:0.6px;color:#D2B3FF;padding-bottom:26px;">
+                    WIN THE DAY, EVERY DAY &nbsp;·&nbsp; SISTEMA SOBRE MOTIVACIÓN
                   </td>
                 </tr>
                 <tr>
@@ -326,7 +333,7 @@ function buildWelcomeEmailHtml(params: {
                     <a
                       href="${CONQUO_APP_URL}/?screen=login"
                       target="_blank"
-                      style="display:inline-block;background-color:#D1FF74;color:#1A1A1A;font-size:15px;font-weight:800;text-decoration:none;padding:16px 34px;border-radius:999px;border:2px solid #1A1A1A;"
+                      style="display:inline-block;background-color:#D1FF74;color:#1A1A1A;font-size:15px;font-weight:800;text-decoration:none;padding:16px 34px;border-radius:999px;border:2px solid #D1FF74;"
                     >
                       Entrar a mi espacio Conquo &rarr;
                     </a>
@@ -336,7 +343,7 @@ function buildWelcomeEmailHtml(params: {
             </td>
           </tr>
 
-          <!-- 2. CINTA ELÉCTRICA LIMA -->
+          <!-- 2. CINTA LIME LIFT + CORE BLACK (WCAG VÁLIDO Pág. 20) -->
           <tr>
             <td align="center" style="background-color:#D1FF74;padding:11px 18px;border-bottom:2px solid #1A1A1A;font-size:11px;font-weight:800;letter-spacing:0.8px;color:#1A1A1A;">
               RELACIONES &nbsp;✦&nbsp; BIENESTAR &nbsp;✦&nbsp; FINANZAS &nbsp;✦&nbsp; + TUS CATEGORÍAS
@@ -347,7 +354,7 @@ function buildWelcomeEmailHtml(params: {
           <tr>
             <td style="padding:34px 26px 18px;background-color:#FFFFFF;">
               <div style="text-align:center;margin-bottom:24px;">
-                <span style="display:inline-block;background-color:#F3E8FF;color:#6B24E6;font-size:11px;font-weight:800;letter-spacing:1px;padding:5px 14px;border-radius:999px;margin-bottom:8px;">
+                <span style="display:inline-block;background-color:#D2B3FF;color:#1A1A1A;font-size:11px;font-weight:800;letter-spacing:1px;padding:5px 14px;border-radius:999px;margin-bottom:8px;">
                   TU HOJA DE RUTA
                 </span>
                 <h2 style="margin:6px 0 0;font-size:22px;font-weight:800;line-height:30px;color:#1A1A1A;">
@@ -356,10 +363,10 @@ function buildWelcomeEmailHtml(params: {
               </div>
 
               <!-- Paso 1 -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF6FF;border:1.5px solid #E4D0FF;border-radius:20px;padding:16px;margin-bottom:12px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FAF6FF;border:1.5px solid #D2B3FF;border-radius:20px;padding:16px;margin-bottom:12px;">
                 <tr>
                   <td width="44" valign="top">
-                    <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#7A2DF6;color:#FFFFFF;font-weight:800;font-size:14px;">
+                    <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#D2B3FF;color:#1A1A1A;font-weight:800;font-size:14px;">
                       1
                     </div>
                   </td>
@@ -368,14 +375,14 @@ function buildWelcomeEmailHtml(params: {
                       Elegí un área o creá las tuyas con <span style="background-color:#1A1A1A;color:#D1FF74;padding:1px 7px;border-radius:999px;font-size:12px;">+</span>
                     </div>
                     <div style="font-size:13.5px;line-height:20px;color:#4E4466;">
-                      Empezá por <strong>Relaciones</strong>, <strong>Bienestar</strong> o <strong>Finanzas</strong>, o sumá categorías propias como <em>Carrera</em>, <em>Estudios</em> o <em>Proyectos</em> con ícono y color a elección.
+                      Empezá por <strong>Relaciones</strong>, <strong>Bienestar</strong> o <strong>Finanzas</strong>, o sumá categorías propias como <em>Carrera</em>, <em>Estudios</em> o <em>Proyectos</em> con los 9 colores oficiales de Conquo.
                     </div>
                   </td>
                 </tr>
               </table>
 
               <!-- Paso 2 -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FFE8;border:1.5px solid #CBEF7A;border-radius:20px;padding:16px;margin-bottom:12px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FFE8;border:1.5px solid #D1FF74;border-radius:20px;padding:16px;margin-bottom:12px;">
                 <tr>
                   <td width="44" valign="top">
                     <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#1A1A1A;color:#D1FF74;font-weight:800;font-size:14px;">
@@ -394,10 +401,10 @@ function buildWelcomeEmailHtml(params: {
               </table>
 
               <!-- Paso 3 -->
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFF4F2;border:1.5px solid #FFD0CA;border-radius:20px;padding:16px;margin-bottom:8px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#FFF4F2;border:1.5px solid #FF7973;border-radius:20px;padding:16px;margin-bottom:8px;">
                 <tr>
                   <td width="44" valign="top">
-                    <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#FF786C;color:#1A1A1A;font-weight:800;font-size:14px;">
+                    <div style="width:34px;height:34px;line-height:34px;text-align:center;border-radius:50%;background-color:#FF7973;color:#1A1A1A;font-weight:800;font-size:14px;">
                       3
                     </div>
                   </td>
@@ -435,24 +442,24 @@ function buildWelcomeEmailHtml(params: {
             </td>
           </tr>
 
-          <!-- 5. PIE DE CORREO -->
+          <!-- 5. PIE DE CORREO CORE BLACK + NEGATIVO BLANCO OFICIAL (Manual Págs. 15 y 37) -->
           <tr>
-            <td align="center" style="background-color:#FAF7FF;border-top:1px solid #EBE2FA;padding:24px 26px;font-size:12px;line-height:19px;color:#6E6385;">
-              <div style="margin-bottom:12px;">
+            <td align="center" style="background-color:#1A1A1A;border-top:1px solid #333333;padding:26px 26px;font-size:12px;line-height:19px;color:#F2F2F2;">
+              <div style="margin-bottom:14px;">
                 <img
-                  src="${CONQUO_LOGO_DARK_URL}"
-                  width="138"
+                  src="${CONQUO_LOGO_LIGHT_URL}"
+                  width="136"
                   height="35"
                   alt="Conquo"
-                  style="display:block;width:138px;height:auto;margin:0 auto;border:0;"
+                  style="display:block;width:136px;height:auto;margin:0 auto;border:0;"
                 />
               </div>
-              <div style="margin-bottom:6px;">
-                Cuenta registrada con <strong>${safeEmail}</strong> · ${escapeHtml(loginHint)}
+              <div style="margin-bottom:6px;color:#D2B3FF;">
+                Cuenta registrada con <strong style="color:#FFFFFF;">${safeEmail}</strong> · ${escapeHtml(loginHint)}
               </div>
-              <div>
-                <a href="${CONQUO_APP_URL}" style="color:#6B24E6;font-weight:700;text-decoration:none;">www.conquo.app</a>
-                &nbsp;·&nbsp; Conquo — Tu sistema de acción consciente
+              <div style="color:#BDBDBD;">
+                <a href="${CONQUO_APP_URL}" style="color:#D1FF74;font-weight:700;text-decoration:none;">www.conquo.app</a>
+                &nbsp;·&nbsp; Conquo — Sistema de acción consciente
               </div>
             </td>
           </tr>

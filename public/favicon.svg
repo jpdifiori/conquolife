@@ -1,12 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 276 276" width="276" height="276" fill="none">
-  <style>
-    .tab-dark-edge { stroke: none; }
-    @media (prefers-color-scheme: dark) {
-      .tab-dark-edge { stroke: rgba(255, 255, 255, 0.24); stroke-width: 4; }
-    }
-  </style>
-  <circle cx="138" cy="138" r="138" fill="#1A1A1A" />
-  <circle class="tab-dark-edge" cx="138" cy="138" r="136" fill="none" />
-  <circle cx="138" cy="138" r="98" fill="#D1FF74" />
-  <circle cx="138" cy="138" r="58" fill="#1A1A1A" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 150 150" width="150" height="150" fill="none">
+  <circle cx="75" cy="75" r="75" fill="#1A1A1A" />
+  <circle cx="75" cy="75" r="37.5" fill="#D1FF74" />
+  <circle cx="75" cy="75" r="25.5" fill="#1A1A1A" />
 </svg>
