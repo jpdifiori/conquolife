@@ -734,19 +734,57 @@ export interface TaskCreatorLaunchConfig {
   editingTask?: ConquoTask | null;
 }
 
+/** Resolves canonical local YYYY-MM-DD completion date for a completed task */
+export function getTaskCompletedDateStr(task: ConquoTask): string | null {
+  if (task.status !== 'completed') return null;
+  if (task.completed_date && task.completed_date.length >= 10) {
+    return task.completed_date.slice(0, 10);
+  }
+  if (task.completed_at) {
+    const parsed = new Date(task.completed_at);
+    if (!Number.isNaN(parsed.getTime())) {
+      return getLocalDateStr(parsed);
+    }
+  }
+  return null;
+}
+
+/**
+ * Centralized active-list rule for Tasks across Inicio, Objetivos, Desafíos & Tareas:
+ * - Pending and paused tasks remain in management lists.
+ * - Completed tasks remain visible ONLY on the day they were completed (`completedDay === todayDateStr`)
+ *   and disappear automatically from active lists starting the next day.
+ */
+export function isTaskVisibleInActiveList(
+  task: ConquoTask,
+  todayDateStr: string = getLocalDateStr()
+): boolean {
+  if (task.status !== 'completed') return true;
+  const completedDay = getTaskCompletedDateStr(task);
+  return Boolean(completedDay && completedDay === todayDateStr);
+}
+
 /**
  * Visibility rule in Inicio:
  * - Paused tasks do not clutter Inicio.
- * - Dated tasks (`due_date !== null`) appear ONLY on that exact `selectedDate`.
- * - Undated tasks (`due_date === null`) appear every day while pending (and on the day they were completed).
+ * - Completed tasks stay visible ONLY during the day they were completed, disappearing the next day.
+ * - Dated pending tasks (`due_date !== null`) appear on that exact `selectedDate`.
+ * - Undated pending tasks (`due_date === null`) appear every day until completed.
  */
-export function isTaskVisibleOnInicioDate(task: ConquoTask, selectedDate: string): boolean {
+export function isTaskVisibleOnInicioDate(
+  task: ConquoTask,
+  selectedDate: string,
+  todayDateStr: string = getLocalDateStr()
+): boolean {
   if (task.status === 'paused') return false;
+  if (task.status === 'completed') {
+    const completedDay = getTaskCompletedDateStr(task);
+    return Boolean(completedDay && completedDay === todayDateStr && completedDay === selectedDate);
+  }
   if (task.due_date) {
     return task.due_date.slice(0, 10) === selectedDate;
   }
-  if (task.status === 'pending') return true;
-  return Boolean(task.completed_date && task.completed_date.slice(0, 10) === selectedDate);
+  return true;
 }
 
 /** Checks whether a non-paused task belongs to the `[mondayStr, sundayStr]` weekly window */
@@ -756,13 +794,15 @@ export function isTaskInWeeklyWindow(
   sundayStr: string
 ): boolean {
   if (task.status === 'paused') return false;
+  if (task.status === 'completed') {
+    const cDate = getTaskCompletedDateStr(task);
+    return Boolean(cDate && cDate >= mondayStr && cDate <= sundayStr);
+  }
   if (task.due_date) {
     const d = task.due_date.slice(0, 10);
     return d >= mondayStr && d <= sundayStr;
   }
-  if (task.status === 'pending') return true;
-  const cDate = task.completed_date?.slice(0, 10);
-  return Boolean(cDate && cDate >= mondayStr && cDate <= sundayStr);
+  return true;
 }
 
 /** Centralized weekly progress percentage for an Area (combines Challenge Habits + Area Tasks) */

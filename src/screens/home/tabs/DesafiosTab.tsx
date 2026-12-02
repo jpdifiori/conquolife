@@ -21,6 +21,7 @@ import {
   getAreaLabel,
   getLocalDateStr,
   getWeekRangeForDate,
+  isTaskVisibleInActiveList,
   resolveObjectiveDisplayTitle,
   type Activity,
   type ActivityLog,
@@ -269,17 +270,24 @@ export function DesafiosTab({
     void animateElementClose(gradBackdropRef.current, () => setShowGraduateSheet(false));
   }, []);
 
+  const todayStr = getLocalDateStr();
+  const activeListTasks = useMemo(
+    () => tasks.filter(t => isTaskVisibleInActiveList(t, todayStr)),
+    [tasks, todayStr]
+  );
+
   const visibleChallenges =
     filter === 'all' ? challenges : challenges.filter(c => c.area === filter);
   const visibleObjectives =
     filter === 'all' ? allObjectives : allObjectives.filter(o => o.area === filter);
   const visibleTasks = useMemo(() => {
-    return tasks.filter(t => {
+    const source = taskStatusFilter === 'completed' ? tasks : activeListTasks;
+    return source.filter(t => {
       if (filter !== 'all' && t.area !== filter) return false;
       if (taskStatusFilter !== 'all' && t.status !== taskStatusFilter) return false;
       return true;
     });
-  }, [tasks, filter, taskStatusFilter]);
+  }, [tasks, activeListTasks, filter, taskStatusFilter]);
 
   const selectedChallenge = challenges.find(c => c.id === selectedChallengeId) || null;
   const selectedObjective = allObjectives.find(o => o.id === selectedObjectiveId) || null;
@@ -648,9 +656,9 @@ export function DesafiosTab({
             )}
           </div>
 
-          {tasks.some(t => t.objective_id === selectedObjective.id) ? (
+          {activeListTasks.some(t => t.objective_id === selectedObjective.id) ? (
             <div className="conquo-task-list">
-              {tasks
+              {activeListTasks
                 .filter(t => t.objective_id === selectedObjective.id)
                 .map(task => (
                   <TaskCardItem
@@ -1026,9 +1034,9 @@ export function DesafiosTab({
             )}
           </div>
 
-          {tasks.some(t => t.challenge_id === selectedChallenge.id) ? (
+          {activeListTasks.some(t => t.challenge_id === selectedChallenge.id) ? (
             <div className="conquo-task-list">
-              {tasks
+              {activeListTasks
                 .filter(t => t.challenge_id === selectedChallenge.id)
                 .map(task => (
                   <TaskCardItem
@@ -1325,7 +1333,7 @@ export function DesafiosTab({
           onClick={() => setViewMode('tasks')}
         >
           <span>Tareas</span>
-          <span className="fig-entity-mode-count">{tasks.length}</span>
+          <span className="fig-entity-mode-count">{activeListTasks.length}</span>
         </button>
       </div>
 
@@ -1566,7 +1574,7 @@ export function DesafiosTab({
             <div className="task-status-chips" role="group" aria-label="Filtrar estado de tareas">
               {(
                 [
-                  { id: 'all', label: `Todas (${tasks.length})` },
+                  { id: 'all', label: `Todas (${activeListTasks.length})` },
                   {
                     id: 'pending',
                     label: `Pendientes (${tasks.filter(t => t.status === 'pending').length})`,

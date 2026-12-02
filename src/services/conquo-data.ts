@@ -1115,6 +1115,11 @@ export async function updateTaskFields(
     payload.paused_until = null;
     payload.completed_date = null;
     payload.completed_at = null;
+  } else if (updates.status === 'completed') {
+    payload.pause_start = null;
+    payload.paused_until = null;
+    payload.completed_date = getLocalDateStr();
+    payload.completed_at = new Date().toISOString();
   }
 
   const { data, error } = await conquoDb()

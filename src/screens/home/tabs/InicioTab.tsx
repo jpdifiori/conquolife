@@ -21,6 +21,7 @@ import {
   getDiaryNoteDateStr,
   getLocalDateStr,
   getWeekRangeForDate,
+  isTaskVisibleInActiveList,
   isTaskVisibleOnInicioDate,
   parseLocalDate,
   resolveObjectiveDisplayTitle,
@@ -555,8 +556,13 @@ export function InicioTab({
   );
 
   const visibleInicioTasks = useMemo(
-    () => tasks.filter(t => isTaskVisibleOnInicioDate(t, selectedDate)),
-    [tasks, selectedDate]
+    () => tasks.filter(t => isTaskVisibleOnInicioDate(t, selectedDate, todayStr)),
+    [tasks, selectedDate, todayStr]
+  );
+
+  const activeTasksCount = useMemo(
+    () => tasks.filter(t => isTaskVisibleInActiveList(t, todayStr)).length,
+    [tasks, todayStr]
   );
 
   const areaRingStats = useMemo(
@@ -886,7 +892,7 @@ export function InicioTab({
             className="conquo-tasks-block__link"
             onClick={onOpenTasksTab}
           >
-            Ver todas ({tasks.length}) →
+            Ver todas ({activeTasksCount}) →
           </button>
         )}
       </div>

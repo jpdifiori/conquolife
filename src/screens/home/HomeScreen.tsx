@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { TopBar } from '../../components/TopBar';
 import { WeekCalendar } from '../../components/WeekCalendar';
 import { BottomNav, type TabId } from '../../components/BottomNav';
@@ -122,6 +122,32 @@ export function HomeScreen({
   const [activeTab, setActiveTab] = useState<TabId>(getInitialTab);
   const [tabDir, setTabDir] = useState<'forward' | 'backward'>('forward');
   const [selectedDate, setSelectedDate] = useState<string>(getLocalDateStr);
+  const lastTodayRef = useRef<string>(getLocalDateStr());
+
+  // Automatically advance `selectedDate` across midnight or when waking the app/PWA the next day
+  useEffect(() => {
+    const syncTodayRollover = () => {
+      const nextToday = getLocalDateStr();
+      if (nextToday !== lastTodayRef.current) {
+        const previousToday = lastTodayRef.current;
+        lastTodayRef.current = nextToday;
+        setSelectedDate(prev => (prev === previousToday ? nextToday : prev));
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncTodayRollover();
+    };
+    window.addEventListener('focus', syncTodayRollover);
+    document.addEventListener('visibilitychange', onVisibility);
+    const intervalId = window.setInterval(syncTodayRollover, 60_000);
+
+    return () => {
+      window.removeEventListener('focus', syncTodayRollover);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(intervalId);
+    };
+  }, []);
   const [showProfile, setShowProfile] = useState<boolean>(getInitialProfileOpen);
   const [desktopConquiOpen, setDesktopConquiOpen] = useState<boolean>(() => Boolean(isWideDesktop));
 
@@ -827,8 +853,7 @@ export function HomeScreen({
     async (task: ConquoTask) => {
       if (!userId || task.status === 'paused') return;
       const currentlyCompleted = task.status === 'completed';
-      const today = getLocalDateStr();
-      const compDate = selectedDate > today ? today : selectedDate;
+      const compDate = getLocalDateStr();
 
       setTasks(prev =>
         prev.map(t =>
@@ -857,7 +882,7 @@ export function HomeScreen({
         pushToast('¡Tarea completada! Sumaste +25 XP ⚡');
       }
     },
-    [userId, selectedDate, applyGamificationUpdate, pushToast]
+    [userId, applyGamificationUpdate, pushToast]
   );
 
   const handlePauseOrResumeTask = useCallback(
