@@ -1,4 +1,11 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import {
+  CONQUO_APP_URL,
+  CONQUO_LOGO_DARK_URL,
+  CONQUO_LOGO_LIGHT_URL,
+  escapeHtml,
+  sendBrevoTransactionalEmail,
+} from '../_shared/brevo.ts';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -6,67 +13,8 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
-const SENDER = { name: 'Conquo', email: 'team@finaply.com' };
-const CONQUO_APP_URL = 'https://www.conquo.app';
-const CONQUO_LOGO_DARK_URL = 'https://www.conquo.app/images/conquo-logo-dark.png?v=3';
-const CONQUO_LOGO_LIGHT_URL = 'https://www.conquo.app/images/conquo-logo-light.png?v=3';
 const MAX_OTP_ATTEMPTS = 5;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-async function sendBrevoTransactionalEmail(params: {
-  toEmail: string;
-  toName?: string;
-  subject: string;
-  html: string;
-  text: string;
-}): Promise<{ ok: boolean; status: number; errorText?: string }> {
-  const brevoKey = (Deno.env.get('BREVO_API_KEY') || '')
-    .trim()
-    .replace(/^["']|["']$/g, '');
-
-  if (!brevoKey) {
-    console.error('[conquo-auth-otp] Missing BREVO_API_KEY secret');
-    return { ok: false, status: 500, errorText: 'Missing BREVO_API_KEY' };
-  }
-
-  const recipient = params.toName?.trim()
-    ? { email: params.toEmail, name: params.toName.trim() }
-    : { email: params.toEmail };
-
-  const res = await fetch(BREVO_API_URL, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-      'api-key': brevoKey,
-    },
-    body: JSON.stringify({
-      sender: SENDER,
-      to: [recipient],
-      subject: params.subject,
-      htmlContent: params.html,
-      textContent: params.text,
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    console.error('[conquo-auth-otp] Brevo error:', res.status, errText);
-    return { ok: false, status: res.status, errorText: errText };
-  }
-
-  return { ok: true, status: res.status };
-}
 
 async function sha256Hex(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);

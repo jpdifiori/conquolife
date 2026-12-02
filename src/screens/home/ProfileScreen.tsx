@@ -305,6 +305,9 @@ export function ProfileScreen({
   const [cfgNotifications, setCfgNotifications] = useState<boolean>(
     resolvedPrefs?.daily_reminders ?? true
   );
+  const [cfgWeeklySummary, setCfgWeeklySummary] = useState<boolean>(
+    resolvedPrefs?.weekly_summary ?? true
+  );
   const [cfgTone, setCfgTone] = useState<NonNullable<UserPreferences['conqui_tone']>>(
     resolvedPrefs?.conqui_tone || 'Adecuado'
   );
@@ -430,6 +433,7 @@ export function ProfileScreen({
 
   const openSettingsSheet = () => {
     setCfgNotifications(resolvedPrefs?.daily_reminders ?? true);
+    setCfgWeeklySummary(resolvedPrefs?.weekly_summary ?? true);
     setCfgTone(resolvedPrefs?.conqui_tone || 'Adecuado');
     setCfgSound(resolvedPrefs?.sound_effects ?? false);
     setCfgLanguage(resolvedPrefs?.native_language || 'Español');
@@ -506,6 +510,7 @@ export function ProfileScreen({
 
   const settingsDirty =
     cfgNotifications !== (resolvedPrefs?.daily_reminders ?? true) ||
+    cfgWeeklySummary !== (resolvedPrefs?.weekly_summary ?? true) ||
     cfgTone !== (resolvedPrefs?.conqui_tone || 'Adecuado') ||
     cfgSound !== (resolvedPrefs?.sound_effects ?? false) ||
     cfgLanguage !== (resolvedPrefs?.native_language || 'Español');
@@ -1288,7 +1293,7 @@ export function ProfileScreen({
                 const nextPrefs: UserPreferences = {
                   ...(resolvedPrefs || {}),
                   daily_reminders: cfgNotifications,
-                  weekly_summary: cfgNotifications,
+                  weekly_summary: cfgWeeklySummary,
                   conqui_tone: cfgTone,
                   sound_effects: cfgSound,
                   native_language: cfgLanguage,
@@ -1317,13 +1322,25 @@ export function ProfileScreen({
               <div className="profile-inline-stack">
                 <div className="profile-field-card">
                   <label htmlFor="cfg-notifications" className="profile-field-card__label">
-                    Notificaciones
+                    Mail matutino diario (07:30 hs)
                   </label>
                   <ConquoSwitch
                     id="cfg-notifications"
                     name="daily_reminders"
                     checked={cfgNotifications}
                     onChange={setCfgNotifications}
+                  />
+                </div>
+
+                <div className="profile-field-card">
+                  <label htmlFor="cfg-weekly-summary" className="profile-field-card__label">
+                    Resumen semanal (Lunes)
+                  </label>
+                  <ConquoSwitch
+                    id="cfg-weekly-summary"
+                    name="weekly_summary"
+                    checked={cfgWeeklySummary}
+                    onChange={setCfgWeeklySummary}
                   />
                 </div>
 
