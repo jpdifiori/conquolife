@@ -78,9 +78,9 @@ BEGIN
   v_next_xp := GREATEST(0, COALESCE(v_prev_xp, 0) + COALESCE(p_delta_xp, 0));
 
   v_level := CASE
-    WHEN v_next_xp >= 1500 THEN 4
-    WHEN v_next_xp >= 800 THEN 3
-    WHEN v_next_xp >= 300 THEN 2
+    WHEN v_next_xp >= 45000 THEN 4
+    WHEN v_next_xp >= 15000 THEN 3
+    WHEN v_next_xp >= 4500 THEN 2
     ELSE 1
   END;
 

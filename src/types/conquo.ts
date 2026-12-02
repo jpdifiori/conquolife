@@ -478,9 +478,9 @@ export interface LevelDefinition {
 
 export const GAMIFICATION_LEVELS: LevelDefinition[] = [
   { level: 1, name: 'Despertar', subtitle: 'Empieza a tomar conciencia', minXp: 0, iconKey: 'despertar' },
-  { level: 2, name: 'Constructor', subtitle: 'Empieza a actuar', minXp: 300, iconKey: 'constructor' },
-  { level: 3, name: 'Arquitecto', subtitle: 'Diseña su vida', minXp: 800, iconKey: 'arquitecto' },
-  { level: 4, name: 'Maestro', subtitle: 'Domina múltiples áreas', minXp: 1500, iconKey: 'maestro' },
+  { level: 2, name: 'Constructor', subtitle: 'Empieza a actuar', minXp: 4500, iconKey: 'constructor' },
+  { level: 3, name: 'Arquitecto', subtitle: 'Diseña su vida', minXp: 15000, iconKey: 'arquitecto' },
+  { level: 4, name: 'Maestro', subtitle: 'Domina múltiples áreas', minXp: 45000, iconKey: 'maestro' },
 ];
 
 export function resolveLevelFromXp(xp: number): LevelDefinition {

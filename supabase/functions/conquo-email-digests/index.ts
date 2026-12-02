@@ -103,19 +103,19 @@ function resolveLevelMeta(xp: number): {
   progressPct: number;
   xpToNext: number;
 } {
-  if (xp >= 1500) {
+  if (xp >= 45000) {
     return { level: 4, name: 'Maestro', nextName: null, progressPct: 100, xpToNext: 0 };
   }
-  if (xp >= 800) {
-    const pct = Math.min(100, Math.round(((xp - 800) / 700) * 100));
-    return { level: 3, name: 'Arquitecto', nextName: 'Maestro', progressPct: pct, xpToNext: 1500 - xp };
+  if (xp >= 15000) {
+    const pct = Math.min(100, Math.round(((xp - 15000) / 30000) * 100));
+    return { level: 3, name: 'Arquitecto', nextName: 'Maestro', progressPct: pct, xpToNext: 45000 - xp };
   }
-  if (xp >= 300) {
-    const pct = Math.min(100, Math.round(((xp - 300) / 500) * 100));
-    return { level: 2, name: 'Constructor', nextName: 'Arquitecto', progressPct: pct, xpToNext: 800 - xp };
+  if (xp >= 4500) {
+    const pct = Math.min(100, Math.round(((xp - 4500) / 10500) * 100));
+    return { level: 2, name: 'Constructor', nextName: 'Arquitecto', progressPct: pct, xpToNext: 15000 - xp };
   }
-  const pct = Math.min(100, Math.round((xp / 300) * 100));
-  return { level: 1, name: 'Explorador', nextName: 'Constructor', progressPct: pct, xpToNext: 300 - xp };
+  const pct = Math.min(100, Math.round((xp / 4500) * 100));
+  return { level: 1, name: 'Despertar', nextName: 'Constructor', progressPct: pct, xpToNext: 4500 - xp };
 }
 
 function isNonRoutableTestEmail(email: string): boolean {

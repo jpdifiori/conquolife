@@ -8,7 +8,11 @@ import {
   DoodleUnderline,
 } from '../../components/ConquoDoodles';
 import { InstallAppCta } from '../../components/InstallAppBanner';
-import { SUBSCRIPTION_BENEFITS, SUBSCRIPTION_PLANS } from '../../types/conquo';
+import {
+  GAMIFICATION_LEVELS,
+  SUBSCRIPTION_BENEFITS,
+  SUBSCRIPTION_PLANS,
+} from '../../types/conquo';
 import './LandingScreen.css';
 
 interface LandingScreenProps {
@@ -251,7 +255,7 @@ export const TESTIMONIALS_ROW_2: TestimonialItem[] = [
     initials: 'MH',
     avatarBg: '#9664F4',
     quote:
-      'Llegué a 1.500 XP y desbloqueé el nivel Maestro. Nunca pensé que una app de objetivos pudiera combinar tanta calidez visual con tanta claridad.',
+      'Llegué a 45.000 XP y desbloqueé el nivel Maestro. Nunca pensé que una app de objetivos pudiera combinar tanta calidez visual con tanta claridad.',
   },
 ];
 
@@ -743,22 +747,23 @@ export function LandingScreen({ onRegister, onLogin }: LandingScreenProps) {
                   hasta la maestría personal.
                 </p>
                 <div className="landing-levels-row">
-                  <div className="landing-level-pill active">
-                    <strong>1. Despertar</strong>
-                    <span>0 XP</span>
-                  </div>
-                  <div className="landing-level-pill">
-                    <strong>2. Constructor</strong>
-                    <span>300 XP</span>
-                  </div>
-                  <div className="landing-level-pill">
-                    <strong>3. Arquitecto</strong>
-                    <span>800 XP</span>
-                  </div>
-                  <div className="landing-level-pill landing-level-pill--lime">
-                    <strong>4. Maestro</strong>
-                    <span>1.500 XP</span>
-                  </div>
+                  {GAMIFICATION_LEVELS.map((lvl, idx) => (
+                    <div
+                      key={lvl.level}
+                      className={`landing-level-pill ${
+                        idx === 0
+                          ? 'active'
+                          : idx === GAMIFICATION_LEVELS.length - 1
+                            ? 'landing-level-pill--lime'
+                            : ''
+                      }`.trim()}
+                    >
+                      <strong>
+                        {lvl.level}. {lvl.name}
+                      </strong>
+                      <span>{lvl.minXp.toLocaleString('es-AR')} XP</span>
+                    </div>
+                  ))}
                 </div>
               </article>
             </div>

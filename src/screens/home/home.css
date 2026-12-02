@@ -3945,6 +3945,7 @@
 .fig-editor-body {
   align-items: stretch;
   gap: 12px;
+  padding-bottom: calc(116px + var(--sab));
 }
 
 .fig-editor-meta {
@@ -3982,17 +3983,31 @@
 
 .fig-editor-textarea {
   width: 100%;
-  flex: 1;
-  border: none;
-  padding: 6px 0;
+  height: auto;
+  flex: 0 0 auto;
+  field-sizing: content;
+  min-height: 124px;
+  min-block-size: 5lh;
+  max-block-size: 14lh;
+  overflow-y: auto;
+  border: 1.5px solid #EAE2FA;
+  border-radius: 16px;
+  background: #FAF8FF;
+  padding: 12px 14px;
   font-family: var(--font-noto-sans);
-  font-size: 14.5px;
-  line-height: 22px;
+  font-size: 16px;
+  line-height: 24px;
   color: #1A1A1A;
   outline: none;
   resize: none;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
   user-select: text;
   -webkit-user-select: text;
+}
+
+.fig-editor-textarea:focus {
+  background: #FFFFFF;
+  border-color: #B98DFF;
 }
 
 .fig-editor-tags-row {
@@ -4115,11 +4130,11 @@
 
 .fig-note-tags-input {
   width: 100%;
-  height: 38px;
+  height: 42px;
   border-radius: 12px;
   border: 1px solid #E6E6E6;
   padding: 0 12px;
-  font-size: 13.5px;
+  font-size: 16px;
   outline: none;
   user-select: text;
   -webkit-user-select: text;
