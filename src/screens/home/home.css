@@ -7525,6 +7525,12 @@ button.fig-act-week-check-col {
   flex-wrap: wrap;
 }
 
+.week-obj-filter-pill--scope {
+  border-color: #C9B2FA;
+  background: #F4EEFF;
+  color: #46238F;
+}
+
 .week-obj-filter-pill--unlinked {
   border-color: #F3D08A;
   background: #FFF9EC;

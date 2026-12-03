@@ -1119,23 +1119,18 @@
   }
 }
 
-/* Wide Workspace (>= 940px available width, e.g. wide screen or Conqui dock closed):
-   Side-by-side Bento Split: Hoy (6 cols) | Esta Semana (6 cols) */
+/* Wide Workspace (>= 940px available width):
+   Unified Agenda spans all 12 cols, and multi-objective cards use a roomy 2-col grid when >= 2 cards */
 @container workspace (min-width: 940px) {
   .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-hoy-section {
-    grid-column: 1 / span 6;
+    grid-column: 1 / -1;
   }
 
-  .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-semana-section {
-    grid-column: 7 / span 6;
-  }
-
-  .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-weekly-resources-card {
-    grid-column: 1 / span 6;
-  }
-
-  .app-container[data-layout="desktop"] .inicio-loaded-tab:has(> #inicio-weekly-resources-card) > #inicio-rings-card {
-    grid-column: 7 / span 6;
+  .app-container[data-layout="desktop"] #inicio-weekly-metrics:has(> .week-obj-metric-card + .week-obj-metric-card) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
   }
 }
 
