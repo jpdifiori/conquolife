@@ -12,7 +12,12 @@ import {
   INITIAL_BOOT_HASH,
   INITIAL_BOOT_SEARCH,
 } from '../lib/supabase';
-import type { ConquoUser, SubscriptionPlanId, UserPreferences } from '../types/conquo';
+import {
+  resolveUserTimeZone,
+  type ConquoUser,
+  type SubscriptionPlanId,
+  type UserPreferences,
+} from '../types/conquo';
 
 const USER_COLUMNS =
   'id, auth_id, email, first_name, last_name, avatar_url, gender, birth_date, city, country, subscription_plan, account_status, pause_duration, pause_reason, pause_start, paused_until, onboarding_completed_at, preferences';
@@ -155,10 +160,17 @@ export async function syncConquoUser(authUser: User): Promise<ConquoUser | null>
   const seed = extractGoogleProfileSeed(authUser);
 
   const existing = await findExistingConquoUser(authUser.id);
+  const detectedTz = resolveUserTimeZone(existing?.preferences);
   if (existing) {
-    // Enrich avatar from Google picture if user has none set yet
-    if (!existing.avatar_url && seed.avatarUrl) {
-      const updated = await updateConquoUserProfile(existing.id, { avatar_url: seed.avatarUrl });
+    const needsAvatar = !existing.avatar_url && Boolean(seed.avatarUrl);
+    const needsTz = !existing.preferences?.timezone && Boolean(detectedTz);
+    if (needsAvatar || needsTz) {
+      const updated = await updateConquoUserProfile(existing.id, {
+        ...(needsAvatar ? { avatar_url: seed.avatarUrl } : {}),
+        ...(needsTz
+          ? { preferences: { ...(existing.preferences || {}), timezone: detectedTz } }
+          : {}),
+      });
       if (updated) return updated;
     }
     await db

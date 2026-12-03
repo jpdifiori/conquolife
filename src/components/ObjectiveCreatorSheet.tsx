@@ -1,15 +1,24 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import {
+  detectObjectiveScheduleConflicts,
+  formatMetricNumber,
+  inferActivityDiscipline,
+} from '../lib/execution-engine';
 import { prefersReducedMotion, useChatStreamScroll, useSheetExit } from '../lib/motion';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../lib/speech';
 import { buildAllAreas } from '../data/areas';
 import {
   getAreaLabel,
   getAreaSubtopics,
+  getLocalDateStr,
   resolveObjectiveDisplayTitle,
+  type ActionKind,
+  type ActionLogMode,
   type AreaSlug,
   type Challenge,
+  type ConquoTask,
   type Objective,
   type ObjectiveDraftSession,
   type UserCategory,
@@ -21,14 +30,15 @@ import {
   type GeneratedChallengeDraft,
 } from '../services/conquo-data';
 import {
+  computeMissingCreatorFields,
   getObjectiveAgent,
   getSubtopicStarterIdeas,
   nextObjectiveQuestionWithConqui,
   refineChallengeDraftWithConqui,
   refineObjectiveStatementWithConqui,
   startObjectiveInterviewWithConqui,
-  TOTAL_INTERVIEW_QUESTIONS,
   type InterviewTurnItem,
+  type MissingCreatorField,
   type ObjectiveRefinementSuggestion,
 } from '../services/conqui-agent';
 import './ObjectiveCreatorSheet.css';
@@ -48,7 +58,7 @@ interface ObjectiveCreatorSheetProps {
   onOpenCreateCategory?: () => void;
   onDraftChanged?: (draft: ObjectiveDraftSession | null) => void;
   onClose: () => void;
-  onCreated: (challenge: Challenge) => void;
+  onCreated: (challenge: Challenge, createdTasks?: ConquoTask[]) => void;
 }
 
 type CreatorStep =
@@ -66,6 +76,10 @@ type ChallengeCreationMode = 'ai' | 'manual';
 interface ManualActivityInput {
   title: string;
   days_of_week: number[];
+  scheduled_time: string;
+  action_kind: ActionKind;
+  planned_quantity_str: string;
+  quantity_unit: string;
 }
 
 const CREATOR_STEP_ORDER: Record<CreatorStep, number> = {
@@ -78,10 +92,86 @@ const CREATOR_STEP_ORDER: Record<CreatorStep, number> = {
   ready: 4,
 };
 
+const FRONT_QUICK_CHIPS = ['Carrera', 'Fuerza', 'Alimentación', 'Ahorro', 'Vínculo', 'Hábito'];
+
 const CHALLENGE_FOCUS_CHIPS = [
-  'Sumar un hábito complementario 2 veces por semana',
-  'Subir un escalón gradual de constancia',
-  'Reforzar mis días más libres de la semana',
+  'Base de carrera 3 salidas por semana',
+  'Fuerza y estabilidad 2 sesiones semanales',
+  'Acordar pauta nutricional con profesional y probarla',
+];
+
+const DISCIPLINE_OPTIONS: {
+  kind: ActionKind;
+  label: string;
+  metricKey: string;
+  metricLabel: string;
+  defaultUnit: string;
+  logMode: ActionLogMode;
+}[] = [
+  {
+    kind: 'run',
+    label: 'Carrera (salidas / km)',
+    metricKey: 'carrera',
+    metricLabel: 'salidas',
+    defaultUnit: 'km',
+    logMode: 'distance_note',
+  },
+  {
+    kind: 'strength',
+    label: 'Fuerza (sesiones)',
+    metricKey: 'fuerza',
+    metricLabel: 'sesiones de fuerza',
+    defaultUnit: '',
+    logMode: 'check_note',
+  },
+  {
+    kind: 'nutrition',
+    label: 'Alimentación (pauta)',
+    metricKey: 'alimentacion',
+    metricLabel: 'pruebas de alimentación',
+    defaultUnit: '',
+    logMode: 'qualitative_note',
+  },
+  {
+    kind: 'walk',
+    label: 'Caminata',
+    metricKey: 'caminata',
+    metricLabel: 'caminatas',
+    defaultUnit: 'min',
+    logMode: 'quantity_note',
+  },
+  {
+    kind: 'hydration',
+    label: 'Hidratación',
+    metricKey: 'hidratacion',
+    metricLabel: 'registros de hidratación',
+    defaultUnit: '',
+    logMode: 'check_note',
+  },
+  {
+    kind: 'finance',
+    label: 'Finanzas',
+    metricKey: 'finanzas',
+    metricLabel: 'acciones financieras',
+    defaultUnit: '',
+    logMode: 'quantity_note',
+  },
+  {
+    kind: 'relationship',
+    label: 'Relaciones',
+    metricKey: 'relaciones',
+    metricLabel: 'espacios de vínculo',
+    defaultUnit: '',
+    logMode: 'qualitative_note',
+  },
+  {
+    kind: 'session',
+    label: 'Sesión general',
+    metricKey: 'sesiones',
+    metricLabel: 'sesiones',
+    defaultUnit: '',
+    logMode: 'check_note',
+  },
 ];
 
 interface ChatLogEntry {
@@ -93,22 +183,22 @@ interface ChatLogEntry {
   time: string;
 }
 
-const STEP_EMOJIS = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣'];
+const STEP_EMOJIS = ['1️⃣', '2️⃣', '3️⃣'];
 
 const DAY_PILLS = [
-  { day: 1, label: 'L' },
-  { day: 2, label: 'M' },
-  { day: 3, label: 'X' },
-  { day: 4, label: 'J' },
-  { day: 5, label: 'V' },
-  { day: 6, label: 'S' },
-  { day: 0, label: 'D' },
+  { day: 1, label: 'L', full: 'Lun' },
+  { day: 2, label: 'M', full: 'Mar' },
+  { day: 3, label: 'X', full: 'Mié' },
+  { day: 4, label: 'J', full: 'Jue' },
+  { day: 5, label: 'V', full: 'Vie' },
+  { day: 6, label: 'S', full: 'Sáb' },
+  { day: 0, label: 'D', full: 'Dom' },
 ];
 
 const QUICK_REFINE_CHIPS = [
   'Hacelo más liviano para empezar',
-  'Concentrá más en fines de semana',
-  'Hacelo un poco más desafiante',
+  'Mové las sesiones a martes, jueves y domingo',
+  'Dejá el volumen en km por definir',
 ];
 
 function nowTimeLabel(): string {
@@ -116,25 +206,32 @@ function nowTimeLabel(): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-/** IME-safe Enter check (`ime-safe-enter-submit`: handles Safari WebKit bug 165004 via keyCode 229) */
 function isImeComposing(e: React.KeyboardEvent): boolean {
   return e.nativeEvent.isComposing || e.keyCode === 229;
+}
+
+function parseOptionalNumeric(raw: string): number | null {
+  const t = raw.trim().replace(',', '.');
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
 function buildHydratedChatEntries(session?: ObjectiveDraftSession): ChatLogEntry[] {
   if (!session) return [];
   const t = nowTimeLabel();
   const entries: ChatLogEntry[] = [];
+  const turns = session.completedTurns || [];
+  const totalQ = Math.max(1, turns.length + (session.interviewComplete ? 0 : 1));
   if (session.interviewGreeting) {
     entries.push({ id: 'greeting', sender: 'ai', text: session.interviewGreeting, time: t });
   }
-  const turns = session.completedTurns || [];
   turns.forEach((turn, idx) => {
     entries.push({
       id: `q-${turn.stepNumber}-${idx}`,
       sender: 'ai',
-      stepBadge: `${turn.stepNumber} de ${TOTAL_INTERVIEW_QUESTIONS}`,
-      numberEmoji: STEP_EMOJIS[Math.max(0, turn.stepNumber - 1)],
+      stepBadge: `${turn.stepNumber} de ${totalQ}`,
+      numberEmoji: STEP_EMOJIS[Math.min(2, Math.max(0, turn.stepNumber - 1))],
       text: turn.question,
       time: t,
     });
@@ -149,8 +246,8 @@ function buildHydratedChatEntries(session?: ObjectiveDraftSession): ChatLogEntry
     entries.push({
       id: 'done-hydrated',
       sender: 'ai',
-      stepBadge: `${TOTAL_INTERVIEW_QUESTIONS} de ${TOTAL_INTERVIEW_QUESTIONS}`,
-      text: '❤️ ¡Gracias por responder todas las consultas! Con esto ya tengo todo lo que necesito.\n\n¿Preparo el desafío?',
+      stepBadge: `${totalQ} de ${totalQ}`,
+      text: '¡Listo! Ya tengo los datos clave para proponerte una semana editable.',
       time: t,
     });
   } else if (session.currentQuestion) {
@@ -158,8 +255,8 @@ function buildHydratedChatEntries(session?: ObjectiveDraftSession): ChatLogEntry
     entries.push({
       id: `q-cur-${stepNum}`,
       sender: 'ai',
-      stepBadge: `${stepNum} de ${TOTAL_INTERVIEW_QUESTIONS}`,
-      numberEmoji: STEP_EMOJIS[Math.max(0, stepNum - 1)],
+      stepBadge: `${stepNum} de ${totalQ}`,
+      numberEmoji: STEP_EMOJIS[Math.min(2, Math.max(0, stepNum - 1))],
       text: session.currentQuestion,
       time: t,
     });
@@ -186,7 +283,6 @@ export function ObjectiveCreatorSheet({
 }: ObjectiveCreatorSheetProps) {
   const { backdropRef, requestClose } = useSheetExit(onClose);
 
-  // Deduplicated active/paused/completed objectives available for linking a new Challenge
   const availableObjectives = useMemo(() => {
     const map = new Map<string, Objective>();
     for (const o of existingObjectives) {
@@ -212,7 +308,7 @@ export function ObjectiveCreatorSheet({
   );
 
   const resolvedStartArea =
-    existingObjective?.area || resumeDraft?.area || initialArea || 'relaciones';
+    existingObjective?.area || resumeDraft?.area || initialArea || 'bienestar';
   const resolvedStartTopic =
     existingObjective?.topic ||
     resumeDraft?.topic ||
@@ -236,20 +332,48 @@ export function ObjectiveCreatorSheet({
   const [stepDir, setStepDir] = useState<'forward' | 'backward'>('forward');
   const [area, setArea] = useState<AreaSlug>(resolvedStartArea);
   const [topic, setTopic] = useState<string>(resolvedStartTopic);
+
+  // Destination (Objective) vs. Supporting Habit (4-Week Block) fields
   const [rawObjective, setRawObjective] = useState<string>(
     resumeDraft?.rawObjective || (!existingObjective ? initialStatement : '') || ''
   );
+  const [successCriteria, setSuccessCriteria] = useState<string>('');
+  const [targetDate, setTargetDate] = useState<string>('');
+  const [targetDateTbd, setTargetDateTbd] = useState<boolean>(false);
+  const [targetPeriodLabel, setTargetPeriodLabel] = useState<string>('');
+  const [isMeasurable, setIsMeasurable] = useState<boolean>(false);
+  const [metricName, setMetricName] = useState<string>('');
+  const [metricUnit, setMetricUnit] = useState<string>('');
+  const [baselineValueStr, setBaselineValueStr] = useState<string>('');
+  const [targetValueStr, setTargetValueStr] = useState<string>('');
+
+  // Supporting habit / block intake fields
+  const [supportingHabit, setSupportingHabit] = useState<string>('');
+  const [frontLabel, setFrontLabel] = useState<string>('');
+  const [startDate, setStartDate] = useState<string>(() => getLocalDateStr());
+  const [baselineNote, setBaselineNote] = useState<string>('');
+  const [availabilityNote, setAvailabilityNote] = useState<string>('');
+
   const [showTip, setShowTip] = useState<boolean>(false);
 
-  // Dedicated Challenge Setup state when adding a 2nd/3rd Challenge to an existing Objective
+  // Dedicated Challenge Setup state when adding a parallel Challenge to an existing Objective
   const [challengeMode, setChallengeMode] = useState<ChallengeCreationMode>('ai');
   const [challengeFocus, setChallengeFocus] = useState<string>(
     existingObjective && initialStatement ? initialStatement : ''
   );
   const [manualTitle, setManualTitle] = useState<string>('');
+  const [manualOutcome, setManualOutcome] = useState<string>('');
   const [manualActivities, setManualActivities] = useState<ManualActivityInput[]>([
-    { title: '', days_of_week: [1, 3, 5] },
+    {
+      title: '',
+      days_of_week: [1, 3, 5],
+      scheduled_time: '08:00',
+      action_kind: 'session',
+      planned_quantity_str: '',
+      quantity_unit: '',
+    },
   ]);
+  const [manualOneOffTask, setManualOneOffTask] = useState<string>('');
   const [saveError, setSaveError] = useState<string | null>(null);
 
   // Step 2 AI statement refiner
@@ -257,7 +381,7 @@ export function ObjectiveCreatorSheet({
   const [statementSuggestion, setStatementSuggestion] =
     useState<ObjectiveRefinementSuggestion | null>(null);
 
-  // Fullscreen Figma Rocket transition overlay
+  // Rocket transition overlay
   const [rocketMode, setRocketMode] = useState<RocketOverlayMode>(null);
   const [rocketPhase, setRocketPhase] = useState<RocketPhase>('launching');
 
@@ -278,13 +402,15 @@ export function ObjectiveCreatorSheet({
   const exitRocket = useCallback(async () => {
     if (!prefersReducedMotion()) {
       setRocketPhase('exiting');
-      await new Promise(resolve => window.setTimeout(resolve, 280));
+      await new Promise(resolve => window.setTimeout(resolve, 260));
     }
     setRocketMode(null);
     setRocketPhase('launching');
   }, []);
 
-  // Step 3 Conqui Expert Agent Interview state
+  // Step 3 Adaptive Conqui Interview (ONLY missing fields: 1..3 max!)
+  const [missingQueue, setMissingQueue] = useState<MissingCreatorField[]>([]);
+  const [totalQuestionsCount, setTotalQuestionsCount] = useState<number>(1);
   const [interviewGreeting, setInterviewGreeting] = useState<string>(
     resumeDraft?.interviewGreeting || ''
   );
@@ -311,18 +437,20 @@ export function ObjectiveCreatorSheet({
   const [thinkingTurn, setThinkingTurn] = useState<boolean>(false);
   const [showHelpPanel, setShowHelpPanel] = useState<boolean>(false);
 
-  // Voice dictation (Web Speech API)
+  // Voice dictation
   const [listening, setListening] = useState<boolean>(false);
   const recognitionRef = useRef<SpeechSessionHandle | null>(null);
 
-  // Step 4 Editable Draft ("¡Tu desafío está listo!")
+  // Step 4 Editable Week Preview ("ready")
   const [draft, setDraft] = useState<GeneratedChallengeDraft | null>(
     (resumeDraft?.draft as GeneratedChallengeDraft) || null
   );
   const [editingTitle, setEditingTitle] = useState<boolean>(false);
   const [newActTitle, setNewActTitle] = useState<string>('');
+  const [newTaskTitle, setNewTaskTitle] = useState<string>('');
   const [refineInput, setRefineInput] = useState<string>('');
   const [refiningDraft, setRefiningDraft] = useState<boolean>(false);
+  const [ackConflicts, setAckConflicts] = useState<boolean>(false);
   const [saving, setSaving] = useState<boolean>(false);
   const savedSuccessfullyRef = useRef<boolean>(false);
 
@@ -348,6 +476,92 @@ export function ObjectiveCreatorSheet({
     [linkedObjective, siblingChallenges]
   );
 
+  // Reset conflict acknowledgement whenever draft activities change
+  useEffect(() => {
+    setAckConflicts(false);
+  }, [draft?.activities]);
+
+  // Live pre-save conflict & consolidated week calendar detector (Section 4.3)
+  const conflictReport = useMemo(() => {
+    if (!draft) return { warnings: [], weekPreview: [] };
+    return detectObjectiveScheduleConflicts({
+      objectiveId: linkedObjective?.id || null,
+      existingChallenges,
+      candidateFront: draft.frontLabel || frontLabel || null,
+      candidateTitle: draft.title,
+      candidateActivities: draft.activities,
+    });
+  }, [draft, linkedObjective, existingChallenges, frontLabel]);
+
+  // Live weekly totals per metric in the Editable Week Preview (Section 4.2)
+  const liveWeeklyTotals = useMemo(() => {
+    if (!draft) return [];
+    const buckets = new Map<
+      string,
+      {
+        label: string;
+        sessions: number;
+        unit: string | null;
+        sumQty: number;
+        hasQty: boolean;
+        hasTbd: boolean;
+      }
+    >();
+
+    for (const act of draft.activities) {
+      const disc = inferActivityDiscipline(
+        {
+          title: act.title,
+          description: act.description || null,
+          action_kind: act.action_kind,
+          metric_key: act.metric_key,
+          metric_label: act.metric_label,
+          quantity_unit: act.quantity_unit,
+          planned_quantity: act.planned_quantity,
+          log_mode: act.log_mode,
+        },
+        { title: draft.title, front_label: draft.frontLabel || frontLabel || null, area }
+      );
+      const count = act.days_of_week.length;
+      const unit = act.quantity_unit || disc.quantityUnit;
+      const cur = buckets.get(disc.metricKey) || {
+        label: disc.metricLabel,
+        sessions: 0,
+        unit,
+        sumQty: 0,
+        hasQty: false,
+        hasTbd: false,
+      };
+      cur.sessions += count;
+      if (act.planned_quantity != null && Number.isFinite(Number(act.planned_quantity))) {
+        cur.hasQty = true;
+        cur.sumQty += Number(act.planned_quantity) * count;
+      } else if (unit || disc.logMode === 'distance_note') {
+        cur.hasTbd = true;
+      }
+      buckets.set(disc.metricKey, cur);
+    }
+
+    return Array.from(buckets.entries()).map(([key, b]) => {
+      const sessTxt = `${b.sessions} ${b.label}/sem`;
+      if (b.hasQty && b.unit) {
+        return {
+          key,
+          text: `${sessTxt} · ${formatMetricNumber(b.sumQty)} ${b.unit}${
+            b.hasTbd ? ' (+ tramos por definir)' : ' previstos'
+          }`,
+        };
+      }
+      if (b.hasTbd) {
+        return {
+          key,
+          text: `${sessTxt} · ${b.unit || 'volumen'} por definir`,
+        };
+      }
+      return { key, text: sessTxt };
+    });
+  }, [draft, frontLabel, area]);
+
   const chatStreamRef = useChatStreamScroll({
     hasContent: step === 'conqui' && chatEntries.length > 0,
     keepAtTop: completedTurns.length === 0 && !thinkingTurn && !interviewComplete,
@@ -360,7 +574,7 @@ export function ObjectiveCreatorSheet({
     };
   }, []);
 
-  // Auto-save in-progress ObjectiveDraftSession to conquo_obj.user_onboarding.draft_state
+  // Auto-save in-progress ObjectiveDraftSession
   useEffect(() => {
     if (
       !userId ||
@@ -444,9 +658,21 @@ export function ObjectiveCreatorSheet({
     setArea(obj.area);
     setTopic(fallbackTopic);
     setChallengeFocus('');
+    setFrontLabel('');
     setChallengeMode('ai');
     setManualTitle('');
-    setManualActivities([{ title: '', days_of_week: [1, 3, 5] }]);
+    setManualOutcome('');
+    setManualActivities([
+      {
+        title: '',
+        days_of_week: [1, 3, 5],
+        scheduled_time: '08:00',
+        action_kind: 'session',
+        planned_quantity_str: '',
+        quantity_unit: '',
+      },
+    ]);
+    setManualOneOffTask('');
     setStatementSuggestion(null);
     goToCreatorStep('challenge-setup');
   };
@@ -467,7 +693,7 @@ export function ObjectiveCreatorSheet({
     setArea(picked);
     goToCreatorStep('subtopic');
     if (userId) {
-      upsertUserOnboardingProgress(userId, {
+      void upsertUserOnboardingProgress(userId, {
         selected_area: picked,
         onboarding_step: 1,
       });
@@ -479,7 +705,7 @@ export function ObjectiveCreatorSheet({
     setStatementSuggestion(null);
     goToCreatorStep('statement');
     if (userId) {
-      upsertUserOnboardingProgress(userId, {
+      void upsertUserOnboardingProgress(userId, {
         selected_area: area,
         selected_topic: subTitle,
         onboarding_step: 2,
@@ -487,7 +713,6 @@ export function ObjectiveCreatorSheet({
     }
   };
 
-  // Step 2: Optional AI statement improvement
   const handleImproveStatement = async () => {
     if (rawObjective.trim().length < 5 || refiningStatement) return;
     setRefiningStatement(true);
@@ -501,27 +726,130 @@ export function ObjectiveCreatorSheet({
     setRefiningStatement(false);
   };
 
-  // Step 2 / Challenge Setup → Step 3: Launch Conqui Rocket + Gemini Q1
+  // Build Editable Week Preview (`step === 'ready'`)
+  const handleBuildDraft = useCallback(
+    async (turnsToUse: InterviewTurnItem[], overrideObjectiveText?: string) => {
+      if (rocketMode) return;
+      const effectiveRaw = (
+        overrideObjectiveText ??
+        (linkedObjective
+          ? challengeFocus.trim() ||
+            `Sumar bloque de ${frontLabel || topic} para: ${linkedObjectiveTitle}`
+          : rawObjective)
+      ).trim();
+
+      if (effectiveRaw.length < 3) return;
+      setRawObjective(effectiveRaw);
+      setShowHelpPanel(false);
+      launchRocket('creating');
+
+      const minDelay = new Promise(resolve => setTimeout(resolve, 650));
+      const [generated] = await Promise.all([
+        generateChallengeDraftWithAI({
+          firstName,
+          area,
+          topic,
+          rawObjective: effectiveRaw,
+          supportingHabit: linkedObjective ? challengeFocus : supportingHabit,
+          frontLabel: frontLabel || undefined,
+          successCriteria: successCriteria || undefined,
+          targetDate: targetDateTbd ? null : targetDate || null,
+          targetDateTbd,
+          targetPeriodLabel: targetPeriodLabel || null,
+          baselineNote: baselineNote || undefined,
+          availabilityNote: availabilityNote || undefined,
+          isMeasurable,
+          metricName: metricName || null,
+          metricUnit: metricUnit || null,
+          baselineValue: parseOptionalNumeric(baselineValueStr),
+          targetValue: parseOptionalNumeric(targetValueStr),
+          startDate,
+          qaHistory: turnsToUse.map(t => ({ question: t.question, answer: t.answer })),
+          existingChallenges,
+          parentObjective: linkedObjective,
+        }),
+        minDelay,
+      ]);
+
+      setDraft(generated);
+      goToCreatorStep('ready');
+      await exitRocket();
+    },
+    [
+      firstName,
+      area,
+      topic,
+      rawObjective,
+      supportingHabit,
+      frontLabel,
+      successCriteria,
+      targetDate,
+      targetDateTbd,
+      targetPeriodLabel,
+      baselineNote,
+      availabilityNote,
+      isMeasurable,
+      metricName,
+      metricUnit,
+      baselineValueStr,
+      targetValueStr,
+      startDate,
+      challengeFocus,
+      linkedObjective,
+      linkedObjectiveTitle,
+      existingChallenges,
+      rocketMode,
+      launchRocket,
+      goToCreatorStep,
+      exitRocket,
+    ]
+  );
+
+  // Adaptive Conqui Entry: ONLY asks missing fields among [deadline, baseline, availability]!
   const handleStartConquiInterview = async (overrideObjectiveText?: string) => {
     const effectiveRaw = (
       overrideObjectiveText ??
       (linkedObjective
         ? challengeFocus.trim() ||
-          `Sumar un nuevo desafío complementario de 4 semanas para: ${linkedObjectiveTitle}`
+          `Sumar bloque de 4 semanas (${frontLabel || topic}) para: ${linkedObjectiveTitle}`
         : rawObjective)
     ).trim();
 
     if (effectiveRaw.length < 3 || rocketMode) return;
     setRawObjective(effectiveRaw);
+
+    const missing = computeMissingCreatorFields({
+      rawObjective: effectiveRaw,
+      supportingHabit: linkedObjective ? challengeFocus : supportingHabit,
+      frontLabel,
+      successCriteria,
+      targetDate,
+      targetDateTbd,
+      targetPeriodLabel,
+      baselineNote,
+      baselineValue: parseOptionalNumeric(baselineValueStr),
+      availabilityNote,
+      parentObjective: linkedObjective,
+    });
+
+    // Zero missing fields -> go straight to Editable Week Preview!
+    if (missing.length === 0) {
+      await handleBuildDraft([], effectiveRaw);
+      return;
+    }
+
+    setMissingQueue(missing);
+    setTotalQuestionsCount(missing.length);
     launchRocket('analyzing');
 
-    const minDelay = new Promise(resolve => setTimeout(resolve, 900));
+    const minDelay = new Promise(resolve => setTimeout(resolve, 650));
     const [startData] = await Promise.all([
       startObjectiveInterviewWithConqui({
         firstName,
         area,
         topic,
         rawObjective: effectiveRaw,
+        missingFields: missing,
         existingChallenges,
         parentObjective: linkedObjective,
       }),
@@ -547,7 +875,7 @@ export function ObjectiveCreatorSheet({
       {
         id: 'q-1',
         sender: 'ai',
-        stepBadge: `1 de ${TOTAL_INTERVIEW_QUESTIONS}`,
+        stepBadge: `1 de ${missing.length}`,
         numberEmoji: STEP_EMOJIS[0],
         text: startData.question,
         time: t,
@@ -558,58 +886,7 @@ export function ObjectiveCreatorSheet({
     await exitRocket();
   };
 
-  // Step 3 / Direct 1-Click → Step 4: Build tailored 4-week Challenge Draft
-  const handleBuildDraft = useCallback(
-    async (turnsToUse: InterviewTurnItem[], overrideObjectiveText?: string) => {
-      if (rocketMode) return;
-      const effectiveRaw = (
-        overrideObjectiveText ??
-        (linkedObjective
-          ? challengeFocus.trim() ||
-            `Diseñar un nuevo desafío complementario de 4 semanas para avanzar en: ${linkedObjectiveTitle}`
-          : rawObjective)
-      ).trim();
-
-      if (effectiveRaw.length < 3) return;
-      setRawObjective(effectiveRaw);
-      setShowHelpPanel(false);
-      launchRocket('creating');
-
-      const minDelay = new Promise(resolve => setTimeout(resolve, 950));
-      const [generated] = await Promise.all([
-        generateChallengeDraftWithAI({
-          firstName,
-          area,
-          topic,
-          rawObjective: effectiveRaw,
-          qaHistory: turnsToUse.map(t => ({ question: t.question, answer: t.answer })),
-          existingChallenges,
-          parentObjective: linkedObjective,
-        }),
-        minDelay,
-      ]);
-
-      setDraft(generated);
-      goToCreatorStep('ready');
-      await exitRocket();
-    },
-    [
-      firstName,
-      area,
-      topic,
-      rawObjective,
-      challengeFocus,
-      linkedObjective,
-      linkedObjectiveTitle,
-      existingChallenges,
-      rocketMode,
-      launchRocket,
-      goToCreatorStep,
-      exitRocket,
-    ]
-  );
-
-  // Step 3: Submit user's message to Conqui Agent
+  // Submit answer in adaptive Conqui interview
   const submitAnswerToConqui = async (textToSubmit: string) => {
     const trimmed = textToSubmit.trim();
     if (!trimmed || thinkingTurn || rocketMode) return;
@@ -619,6 +896,14 @@ export function ObjectiveCreatorSheet({
     setCurrentAnswer('');
     setShowHelpPanel(false);
 
+    // Capture if user answered "fecha por confirmar" in deadline question
+    const answeredField = missingQueue[currentStepNumber - 1];
+    if (answeredField === 'deadline' && /por confirmar/i.test(trimmed)) {
+      setTargetDateTbd(true);
+      const yearMatch = trimmed.match(/\b(202[6-9]|203\d)\b/);
+      if (yearMatch && !targetPeriodLabel) setTargetPeriodLabel(yearMatch[1]);
+    }
+
     const userEntry: ChatLogEntry = {
       id: `u-${Date.now()}`,
       sender: 'user',
@@ -627,13 +912,12 @@ export function ObjectiveCreatorSheet({
     };
     setChatEntries(prev => [...prev, userEntry]);
 
-    // If interview was already marked complete and user wrote extra context, incorporate and build
     if (interviewComplete) {
       const extraTurns: InterviewTurnItem[] = [
         ...completedTurns,
         {
-          stepNumber: TOTAL_INTERVIEW_QUESTIONS,
-          question: 'Comentario adicional del usuario',
+          stepNumber: totalQuestionsCount,
+          question: 'Nota adicional',
           answer: trimmed,
         },
       ];
@@ -643,6 +927,7 @@ export function ObjectiveCreatorSheet({
     }
 
     setThinkingTurn(true);
+    const remainingFields = missingQueue.slice(currentStepNumber);
 
     const nextRes = await nextObjectiveQuestionWithConqui({
       firstName,
@@ -651,6 +936,8 @@ export function ObjectiveCreatorSheet({
       rawObjective,
       completedTurns,
       currentStepNumber,
+      totalQuestions: totalQuestionsCount,
+      remainingFields,
       currentQuestion,
       userMessage: trimmed,
       existingChallenges,
@@ -658,30 +945,6 @@ export function ObjectiveCreatorSheet({
     });
 
     const replyTime = nowTimeLabel();
-
-    if (!nextRes.advanceStep) {
-      // User asked Conqui for clarification/help -> keep same step counter, answer warmly & re-ask
-      const nextQuestionText = nextRes.question || currentQuestion;
-      setCurrentQuestion(nextQuestionText);
-      if (nextRes.quickSuggestions.length > 0) setQuickSuggestions(nextRes.quickSuggestions);
-      if (nextRes.coachTip) setCoachTip(nextRes.coachTip);
-
-      setChatEntries(prev => [
-        ...prev,
-        {
-          id: `clarify-${Date.now()}`,
-          sender: 'ai',
-          stepBadge: `${currentStepNumber} de ${TOTAL_INTERVIEW_QUESTIONS}`,
-          numberEmoji: STEP_EMOJIS[currentStepNumber - 1],
-          text: `${nextRes.acknowledgment ? `${nextRes.acknowledgment}\n\n` : ''}${nextQuestionText}`,
-          time: replyTime,
-        },
-      ]);
-      setThinkingTurn(false);
-      return;
-    }
-
-    // User answered current step -> record turn
     const updatedTurns: InterviewTurnItem[] = [
       ...completedTurns,
       {
@@ -693,20 +956,12 @@ export function ObjectiveCreatorSheet({
     ];
     setCompletedTurns(updatedTurns);
 
-    if (nextRes.isComplete || currentStepNumber >= TOTAL_INTERVIEW_QUESTIONS) {
+    if (nextRes.isComplete || currentStepNumber >= totalQuestionsCount) {
       setInterviewComplete(true);
       setQuickSuggestions([]);
-      setChatEntries(prev => [
-        ...prev,
-        {
-          id: `done-${Date.now()}`,
-          sender: 'ai',
-          stepBadge: `${TOTAL_INTERVIEW_QUESTIONS} de ${TOTAL_INTERVIEW_QUESTIONS}`,
-          text: `${nextRes.acknowledgment ? `${nextRes.acknowledgment}\n\n` : ''}❤️ ¡Gracias por responder todas las consultas! Con esto ya tengo todo lo que necesito.\n\n¿Preparo el desafío?`,
-          time: replyTime,
-        },
-      ]);
       setThinkingTurn(false);
+      // Automatically generate Editable Week Preview so user sees and edits the week immediately!
+      await handleBuildDraft(updatedTurns);
       return;
     }
 
@@ -721,12 +976,11 @@ export function ObjectiveCreatorSheet({
       {
         id: `q-${nextNum}-${Date.now()}`,
         sender: 'ai',
-        stepBadge: `${nextNum} de ${TOTAL_INTERVIEW_QUESTIONS}`,
-        numberEmoji: STEP_EMOJIS[nextNum - 1],
+        stepBadge: `${nextNum} de ${totalQuestionsCount}`,
+        numberEmoji: STEP_EMOJIS[Math.min(2, nextNum - 1)],
         text: nextRes.acknowledgment
-          ? `${nextRes.acknowledgment}\n\n${STEP_EMOJIS[nextNum - 1]} ${nextRes.question}`
+          ? `${nextRes.acknowledgment}\n\n${STEP_EMOJIS[Math.min(2, nextNum - 1)]} ${nextRes.question}`
           : nextRes.question,
-        // Avoid double emoji when acknowledgment is prepended
         time: replyTime,
       },
     ]);
@@ -760,7 +1014,7 @@ export function ObjectiveCreatorSheet({
     }
   };
 
-  // Manual mode activity helpers
+  // Manual mode -> Preview Week before saving (so conflict detector always runs!)
   const handleToggleManualActivityDay = (actIdx: number, dayNum: number) => {
     setManualActivities(prev =>
       prev.map((act, idx) => {
@@ -775,11 +1029,85 @@ export function ObjectiveCreatorSheet({
   };
 
   const handleAddManualActivityRow = () => {
-    setManualActivities(prev => [...prev, { title: '', days_of_week: [2, 4] }]);
+    setManualActivities(prev => [
+      ...prev,
+      {
+        title: '',
+        days_of_week: [2, 4],
+        scheduled_time: '18:30',
+        action_kind: 'session',
+        planned_quantity_str: '',
+        quantity_unit: '',
+      },
+    ]);
   };
 
   const handleRemoveManualActivityRow = (idx: number) => {
     setManualActivities(prev => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
+
+  const canPreviewManualChallenge = useMemo(
+    () =>
+      manualTitle.trim().length >= 2 &&
+      manualActivities.some(act => act.title.trim().length >= 2 && act.days_of_week.length > 0),
+    [manualTitle, manualActivities]
+  );
+
+  const handlePreviewManualChallenge = () => {
+    if (!canPreviewManualChallenge) return;
+    const validActs = manualActivities
+      .filter(a => a.title.trim().length >= 2)
+      .map(a => {
+        const opt =
+          DISCIPLINE_OPTIONS.find(d => d.kind === a.action_kind) || DISCIPLINE_OPTIONS[7];
+        const qty = parseOptionalNumeric(a.planned_quantity_str);
+        const unit = a.quantity_unit.trim() || opt.defaultUnit || null;
+        return {
+          title: a.title.trim(),
+          description: '',
+          days_of_week: a.days_of_week,
+          target_per_week: a.days_of_week.length,
+          scheduled_time: a.scheduled_time || '08:00',
+          action_kind: opt.kind,
+          metric_key: opt.metricKey,
+          metric_label: opt.metricLabel,
+          quantity_unit: unit,
+          planned_quantity: qty,
+          log_mode: opt.kind === 'run' ? 'distance_note' : unit ? 'quantity_note' : opt.logMode,
+        };
+      });
+
+    const cleanTitle = manualTitle.trim();
+    const resolvedFront = frontLabel.trim() || cleanTitle;
+    const manualDraft: GeneratedChallengeDraft = {
+      objectiveTitle: linkedObjectiveTitle || cleanTitle,
+      title: cleanTitle,
+      frontLabel: resolvedFront,
+      verifiableOutcome:
+        manualOutcome.trim() ||
+        `Completar las 4 semanas sosteniendo y registrando las sesiones de ${resolvedFront}.`,
+      statement: linkedObjective?.statement || cleanTitle,
+      motivation: linkedObjective?.motivation || 'Avanzar con constancia semana a semana.',
+      coachSummary: '',
+      startDate,
+      weeklyPlan: [
+        { week_number: 1, focus: 'Semana 1 · Instalación y base' },
+        { week_number: 2, focus: 'Semana 2 · Constancia semanal' },
+        { week_number: 3, focus: 'Semana 3 · Consolidación' },
+        { week_number: 4, focus: 'Semana 4 · Evaluación del bloque' },
+      ],
+      activities: validActs,
+      oneOffTasks: manualOneOffTask.trim() ? [{ title: manualOneOffTask.trim() }] : [],
+      resources: [
+        {
+          title: 'Consejo de acompañamiento',
+          content: 'Los recursos acompañan tu bloque de 4 semanas y no suman sesiones realizadas.',
+        },
+      ],
+    };
+
+    setDraft(manualDraft);
+    goToCreatorStep('ready');
   };
 
   // Step 4: Ask Conqui to refine the generated draft
@@ -820,6 +1148,10 @@ export function ObjectiveCreatorSheet({
 
   const handleAddDraftActivity = () => {
     if (!newActTitle.trim() || !draft) return;
+    const disc = inferActivityDiscipline(
+      { title: newActTitle.trim(), description: null },
+      { title: draft.title, front_label: draft.frontLabel || frontLabel || null, area }
+    );
     setDraft({
       ...draft,
       activities: [
@@ -827,8 +1159,15 @@ export function ObjectiveCreatorSheet({
         {
           title: newActTitle.trim(),
           description: '',
-          days_of_week: [1, 3, 5],
-          target_per_week: 3,
+          days_of_week: [2, 4],
+          target_per_week: 2,
+          scheduled_time: '08:00',
+          action_kind: disc.actionKind,
+          metric_key: disc.metricKey,
+          metric_label: disc.metricLabel,
+          quantity_unit: disc.quantityUnit,
+          planned_quantity: null,
+          log_mode: disc.logMode,
         },
       ],
     });
@@ -840,6 +1179,23 @@ export function ObjectiveCreatorSheet({
     setDraft({
       ...draft,
       activities: draft.activities.filter((_, i) => i !== idx),
+    });
+  };
+
+  const handleAddDraftOneOffTask = () => {
+    if (!newTaskTitle.trim() || !draft) return;
+    setDraft({
+      ...draft,
+      oneOffTasks: [...(draft.oneOffTasks || []), { title: newTaskTitle.trim() }],
+    });
+    setNewTaskTitle('');
+  };
+
+  const handleRemoveDraftOneOffTask = (idx: number) => {
+    if (!draft) return;
+    setDraft({
+      ...draft,
+      oneOffTasks: (draft.oneOffTasks || []).filter((_, i) => i !== idx),
     });
   };
 
@@ -857,73 +1213,38 @@ export function ObjectiveCreatorSheet({
       rawObjective: rawTextOverride || rawObjective || draftToSave.statement,
       interviewGreeting,
       interviewTurns: completedTurns,
-      draft: draftToSave,
+      draft: {
+        ...draftToSave,
+        frontLabel: draftToSave.frontLabel || frontLabel || null,
+        startDate: draftToSave.startDate || startDate,
+      },
       existingObjective: linkedObjective,
     });
     setSaving(false);
     if (created) {
+      const createdTasks = (created as Challenge & { _createdTasks?: ConquoTask[] })._createdTasks;
       onDraftChanged?.(null);
       launchRocket('saved');
-      await new Promise(resolve => window.setTimeout(resolve, 820));
+      await new Promise(resolve => window.setTimeout(resolve, 680));
       await exitRocket();
-      onCreated(created);
+      onCreated(created, createdTasks);
     } else {
       savedSuccessfullyRef.current = false;
       setSaveError(
-        'No pudimos guardar el desafío en este momento. Verificá tu conexión e intentá nuevamente.'
+        'No pudimos guardar el bloque en este momento. Verificá tu conexión e intentá nuevamente.'
       );
     }
   };
 
   const handleSaveChallenge = async () => {
     if (!draft) return;
+    if (conflictReport.warnings.length > 0 && !ackConflicts) {
+      setSaveError(
+        'Revisá las advertencias de sesiones superpuestas arriba (o marcá la casilla de confirmación) antes de activar el bloque.'
+      );
+      return;
+    }
     await persistChallengeDraft(draft);
-  };
-
-  const canSaveManualChallenge = useMemo(
-    () =>
-      manualTitle.trim().length >= 2 &&
-      manualActivities.some(act => act.title.trim().length >= 2 && act.days_of_week.length > 0),
-    [manualTitle, manualActivities]
-  );
-
-  const handleSaveManualChallenge = async () => {
-    if (!canSaveManualChallenge) return;
-    const validActs = manualActivities
-      .filter(a => a.title.trim().length >= 2)
-      .map(a => ({
-        title: a.title.trim(),
-        description: '',
-        days_of_week: a.days_of_week,
-        target_per_week: a.days_of_week.length,
-      }));
-    const cleanTitle = manualTitle.trim();
-    const manualDraft: GeneratedChallengeDraft = {
-      title: cleanTitle,
-      statement: linkedObjective?.statement || cleanTitle,
-      motivation: linkedObjective?.motivation || 'Avanzar con constancia semana a semana.',
-      coachSummary: '',
-      activities: validActs,
-      resources: [
-        {
-          title: 'Semana 1 · Activación consciente',
-          content: `Arrancá "${cleanTitle}" priorizando cumplir tus días elegidos sin sobreexigirte.`,
-        },
-        {
-          title: 'Semana 2 · Ritmo sostenible',
-          content: 'Protegé tus bloques semanales y registrá cómo te sentís después de cada sesión.',
-        },
-        {
-          title: 'Semana 3 · Consolidación',
-          content: 'Ajustá horarios si hace falta sin cortar tu continuidad.',
-        },
-        {
-          title: 'Semana 4 · Cierre e integración',
-          content: 'Celebrá tu progreso de 4 semanas y decidí el próximo escalón de tu objetivo.',
-        },
-      ],
-    };
-    await persistChallengeDraft(manualDraft, cleanTitle);
   };
 
   const handleBack = () => {
@@ -997,28 +1318,30 @@ export function ObjectiveCreatorSheet({
           </button>
         </div>
 
-        {/* STEP -1: Pick Existing Objective or Start Brand-New Objective (when opened from "+ Nuevo desafío") */}
+        {/* STEP -1: Pick Existing Objective or Start Brand-New Objective */}
         {step === 'pick-objective' && (
           <div key="step-pick-objective" className={`obj-sheet__body ${stepAnimClass}`}>
             <h2 className="obj-sheet__serif-heading">
               ¿Para qué <strong>objetivo</strong> querés<br />
-              crear este <strong>nuevo desafío?</strong>
+              activar este <strong>bloque de 4 semanas?</strong>
             </h2>
 
             <p className="obj-pick-lead">
-              Podés sumar un desafío de 4 semanas a uno de tus objetivos actuales o crear un
-              objetivo nuevo desde cero.
+              Un objetivo puede tener varios desafíos en paralelo (ej: Carrera, Fuerza y
+              Alimentación). Elegí uno existente o creá un destino nuevo.
             </p>
 
             {initialArea && availableObjectives.length > pickerObjectives.length && (
               <div className="obj-pick-filter-bar">
-                <span>Filtrado por: <strong>{getAreaLabel(initialArea, customCategories)}</strong></span>
+                <span>
+                  Filtrado por: <strong>{getAreaLabel(initialArea, customCategories)}</strong>
+                </span>
                 <button
                   type="button"
                   className="obj-pick-filter-toggle"
                   onClick={() => setShowAllAreasInPicker(true)}
                 >
-                  Ver todas las áreas ({availableObjectives.length})
+                  Ver todas las categorías ({availableObjectives.length})
                 </button>
               </div>
             )}
@@ -1036,7 +1359,7 @@ export function ObjectiveCreatorSheet({
                   >
                     <div className="obj-pick-card__top">
                       <span className="obj-pick-card__pill">
-                        {getAreaLabel(obj.area, customCategories)}
+                        🎯 {getAreaLabel(obj.area, customCategories)}
                         {obj.topic ? ` · ${obj.topic}` : ''}
                       </span>
                       <span className="obj-pick-card__count">
@@ -1046,7 +1369,7 @@ export function ObjectiveCreatorSheet({
                     <strong className="obj-pick-card__title">{objTitle}</strong>
                     {obj.statement && <span className="obj-pick-card__stmt">{obj.statement}</span>}
                     <span className="obj-pick-card__cta">
-                      Sumar nuevo desafío a este objetivo →
+                      Sumar nuevo frente de 4 semanas a este objetivo →
                     </span>
                   </button>
                 );
@@ -1074,18 +1397,18 @@ export function ObjectiveCreatorSheet({
                       ? `Crear un nuevo objetivo en ${getAreaLabel(initialArea, customCategories)}`
                       : 'Crear un nuevo objetivo desde cero'}
                   </strong>
-                  <span>Definí primero el objetivo y diseñá su desafío junto a Conqui IA.</span>
+                  <span>Definí primero el resultado deseado y luego su semana editable.</span>
                 </span>
               </button>
             </div>
           </div>
         )}
 
-        {/* STEP 0: Area Picker (when opened from + OBJETIVO) */}
+        {/* STEP 0: Category Picker */}
         {step === 'area' && (
           <div key="step-area" className={`obj-sheet__body ${stepAnimClass}`}>
             <h2 className="obj-sheet__serif-heading">
-              Elegí <strong>el área</strong> para tu<br />
+              Elegí <strong>la categoría</strong> para tu<br />
               <strong>nuevo objetivo:</strong>
             </h2>
 
@@ -1115,7 +1438,7 @@ export function ObjectiveCreatorSheet({
                     <span>Crear nueva categoría</span>
                   </span>
                   <span className="obj-subtopic-item__desc">
-                    Agregá otra área personal a tu medida con un clic.
+                    Agregá otra categoría personalizada a tu medida.
                   </span>
                 </button>
               )}
@@ -1123,7 +1446,7 @@ export function ObjectiveCreatorSheet({
           </div>
         )}
 
-        {/* STEP 1: Subtopic Picker (Figma Inicio _ Boceto 2.png) */}
+        {/* STEP 1: Subtopic Picker */}
         {step === 'subtopic' && (
           <div key="step-subtopic" className={`obj-sheet__body ${stepAnimClass}`}>
             <div className="obj-area-brush">
@@ -1138,8 +1461,7 @@ export function ObjectiveCreatorSheet({
 
             <h2 className="obj-sheet__serif-heading">
               Seleccioná <strong>el tema</strong><br />
-              que mejor se adapte a<br />
-              <strong>tu objetivo:</strong>
+              que mejor agrupe <strong>tu objetivo:</strong>
             </h2>
 
             <div className="obj-subtopic-card">
@@ -1159,7 +1481,7 @@ export function ObjectiveCreatorSheet({
           </div>
         )}
 
-        {/* STEP 2: Write Objective Statement (Figma f03_obj_06 & f03_obj_07) */}
+        {/* STEP 2: Separate Destination (Objective) from Supporting Habit (Section 1 & 4.1) */}
         {step === 'statement' && (
           <div key="step-statement" className={`obj-sheet__body ${stepAnimClass}`}>
             <div className="obj-area-brush">
@@ -1181,14 +1503,16 @@ export function ObjectiveCreatorSheet({
 
             <div className="obj-statement-box">
               <div className="obj-statement-toolbar">
+                <span className="entity-level-badge entity-level-badge--objective">
+                  🎯 1. RESULTADO DESEADO (OBJETIVO)
+                </span>
                 <button
                   type="button"
                   className="obj-statement-help"
                   onClick={() => setShowTip(prev => !prev)}
                 >
-                  ¿Cómo escribir un buen objetivo?
+                  Guía rápida
                 </button>
-
                 {rawObjective.trim().length >= 8 && (
                   <button
                     type="button"
@@ -1196,41 +1520,40 @@ export function ObjectiveCreatorSheet({
                     onClick={handleImproveStatement}
                     disabled={refiningStatement}
                   >
-                    {refiningStatement ? 'Analizando...' : '✨ Mejorar con Conqui'}
+                    {refiningStatement ? 'Analizando...' : '✨ Pulir con Conqui'}
                   </button>
                 )}
               </div>
 
               {showTip && (
                 <div className="obj-statement-tip">
-                  <strong>{activeAgent.specialistTitle}:</strong> {subtopicGuide.focus}
+                  <strong>Separá destino de hábito:</strong> acá definís el resultado (ej: «Completar
+                  El Cruce 2027»). Los entrenamientos o hábitos semanales van abajo en el bloque de 4
+                  semanas.
                   <br />
-                  <span>Evitá: {subtopicGuide.commonPitfall}</span>
+                  <span>{subtopicGuide.focus}</span>
                 </div>
               )}
 
               <label htmlFor="input-objective-statement" className="sr-only">
-                Tu objetivo
+                Resultado deseado del objetivo
               </label>
               <textarea
                 className="obj-statement-textarea"
-                placeholder="Escribí acá lo que querés lograr con tus propias palabras..."
+                placeholder="Ej: Completar El Cruce 2027 / Armar fondo de reserva / Compartir tiempo de calidad..."
                 value={rawObjective}
                 onChange={e => {
                   setRawObjective(e.target.value);
                   if (statementSuggestion) setStatementSuggestion(null);
                 }}
-                rows={4}
+                rows={2}
                 autoFocus
                 id="input-objective-statement"
               />
 
-              {/* Starter ideas from the active area's Specialist Agent */}
               {!rawObjective.trim() && starterIdeas.length > 0 && (
                 <div className="obj-starter-ideas">
-                  <span className="obj-starter-ideas__label">
-                    Ideas de {activeAgent.specialistTitle}:
-                  </span>
+                  <span className="obj-starter-ideas__label">Ejemplos de resultado deseado:</span>
                   <div className="obj-starter-ideas__list">
                     {starterIdeas.map(idea => (
                       <button
@@ -1267,41 +1590,229 @@ export function ObjectiveCreatorSheet({
                   <p className="obj-statement-suggestion__reason">{statementSuggestion.reason}</p>
                 </div>
               )}
+
+              {/* Criterio de éxito + Fecha objetivo / Fecha por confirmar */}
+              <div className="creator-structured-fields">
+                <div className="creator-field-row">
+                  <label htmlFor="input-creator-criteria" className="creator-mini-label">
+                    Criterio de éxito (opcional)
+                  </label>
+                  <input
+                    id="input-creator-criteria"
+                    type="text"
+                    className="creator-mini-input"
+                    placeholder="Ej: Terminar la carrera (sin exigir horarios irreales)"
+                    value={successCriteria}
+                    onChange={e => setSuccessCriteria(e.target.value)}
+                  />
+                </div>
+
+                <div className="creator-field-row">
+                  <div className="creator-inline-head">
+                    <label htmlFor="input-creator-target-date" className="creator-mini-label">
+                      Fecha objetivo o plazo
+                    </label>
+                    <label className="creator-check-pill">
+                      <input
+                        type="checkbox"
+                        id="chk-creator-date-tbd"
+                        checked={targetDateTbd}
+                        onChange={e => setTargetDateTbd(e.target.checked)}
+                      />
+                      <span>Fecha por confirmar</span>
+                    </label>
+                  </div>
+                  {!targetDateTbd ? (
+                    <input
+                      id="input-creator-target-date"
+                      type="date"
+                      className="creator-mini-input"
+                      value={targetDate}
+                      onChange={e => setTargetDate(e.target.value)}
+                    />
+                  ) : (
+                    <input
+                      id="input-creator-period-label"
+                      type="text"
+                      className="creator-mini-input"
+                      placeholder="Año o temporada estimada (ej: Diciembre 2027)"
+                      value={targetPeriodLabel}
+                      onChange={e => setTargetPeriodLabel(e.target.value)}
+                    />
+                  )}
+                </div>
+
+                <div className="creator-field-row">
+                  <label className="creator-check-pill">
+                    <input
+                      type="checkbox"
+                      id="chk-creator-measurable"
+                      checked={isMeasurable}
+                      onChange={e => setIsMeasurable(e.target.checked)}
+                    />
+                    <span>Objetivo medible (opcional — no obligatorio para metas cualitativas)</span>
+                  </label>
+                  {isMeasurable && (
+                    <div className="creator-metrics-2x2">
+                      <input
+                        type="text"
+                        className="creator-mini-input"
+                        placeholder="Métrica (ej: Distancia, Ahorro)"
+                        value={metricName}
+                        onChange={e => setMetricName(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="creator-mini-input"
+                        placeholder="Unidad (ej: km, USD)"
+                        value={metricUnit}
+                        onChange={e => setMetricUnit(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="creator-mini-input"
+                        placeholder="Punto de partida"
+                        value={baselineValueStr}
+                        onChange={e => setBaselineValueStr(e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        className="creator-mini-input"
+                        placeholder="Valor objetivo"
+                        value={targetValueStr}
+                        onChange={e => setTargetValueStr(e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* 2. Hábito / Primer Bloque Mensual que apoya el resultado */}
+            <div className="obj-statement-box creator-habit-support-box">
+              <span className="entity-level-badge entity-level-badge--challenge">
+                🗓️ 2. HÁBITO / PRIMER FRENTE DE 4 SEMANAS (OPCIONAL)
+              </span>
+              <p className="creator-support-hint">
+                Si ya completás tu punto de partida y disponibilidad acá, Conqui arma directo tu
+                semana editable sin hacerte preguntas repetidas.
+              </p>
+
+              <div className="creator-front-chips">
+                {FRONT_QUICK_CHIPS.map(chip => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className={`obj-starter-idea-chip ${
+                      frontLabel === chip ? 'is-selected-chip' : ''
+                    }`}
+                    onClick={() => setFrontLabel(prev => (prev === chip ? '' : chip))}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              <input
+                id="input-creator-supporting-habit"
+                type="text"
+                className="creator-mini-input"
+                placeholder="¿Qué frente o hábito querés activar este mes? (ej: Base de carrera)"
+                value={supportingHabit}
+                onChange={e => setSupportingHabit(e.target.value)}
+              />
+              <input
+                id="input-creator-baseline-note"
+                type="text"
+                className="creator-mini-input"
+                placeholder="Punto de partida actual (vacío = te consulta o deja volumen por definir)"
+                value={baselineNote}
+                onChange={e => setBaselineNote(e.target.value)}
+              />
+              <input
+                id="input-creator-availability-note"
+                type="text"
+                className="creator-mini-input"
+                placeholder="Disponibilidad semanal (ej: Mar, Jue y Dom por la mañana)"
+                value={availabilityNote}
+                onChange={e => setAvailabilityNote(e.target.value)}
+              />
             </div>
 
             <div className="obj-sheet__footer">
               <Button
                 onClick={() => handleStartConquiInterview()}
-                disabled={rawObjective.trim().length < 5 || !!rocketMode}
+                disabled={rawObjective.trim().length < 4 || !!rocketMode}
                 id="btn-objective-send"
               >
-                Enviar
+                Continuar a semana editable
               </Button>
             </div>
           </div>
         )}
 
-        {/* STEP 2B: Dedicated Challenge Setup for an Existing Objective (Conqui IA 5-Step Interview OR Direct Manual) */}
+        {/* STEP 2B: Dedicated Parallel Challenge Setup for an Existing Objective */}
         {step === 'challenge-setup' && linkedObjective && (
           <div key="step-challenge-setup" className={`obj-sheet__body ${stepAnimClass}`}>
             <div className="obj-linked-banner">
               <div className="obj-linked-banner__tag">
-                SUMANDO DESAFÍO #{siblingChallenges.length + 1} A TU OBJETIVO
+                NUEVO BLOQUE DE 4 SEMANAS (#{siblingChallenges.length + 1}) VINCULADO AL OBJETIVO
               </div>
-              <strong>{linkedObjectiveTitle}</strong>
+              <strong>🎯 {linkedObjectiveTitle}</strong>
               <p className="obj-linked-banner__desc">
                 {areaLabel}
-                {topic ? ` · ${topic}` : ''}
                 {siblingChallenges.length > 0
-                  ? ` · Activos hoy: ${siblingChallenges.map(c => c.title).join(', ')}`
+                  ? ` · En paralelo hoy: ${siblingChallenges
+                      .map(c => c.front_label || c.title)
+                      .join(', ')}`
                   : ''}
               </p>
             </div>
 
-            <h2 className="obj-sheet__serif-heading">
-              Diseñá tu <strong>nuevo desafío</strong><br />
-              de 4 semanas
-            </h2>
+            <div className="creator-structured-fields" style={{ width: '100%' }}>
+              <div className="creator-field-row">
+                <label htmlFor="input-challenge-front-label" className="creator-mini-label">
+                  Frente de este bloque mensual
+                </label>
+                <div className="creator-front-chips">
+                  {FRONT_QUICK_CHIPS.map(chip => (
+                    <button
+                      key={chip}
+                      type="button"
+                      className={`obj-starter-idea-chip ${
+                        frontLabel === chip ? 'is-selected-chip' : ''
+                      }`}
+                      onClick={() => setFrontLabel(chip)}
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  id="input-challenge-front-label"
+                  type="text"
+                  className="creator-mini-input"
+                  placeholder="Ej: Carrera, Fuerza, Alimentación..."
+                  value={frontLabel}
+                  onChange={e => setFrontLabel(e.target.value)}
+                />
+              </div>
+
+              <div className="creator-field-row">
+                <label htmlFor="input-challenge-start-date" className="creator-mini-label">
+                  Fecha de inicio del bloque (4 semanas)
+                </label>
+                <input
+                  id="input-challenge-start-date"
+                  type="date"
+                  className="creator-mini-input"
+                  value={startDate}
+                  onChange={e => setStartDate(e.target.value)}
+                />
+              </div>
+            </div>
 
             <div className="obj-mode-tabs" role="group" aria-label="Modo de creación del desafío">
               <button
@@ -1314,7 +1825,7 @@ export function ObjectiveCreatorSheet({
                   setSaveError(null);
                 }}
               >
-                ✨ Con Conqui IA
+                ✨ Propuesta con Conqui
               </button>
               <button
                 type="button"
@@ -1328,7 +1839,7 @@ export function ObjectiveCreatorSheet({
                   setSaveError(null);
                 }}
               >
-                ✍️ Carga manual
+                ✍️ Armar directo
               </button>
             </div>
 
@@ -1337,7 +1848,7 @@ export function ObjectiveCreatorSheet({
                 <div className="obj-statement-box">
                   <div className="obj-statement-toolbar">
                     <label htmlFor="input-challenge-focus" className="obj-challenge-field-label">
-                      ¿Qué nuevo hábito o etapa querés sumar?
+                      ¿Qué querés trabajar en este bloque de 4 semanas?
                     </label>
                     <button
                       type="button"
@@ -1354,15 +1865,14 @@ export function ObjectiveCreatorSheet({
                   <textarea
                     id="input-challenge-focus"
                     className="obj-statement-textarea"
-                    placeholder="Ej: Incrementar mi VO2 a 44 en un mes, sumar 2 días de fuerza en gimnasio, entrenar cuestas los sábados..."
+                    placeholder="Ej: Sumar 2 sesiones de fuerza por semana / Acordar estrategia nutricional con profesional y probarla en los fondos..."
                     value={challengeFocus}
                     onChange={e => setChallengeFocus(e.target.value)}
-                    rows={3}
+                    rows={2}
                     autoFocus
                   />
 
                   <div className="obj-starter-ideas">
-                    <span className="obj-starter-ideas__label">Ideas rápidas para sumar:</span>
                     <div className="obj-starter-ideas__list">
                       {CHALLENGE_FOCUS_CHIPS.map(chip => (
                         <button
@@ -1376,15 +1886,35 @@ export function ObjectiveCreatorSheet({
                       ))}
                     </div>
                   </div>
+
+                  <div className="creator-structured-fields">
+                    <input
+                      type="text"
+                      className="creator-mini-input"
+                      placeholder="Punto de partida / volumen actual (vacío = km por definir)"
+                      value={baselineNote}
+                      onChange={e => setBaselineNote(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="creator-mini-input"
+                      placeholder="Disponibilidad para este frente (ej: Lun y Vie 19 h)"
+                      value={availabilityNote}
+                      onChange={e => setAvailabilityNote(e.target.value)}
+                    />
+                  </div>
                 </div>
 
                 <div className="obj-sheet__footer">
                   <Button
                     onClick={() => handleStartConquiInterview()}
-                    disabled={challengeFocus.trim().length < 3 || !!rocketMode}
+                    disabled={
+                      (challengeFocus.trim().length < 3 && frontLabel.trim().length < 2) ||
+                      !!rocketMode
+                    }
                     id="btn-challenge-ai-interview"
                   >
-                    Continuar con Conqui
+                    Proponer semana editable
                   </Button>
                 </div>
               </>
@@ -1396,13 +1926,13 @@ export function ObjectiveCreatorSheet({
                       htmlFor="input-manual-challenge-title"
                       className="obj-challenge-field-label"
                     >
-                      Título del nuevo desafío *
+                      Título del bloque mensual *
                     </label>
                     <input
                       id="input-manual-challenge-title"
                       type="text"
                       className="obj-manual-input"
-                      placeholder="Ej: Fuerza en gimnasio 2x por semana"
+                      placeholder="Ej: Fuerza aplicada al trail · Bloque 1"
                       value={manualTitle}
                       onChange={e => setManualTitle(e.target.value)}
                       autoFocus
@@ -1410,8 +1940,25 @@ export function ObjectiveCreatorSheet({
                   </div>
 
                   <div className="obj-manual-field">
+                    <label
+                      htmlFor="input-manual-challenge-outcome"
+                      className="obj-challenge-field-label"
+                    >
+                      Resultado verificable del bloque
+                    </label>
+                    <input
+                      id="input-manual-challenge-outcome"
+                      type="text"
+                      className="obj-manual-input"
+                      placeholder="Ej: Completar 8 sesiones de fuerza en 4 semanas"
+                      value={manualOutcome}
+                      onChange={e => setManualOutcome(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="obj-manual-field">
                     <span className="obj-challenge-field-label">
-                      Actividades semanales y días *
+                      Sesiones recurrentes y días *
                     </span>
                     <div className="obj-ready-activities">
                       {manualActivities.map((act, idx) => (
@@ -1421,12 +1968,14 @@ export function ObjectiveCreatorSheet({
                               type="text"
                               id={`input-manual-activity-${idx}`}
                               className="obj-ready-act-item__title"
-                              placeholder={`Actividad ${idx + 1} (ej: Rutina de tren inferior)`}
+                              placeholder={`Sesión ${idx + 1} (ej: Salida suave / Fuerza piernas)`}
                               value={act.title}
                               onChange={e => {
                                 const val = e.target.value;
                                 setManualActivities(prev =>
-                                  prev.map((item, i) => (i === idx ? { ...item, title: val } : item))
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, title: val } : item
+                                  )
                                 );
                               }}
                             />
@@ -1435,11 +1984,86 @@ export function ObjectiveCreatorSheet({
                                 type="button"
                                 className="obj-ready-act-item__del"
                                 onClick={() => handleRemoveManualActivityRow(idx)}
-                                aria-label="Quitar actividad"
+                                aria-label="Quitar sesión"
                               >
                                 <Icon name="close" size={14} />
                               </button>
                             )}
+                          </div>
+
+                          <div className="preview-act-meta-controls">
+                            <select
+                              className="creator-mini-select"
+                              aria-label="Disciplina o métrica"
+                              value={act.action_kind}
+                              onChange={e => {
+                                const nextKind = e.target.value as ActionKind;
+                                const found = DISCIPLINE_OPTIONS.find(d => d.kind === nextKind);
+                                setManualActivities(prev =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? {
+                                          ...item,
+                                          action_kind: nextKind,
+                                          quantity_unit:
+                                            item.quantity_unit || found?.defaultUnit || '',
+                                        }
+                                      : item
+                                  )
+                                );
+                              }}
+                            >
+                              {DISCIPLINE_OPTIONS.map(d => (
+                                <option key={d.kind} value={d.kind}>
+                                  {d.label}
+                                </option>
+                              ))}
+                            </select>
+
+                            <input
+                              type="time"
+                              className="creator-mini-time"
+                              value={act.scheduled_time}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setManualActivities(prev =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, scheduled_time: val } : item
+                                  )
+                                );
+                              }}
+                            />
+
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              className="creator-mini-qty"
+                              placeholder="Cant. (o por definir)"
+                              value={act.planned_quantity_str}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setManualActivities(prev =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, planned_quantity_str: val } : item
+                                  )
+                                );
+                              }}
+                            />
+
+                            <input
+                              type="text"
+                              className="creator-mini-unit"
+                              placeholder="Unidad"
+                              value={act.quantity_unit}
+                              onChange={e => {
+                                const val = e.target.value;
+                                setManualActivities(prev =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, quantity_unit: val } : item
+                                  )
+                                );
+                              }}
+                            />
                           </div>
 
                           <div className="obj-ready-act-days">
@@ -1466,26 +2090,36 @@ export function ObjectiveCreatorSheet({
                         className="obj-manual-add-act-btn"
                         onClick={handleAddManualActivityRow}
                       >
-                        + Agregar otra actividad
+                        + Agregar otra sesión recurrente
                       </button>
                     </div>
                   </div>
-                </div>
 
-                {saveError && (
-                  <p className="obj-save-error" role="alert">
-                    {saveError}
-                  </p>
-                )}
+                  <div className="obj-manual-field">
+                    <label
+                      htmlFor="input-manual-oneoff-task"
+                      className="obj-challenge-field-label"
+                    >
+                      Tarea puntual previa (opcional — no cuenta como sesión)
+                    </label>
+                    <input
+                      id="input-manual-oneoff-task"
+                      type="text"
+                      className="obj-manual-input"
+                      placeholder="Ej: Acordar estrategia con nutricionista / Revisar calzado"
+                      value={manualOneOffTask}
+                      onChange={e => setManualOneOffTask(e.target.value)}
+                    />
+                  </div>
+                </div>
 
                 <div className="obj-sheet__footer">
                   <Button
-                    onClick={handleSaveManualChallenge}
-                    disabled={!canSaveManualChallenge || saving || !!rocketMode}
-                    className={saving ? 'btn--loading' : ''}
-                    id="btn-save-manual-challenge"
+                    onClick={handlePreviewManualChallenge}
+                    disabled={!canPreviewManualChallenge || !!rocketMode}
+                    id="btn-preview-manual-challenge"
                   >
-                    Comenzar desafío
+                    Revisar calendario y confirmar →
                   </Button>
                 </div>
               </>
@@ -1493,35 +2127,26 @@ export function ObjectiveCreatorSheet({
           </div>
         )}
 
-        {/* STEP 3: Conqui Expert Agent Interview (Figma f03_obj_10 .. f03_end_29) */}
+        {/* STEP 3: Adaptive Conqui Interview (asks ONLY missing data among deadline, baseline, availability) */}
         {step === 'conqui' && (
           <div key="step-conqui" className={`obj-sheet__body obj-sheet__body--chat ${stepAnimClass}`}>
-            {/* Contextual Coaching Help Drawer (when tapping 🎧 AYUDA) */}
             {showHelpPanel && (
               <div className="obj-help-drawer">
                 <p className="obj-help-drawer__title">💡 {activeAgent.specialistTitle}</p>
                 <p className="obj-help-drawer__tip">
-                  {coachTip || activeAgent.methodologySummary}
+                  {coachTip ||
+                    'Solo te consultamos los datos que faltan (plazo, punto de partida o disponibilidad).'}
                 </p>
-
-                {quickSuggestions.length > 0 && !interviewComplete && (
-                  <div className="obj-help-drawer__chips">
-                    {quickSuggestions.map(chip => (
-                      <button
-                        key={chip}
-                        type="button"
-                        className="obj-quick-chip"
-                        onClick={() => submitAnswerToConqui(chip)}
-                      >
-                        {chip}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <button
+                  type="button"
+                  className="obj-help-drawer__skip"
+                  onClick={() => void handleBuildDraft(completedTurns)}
+                >
+                  Saltar e ir directo a la semana editable →
+                </button>
               </div>
             )}
 
-            {/* Live Conversational Stream */}
             <div ref={chatStreamRef} className="obj-chat-stream">
               <div className="obj-conqui-hero">
                 <div className="obj-conqui-mascot-cloud">
@@ -1535,22 +2160,18 @@ export function ObjectiveCreatorSheet({
                   <div className="obj-conqui-mascot">
                     <div className="obj-conqui-mascot__eye" />
                   </div>
-                  <span className="obj-conqui-dots" aria-hidden="true">• • •</span>
+                  <span className="obj-conqui-dots" aria-hidden="true">
+                    • • •
+                  </span>
                 </div>
 
                 <span className="obj-agent-pill">{activeAgent.specialistTitle}</span>
 
-                {linkedObjective ? (
-                  <h2 className="obj-sheet__serif-heading">
-                    <strong>Conqui quiere afinar</strong><br />
-                    tu <strong>nuevo desafío.</strong>
-                  </h2>
-                ) : (
-                  <h2 className="obj-sheet__serif-heading">
-                    <strong>Conqui quiere saber más</strong><br />
-                    sobre <strong>tu objetivo.</strong>
-                  </h2>
-                )}
+                <h2 className="obj-sheet__serif-heading">
+                  <strong>Solo {totalQuestionsCount === 1 ? 'falta 1 dato' : `faltan ${totalQuestionsCount} datos`}</strong>
+                  <br />
+                  antes de tu <strong>semana editable.</strong>
+                </h2>
               </div>
 
               {chatEntries.map(entry => {
@@ -1604,7 +2225,7 @@ export function ObjectiveCreatorSheet({
                   <div className="obj-chat-bubble obj-chat-bubble--ai obj-chat-bubble--typing">
                     <div className="obj-chat-bubble__header">
                       <span>Conqui IA</span>
-                      <span>Analizando...</span>
+                      <span>Armando vista previa...</span>
                     </div>
                     <div className="obj-chat-bubble__body">
                       <span className="obj-typing-dots">• • •</span>
@@ -1613,7 +2234,6 @@ export function ObjectiveCreatorSheet({
                 </div>
               )}
 
-              {/* Figma f03_end_29 CTA when all 5 questions are answered */}
               {interviewComplete && !thinkingTurn && (
                 <div className="obj-ready-cta-row">
                   <button
@@ -1622,13 +2242,12 @@ export function ObjectiveCreatorSheet({
                     onClick={() => handleBuildDraft(completedTurns)}
                     id="btn-conqui-vamos"
                   >
-                    ¡Vamos por eso!
+                    Ver mi semana editable →
                   </button>
                 </div>
               )}
             </div>
 
-            {/* Contextual quick-reply ideas above input bar (1-tap inspiration) */}
             {!interviewComplete && !thinkingTurn && quickSuggestions.length > 0 && !currentAnswer && (
               <div className="obj-inline-suggestions" aria-label="Respuestas rápidas sugeridas">
                 {quickSuggestions.map(chip => (
@@ -1644,7 +2263,6 @@ export function ObjectiveCreatorSheet({
               </div>
             )}
 
-            {/* Bottom Input Bar matching Figma f03_obj_10..24 (Mic + Input + Send) */}
             <div className="obj-chat-footer">
               <form
                 className="obj-chat-input-bar"
@@ -1658,7 +2276,6 @@ export function ObjectiveCreatorSheet({
                   className={`obj-chat-mic-btn ${listening ? 'obj-chat-mic-btn--active' : ''}`}
                   onClick={() => handleToggleVoiceDictation('chat')}
                   aria-label={listening ? 'Detener dictado por voz' : 'Dictar por voz'}
-                  title="Dictar respuesta por voz"
                 >
                   <Icon name="mic" size={18} />
                 </button>
@@ -1669,7 +2286,7 @@ export function ObjectiveCreatorSheet({
                 <input
                   id="input-conqui-objective-answer"
                   type="text"
-                  placeholder={listening ? 'Escuchando...' : 'Escribile a Conqui...'}
+                  placeholder={listening ? 'Escuchando...' : 'Respondé acá...'}
                   value={currentAnswer}
                   onChange={e => setCurrentAnswer(e.target.value)}
                   onKeyDown={e => {
@@ -1696,38 +2313,133 @@ export function ObjectiveCreatorSheet({
           </div>
         )}
 
-        {/* STEP 4: "¡Tu desafío está listo!" (Figma f03_end_31..36 + AI Refinement) */}
+        {/* STEP 4: EDITABLE WEEK PREVIEW + CONFLICT DETECTOR BEFORE ACTIVATING 4-WEEK BLOCK */}
         {step === 'ready' && draft && (
-          <div key="step-ready" className={`obj-sheet__body ${stepAnimClass}`}>
-            <div className="obj-conqui-mascot-wrap">
-              <div className="obj-conqui-mascot obj-conqui-mascot--lg">
-                <div className="obj-conqui-mascot__eye" />
-              </div>
-              <span className="obj-conqui-mascot-base" />
-            </div>
-
+          <div key="step-ready" className={`obj-sheet__body ${stepAnimClass}`} id="creator-week-preview">
             <h2 className="obj-sheet__serif-heading">
-              <strong>¡Tu desafío está listo!</strong>
+              Revisá tu <strong>semana editable</strong><br />
+              antes de activar el bloque
             </h2>
 
-            {linkedObjective && (
+            {linkedObjective ? (
               <div className="obj-linked-banner">
-                <div className="obj-linked-banner__tag">SE SUMARÁ A TU OBJETIVO</div>
-                <strong>{linkedObjectiveTitle}</strong>
+                <div className="obj-linked-banner__tag">VINCULADO A TU OBJETIVO</div>
+                <strong>🎯 {linkedObjectiveTitle}</strong>
+              </div>
+            ) : (
+              <div className="obj-linked-banner">
+                <div className="obj-linked-banner__tag">DESTINO · OBJETIVO</div>
+                <strong>🎯 {draft.objectiveTitle || rawObjective}</strong>
+                {draft.targetDateTbd && (
+                  <p className="obj-linked-banner__desc">
+                    📅 Fecha por confirmar
+                    {draft.targetPeriodLabel ? ` (${draft.targetPeriodLabel})` : ''}
+                  </p>
+                )}
               </div>
             )}
+
+            {/* 1. Totales previstos por semana (métricas claras; si falta volumen -> "por definir") */}
+            <div className="preview-weekly-totals-card" id="creator-weekly-totals">
+              <span className="obj-ready-card__label">📊 TOTALES PREVISTOS POR SEMANA</span>
+              <div className="week-metric-pills">
+                {liveWeeklyTotals.map(item => (
+                  <span key={item.key} className="week-metric-pill">
+                    {item.text}
+                  </span>
+                ))}
+                {(draft.oneOffTasks?.length || 0) > 0 && (
+                  <span className="week-metric-pill">
+                    + {draft.oneOffTasks!.length}{' '}
+                    {draft.oneOffTasks!.length === 1 ? 'tarea puntual' : 'tareas puntuales'}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* 2. Detector de sesiones duplicadas o incompatibles entre desafíos del mismo objetivo */}
+            {conflictReport.warnings.length > 0 && (
+              <div className="preview-conflicts-alert" id="creator-conflict-warnings" role="alert">
+                <strong>
+                  ⚠️ Detectamos posibles choques con tu calendario de este objetivo:
+                </strong>
+                <ul>
+                  {conflictReport.warnings.map(w => (
+                    <li key={w.id}>{w.message}</li>
+                  ))}
+                </ul>
+                <p className="preview-conflicts-hint">
+                  Podés cambiar los días abajo con un toque o confirmar que querés sostener esta
+                  combinación:
+                </p>
+                <label className="creator-check-pill">
+                  <input
+                    type="checkbox"
+                    id="chk-ack-schedule-conflicts"
+                    checked={ackConflicts}
+                    onChange={e => setAckConflicts(e.target.checked)}
+                  />
+                  <span>Confirmo guardar el calendario con estas coincidencias</span>
+                </label>
+              </div>
+            )}
+
+            {/* 3. Vista previa día por día de cómo quedaría el calendario consolidado */}
+            <div className="obj-ready-card" id="creator-calendar-preview">
+              <span className="obj-ready-card__label">
+                🗓️ QUÉ ACCIONES QUEDARÍAN EN TU CALENDARIO SEMANAL
+              </span>
+              <span className="obj-ready-card__underline" />
+              <div className="preview-calendar-days-list">
+                {conflictReport.weekPreview.map(day => {
+                  const hasAny =
+                    day.existingActions.length > 0 || day.proposedActions.length > 0;
+                  return (
+                    <div
+                      key={day.dayOfWeek}
+                      className={`preview-cal-day-row ${hasAny ? '' : 'is-rest'}`}
+                    >
+                      <strong className="preview-cal-day-row__name">{day.shortLabel}</strong>
+                      <div className="preview-cal-day-row__items">
+                        {day.existingActions.map((ex, i) => (
+                          <span key={`ex-${i}`} className="preview-cal-chip preview-cal-chip--existing">
+                            Ya activo ({ex.front}): {ex.title}
+                          </span>
+                        ))}
+                        {day.proposedActions.map((pr, i) => (
+                          <span key={`pr-${i}`} className="preview-cal-chip preview-cal-chip--new">
+                            + {pr.time ? `${pr.time} · ` : ''}
+                            {pr.title}{' '}
+                            {pr.plannedQuantity != null
+                              ? `(${formatMetricNumber(pr.plannedQuantity)}${
+                                  pr.unit ? ` ${pr.unit}` : ''
+                                })`
+                              : pr.unit
+                                ? `(${pr.unit} por definir)`
+                                : ''}
+                          </span>
+                        ))}
+                        {!hasAny && (
+                          <span className="preview-cal-rest">Descanso / sin sesiones</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
 
             {draft.coachSummary && (
               <div className="obj-coach-summary">
                 <div className="obj-coach-summary__badge">
-                  Diagnóstico · {activeAgent.specialistTitle}
+                  Nota de {activeAgent.specialistTitle}
                 </div>
                 <p>{draft.coachSummary}</p>
               </div>
             )}
 
             <div className="obj-ready-cards">
-              {/* TÍTULO */}
+              {/* TÍTULO Y FRENTE DEL BLOQUE MENSUAL */}
               <div className={`obj-ready-card ${editingTitle ? 'obj-ready-card--editing' : ''}`}>
                 <button
                   type="button"
@@ -1737,7 +2449,7 @@ export function ObjectiveCreatorSheet({
                 >
                   <Icon name="pencil" size={16} />
                 </button>
-                <span className="obj-ready-card__label">TÍTULO DEL DESAFÍO</span>
+                <span className="obj-ready-card__label">BLOQUE DE 4 SEMANAS · DESAFÍO</span>
                 <span className="obj-ready-card__underline" />
                 {editingTitle ? (
                   <input
@@ -1756,38 +2468,32 @@ export function ObjectiveCreatorSheet({
                 ) : (
                   <p className="obj-ready-card__text">{draft.title}</p>
                 )}
+
+                <div className="creator-metrics-2x2" style={{ marginTop: 8 }}>
+                  <input
+                    type="text"
+                    className="creator-mini-input"
+                    placeholder="Frente (ej: Carrera)"
+                    value={draft.frontLabel || frontLabel}
+                    onChange={e => setDraft({ ...draft, frontLabel: e.target.value })}
+                  />
+                  <input
+                    type="date"
+                    className="creator-mini-input"
+                    value={draft.startDate || startDate}
+                    onChange={e => {
+                      setStartDate(e.target.value);
+                      setDraft({ ...draft, startDate: e.target.value });
+                    }}
+                  />
+                </div>
               </div>
 
-              {/* OBJETIVO & MOTIVACIÓN solo cuando se está creando un Objetivo nuevo */}
-              {!linkedObjective && (
-                <>
-                  <div className="obj-ready-card">
-                    <span className="obj-ready-card__label">OBJETIVO</span>
-                    <span className="obj-ready-card__underline" />
-                    <textarea
-                      className="obj-ready-card__textarea"
-                      value={draft.statement}
-                      onChange={e => setDraft({ ...draft, statement: e.target.value })}
-                      rows={3}
-                    />
-                  </div>
-
-                  <div className="obj-ready-card">
-                    <span className="obj-ready-card__label">MOTIVACIÓN</span>
-                    <span className="obj-ready-card__underline" />
-                    <textarea
-                      className="obj-ready-card__textarea"
-                      value={draft.motivation}
-                      onChange={e => setDraft({ ...draft, motivation: e.target.value })}
-                      rows={3}
-                    />
-                  </div>
-                </>
-              )}
-
-              {/* ACTIVIDADES */}
+              {/* SESIONES RECURRENTES EDITABLES */}
               <div className="obj-ready-card">
-                <span className="obj-ready-card__label">ACTIVIDADES</span>
+                <span className="obj-ready-card__label">
+                  SESIONES RECURRENTES (EDITÁ DÍAS, HORARIO Y CANTIDAD)
+                </span>
                 <span className="obj-ready-card__underline" />
 
                 <div className="obj-ready-activities">
@@ -1808,16 +2514,88 @@ export function ObjectiveCreatorSheet({
                             type="button"
                             className="obj-ready-act-item__del"
                             onClick={() => handleRemoveDraftActivity(idx)}
-                            aria-label="Quitar actividad"
+                            aria-label="Quitar sesión"
                           >
                             <Icon name="close" size={14} />
                           </button>
                         )}
                       </div>
 
-                      {act.description && (
-                        <p className="obj-ready-act-item__desc">{act.description}</p>
-                      )}
+                      <div className="preview-act-meta-controls">
+                        <select
+                          className="creator-mini-select"
+                          aria-label={`Disciplina de ${act.title}`}
+                          value={(act.action_kind as ActionKind) || 'session'}
+                          onChange={e => {
+                            const nextKind = e.target.value as ActionKind;
+                            const opt =
+                              DISCIPLINE_OPTIONS.find(d => d.kind === nextKind) ||
+                              DISCIPLINE_OPTIONS[7];
+                            const updated = [...draft.activities];
+                            updated[idx] = {
+                              ...updated[idx],
+                              action_kind: opt.kind,
+                              metric_key: opt.metricKey,
+                              metric_label: opt.metricLabel,
+                              quantity_unit:
+                                updated[idx].quantity_unit || opt.defaultUnit || null,
+                              log_mode: opt.logMode,
+                            };
+                            setDraft({ ...draft, activities: updated });
+                          }}
+                        >
+                          {DISCIPLINE_OPTIONS.map(d => (
+                            <option key={d.kind} value={d.kind}>
+                              {d.label}
+                            </option>
+                          ))}
+                        </select>
+
+                        <input
+                          type="time"
+                          className="creator-mini-time"
+                          aria-label={`Horario de ${act.title}`}
+                          value={(act.scheduled_time || '08:00').slice(0, 5)}
+                          onChange={e => {
+                            const updated = [...draft.activities];
+                            updated[idx] = { ...updated[idx], scheduled_time: e.target.value };
+                            setDraft({ ...draft, activities: updated });
+                          }}
+                        />
+
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          className="creator-mini-qty"
+                          aria-label={`Cantidad prevista de ${act.title}`}
+                          placeholder="Por definir"
+                          value={act.planned_quantity != null ? String(act.planned_quantity) : ''}
+                          onChange={e => {
+                            const updated = [...draft.activities];
+                            updated[idx] = {
+                              ...updated[idx],
+                              planned_quantity: parseOptionalNumeric(e.target.value),
+                            };
+                            setDraft({ ...draft, activities: updated });
+                          }}
+                        />
+
+                        <input
+                          type="text"
+                          className="creator-mini-unit"
+                          aria-label={`Unidad de ${act.title}`}
+                          placeholder="Unidad"
+                          value={act.quantity_unit || ''}
+                          onChange={e => {
+                            const updated = [...draft.activities];
+                            updated[idx] = {
+                              ...updated[idx],
+                              quantity_unit: e.target.value.trim() || null,
+                            };
+                            setDraft({ ...draft, activities: updated });
+                          }}
+                        />
+                      </div>
 
                       <div className="obj-ready-act-days">
                         {DAY_PILLS.map(dp => {
@@ -1840,7 +2618,7 @@ export function ObjectiveCreatorSheet({
                   <div className="obj-ready-add-act">
                     <input
                       type="text"
-                      placeholder="Agregar otra actividad..."
+                      placeholder="Agregar otra sesión recurrente..."
                       value={newActTitle}
                       onChange={e => setNewActTitle(e.target.value)}
                       onKeyDown={e => {
@@ -1856,34 +2634,65 @@ export function ObjectiveCreatorSheet({
                       onClick={handleAddDraftActivity}
                       disabled={!newActTitle.trim()}
                     >
-                      + Agregar
+                      + Sesión
                     </button>
                   </div>
                 </div>
               </div>
 
-              {/* HOJA DE RUTA SEMANAL (4 Semanas) */}
-              {draft.resources.length > 0 && (
-                <div className="obj-ready-card">
-                  <span className="obj-ready-card__label">GUÍA DE 4 SEMANAS</span>
-                  <span className="obj-ready-card__underline" />
-                  <div className="obj-ready-resources">
-                    {draft.resources.map((res, rIdx) => (
-                      <div key={rIdx} className="obj-ready-resource-item">
-                        <strong>{res.title}</strong>
-                        <p>{res.content}</p>
-                      </div>
-                    ))}
+              {/* TAREAS PUNTUALES SEPARADAS DE SESIONES RECURRENTES */}
+              <div className="obj-ready-card">
+                <span className="obj-ready-card__label">
+                  TAREAS PUNTUALES (NO CUENTAN COMO SESIONES)
+                </span>
+                <span className="obj-ready-card__underline" />
+
+                <div className="obj-ready-activities">
+                  {(draft.oneOffTasks || []).map((tItem, tIdx) => (
+                    <div key={tIdx} className="preview-oneoff-task-row">
+                      <span>⚡ {tItem.title}</span>
+                      <button
+                        type="button"
+                        className="obj-ready-act-item__del"
+                        onClick={() => handleRemoveDraftOneOffTask(tIdx)}
+                        aria-label="Quitar tarea puntual"
+                      >
+                        <Icon name="close" size={14} />
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="obj-ready-add-act">
+                    <input
+                      type="text"
+                      placeholder="Ej: Buscar entrenador / Coordinar chequeo / Equipamiento..."
+                      value={newTaskTitle}
+                      onChange={e => setNewTaskTitle(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          if (isImeComposing(e)) return;
+                          handleAddDraftOneOffTask();
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddDraftOneOffTask}
+                      disabled={!newTaskTitle.trim()}
+                    >
+                      + Tarea
+                    </button>
                   </div>
                 </div>
-              )}
+              </div>
 
               {/* PEDILE UN AJUSTE A CONQUI */}
               <div className="obj-refine-box">
                 <span className="obj-refine-box__label">
                   {refiningDraft
-                    ? 'Conqui está ajustando tu desafío... ✨'
-                    : '¿Querés ajustar algo con Conqui IA?'}
+                    ? 'Conqui está ajustando tu vista previa... ✨'
+                    : '¿Querés pedirle un cambio rápido a Conqui?'}
                 </span>
                 <div className="obj-refine-chips">
                   {QUICK_REFINE_CHIPS.map(chip => (
@@ -1900,7 +2709,7 @@ export function ObjectiveCreatorSheet({
                 <div className="obj-refine-input-row">
                   <input
                     type="text"
-                    placeholder="Ej: Cambiá las actividades a martes y jueves..."
+                    placeholder="Ej: Mové fuerza a lunes y viernes..."
                     value={refineInput}
                     onChange={e => setRefineInput(e.target.value)}
                     disabled={refiningDraft}
@@ -1932,17 +2741,22 @@ export function ObjectiveCreatorSheet({
             <div className="obj-sheet__footer">
               <Button
                 onClick={handleSaveChallenge}
-                disabled={saving || refiningDraft || !draft.title.trim()}
+                disabled={
+                  saving ||
+                  refiningDraft ||
+                  !draft.title.trim() ||
+                  (conflictReport.warnings.length > 0 && !ackConflicts)
+                }
                 className={saving ? 'btn--loading' : ''}
                 id="btn-save-challenge"
               >
-                Comenzar desafío
+                Confirmar y activar en Hoy
               </Button>
             </div>
           </div>
         )}
 
-        {/* Fullscreen Figma Conqui Rocket Overlay (Exact vectors & gradients from Inicio _ Boceto 15797.svg #119-#129) */}
+        {/* Fullscreen Rocket Transition Overlay */}
         {rocketMode && (
           <div
             className={`obj-rocket-overlay obj-rocket-overlay--${rocketPhase}`}
@@ -1965,29 +2779,25 @@ export function ObjectiveCreatorSheet({
               {rocketMode === 'analyzing' && (
                 <p>
                   <strong>Conqui</strong><br />
-                  está analizando <strong>tu objetivo...</strong>
+                  revisa qué datos faltan...
                 </p>
               )}
               {rocketMode === 'creating' && (
                 <p>
                   <strong>Conqui</strong><br />
-                  está creando <strong>tu desafío...</strong>
+                  arma tu <strong>semana editable...</strong>
                 </p>
               )}
               {rocketMode === 'saved' && (
                 <p>
-                  ¡Ya tenés<br />
-                  tu <strong>desafío cargado!</strong>
+                  ¡Bloque confirmado<br />
+                  y activo en <strong>Hoy!</strong>
                 </p>
               )}
             </div>
 
             <div className="obj-rocket-assembly" aria-hidden="true">
-              <svg
-                className="obj-rocket-ship-svg"
-                viewBox="123 293 148 559"
-                fill="none"
-              >
+              <svg className="obj-rocket-ship-svg" viewBox="123 293 148 559" fill="none">
                 <defs>
                   <linearGradient
                     id="conqui-rocket-beam"
@@ -2006,25 +2816,17 @@ export function ObjectiveCreatorSheet({
                     <stop offset="1" stopColor="#1F2513" stopOpacity="0" />
                   </linearGradient>
                 </defs>
-
-                {/* Exact 148px glowing vertical propulsion beam (paint2_linear_2198_174758) */}
                 <rect x="123" y="413" width="148" height="439" fill="url(#conqui-rocket-beam)" />
-
-                {/* Nose cone (#129) */}
                 <path
                   d="M196.116 296.632L185.304 318.249C183.721 321.417 186.023 325.14 189.559 325.14H211.163C214.698 325.14 217 321.417 215.418 318.249L204.605 296.632C202.858 293.115 197.843 293.115 196.095 296.632H196.116Z"
                   fill="#1A1A1A"
                 />
-                {/* Lime iris (#123) */}
                 <circle cx="197.391" cy="412.473" r="55.14" fill="#D1FF74" />
-                {/* Black outer ring (#124) */}
                 <path
                   d="M197 338.818C156.136 338.818 123 371.974 123 412.864C123 453.753 156.136 486.909 197 486.909C237.864 486.909 271 453.753 271 412.864C271 371.974 237.864 338.818 197 338.818ZM197 450.874C176.013 450.874 159.013 433.864 159.013 412.864C159.013 391.864 176.013 374.854 197 374.854C217.987 374.854 234.987 391.864 234.987 412.864C234.987 433.864 217.987 450.874 197 450.874Z"
                   fill="#1A1A1A"
                 />
-                {/* Black inner pupil (#125) */}
                 <circle cx="197.001" cy="412.864" r="25.35" fill="#1A1A1A" />
-                {/* 3 rounded exhaust trails (#126-#128) */}
                 <rect
                   className="obj-rocket-exhaust obj-rocket-exhaust--side"
                   x="172.332"

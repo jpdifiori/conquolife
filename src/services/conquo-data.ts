@@ -13,17 +13,20 @@ import {
   getAreaLabel,
   getLocalDateStr,
   resolveLevelFromXp,
+  shiftDateByDays,
   slugifyCategoryName,
   type Activity,
   type ActivityLog,
   type AreaLabel,
   type AreaSlug,
   type Challenge,
+  type ChallengeWeekPlanItem,
   type ConquiMessage,
   type ConquoTask,
   type DiaryNote,
   type Objective,
   type ObjectiveDraftSession,
+  type ObjectiveMilestone,
   type SubtopicOption,
   type SupportTicket,
   type TaskPriority,
@@ -61,19 +64,23 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
       db
         .from('objectives')
         .select(
-          'id, user_id, title, area, topic, statement, motivation, status, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
+          'id, user_id, title, area, topic, statement, motivation, status, target_date, target_date_tbd, target_period_label, success_criteria, is_measurable, metric_name, metric_unit, baseline_value, target_value, milestones, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
         )
         .eq('user_id', userId)
         .neq('status', 'archived')
         .order('created_at', { ascending: false }),
       db
         .from('challenges')
-        .select('id, user_id, objective_id, title, area, status, duration_weeks, started_at, paused_at, pause_start, paused_until, completed_at, created_at')
+        .select(
+          'id, user_id, objective_id, title, area, status, duration_weeks, front_label, verifiable_outcome, start_date, end_date, weekly_plan, started_at, paused_at, pause_start, paused_until, completed_at, created_at'
+        )
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
       db
         .from('activities')
-        .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, pause_start, paused_until, sort_order, created_at')
+        .select(
+          'id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, action_kind, metric_key, metric_label, quantity_unit, planned_quantity, log_mode, status, pause_start, paused_until, sort_order, created_at'
+        )
         .eq('user_id', userId)
         .order('sort_order', { ascending: true }),
       db
@@ -83,7 +90,9 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
         .order('week_number', { ascending: true }),
       db
         .from('activity_logs')
-        .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
+        .select(
+          'id, user_id, challenge_id, activity_id, log_date, completed, occurrence_status, actual_quantity, quantity_unit, metric_key, original_scheduled_date, rescheduled_to_date, session_group_id, notes, completed_at'
+        )
         .eq('user_id', userId),
       db
         .from('tasks')
@@ -315,6 +324,18 @@ export async function createObjectiveAndChallenge(
     });
   }
 
+  const durationWeeks = Math.max(1, params.draft.durationWeeks || 4);
+  const resolvedStartDate = params.draft.startDate || getLocalDateStr();
+  const resolvedEndDate =
+    params.draft.endDate || shiftDateByDays(resolvedStartDate, durationWeeks * 7 - 1);
+  const resolvedWeeklyPlan: ChallengeWeekPlanItem[] =
+    params.draft.weeklyPlan && params.draft.weeklyPlan.length > 0
+      ? params.draft.weeklyPlan
+      : params.draft.resources.map((r, idx) => ({
+          week_number: idx + 1,
+          focus: r.content || r.title,
+        }));
+
   // Branch A: Link new Challenge to an existing Objective (without duplicating conquo_obj.objectives)
   if (params.existingObjective) {
     const parentObj = params.existingObjective;
@@ -326,7 +347,12 @@ export async function createObjectiveAndChallenge(
         title: params.draft.title,
         area: effectiveArea,
         status: 'active',
-        duration_weeks: 4,
+        duration_weeks: durationWeeks,
+        front_label: params.draft.frontLabel || null,
+        verifiable_outcome: params.draft.verifiableOutcome || null,
+        start_date: resolvedStartDate,
+        end_date: resolvedEndDate,
+        weekly_plan: resolvedWeeklyPlan,
       })
       .select('*')
       .single();
@@ -349,12 +375,41 @@ export async function createObjectiveAndChallenge(
             frequency_type: 'weekly',
             days_of_week: a.days_of_week.length > 0 ? a.days_of_week : [1, 3, 5],
             target_per_week: a.target_per_week || a.days_of_week.length || 3,
+            scheduled_time: a.scheduled_time || null,
+            action_kind: a.action_kind || 'session',
+            metric_key: a.metric_key || null,
+            metric_label: a.metric_label || null,
+            quantity_unit: a.quantity_unit || null,
+            planned_quantity: a.planned_quantity ?? null,
+            log_mode: a.log_mode || 'check_note',
             status: 'active',
             sort_order: idx,
           }))
         )
         .select('*');
       insertedActs = (actRows || []) as Activity[];
+    }
+
+    let createdOneOffTasks: ConquoTask[] = [];
+    if (params.draft.oneOffTasks && params.draft.oneOffTasks.length > 0) {
+      const { data: tRows } = await db
+        .from('tasks')
+        .insert(
+          params.draft.oneOffTasks
+            .filter(t => t.title?.trim())
+            .map(t => ({
+              user_id: userId,
+              objective_id: parentObj.id,
+              challenge_id: insertedCh.id,
+              area: effectiveArea,
+              title: t.title.trim(),
+              due_date: t.due_date || null,
+              priority: 'medium',
+              status: 'pending',
+            }))
+        )
+        .select('*');
+      createdOneOffTasks = (tRows || []) as ConquoTask[];
     }
 
     let insertedRes: WeeklyResource[] = [];
@@ -414,15 +469,19 @@ export async function createObjectiveAndChallenge(
     await clearUserOnboardingDraft(userId);
     await adjustUserXp(userId, 100);
 
-    return {
-      ...(insertedCh as Omit<Challenge, 'activities' | 'resources'>),
-      objective: resolvedObjective,
-      activities: insertedActs,
-      resources: insertedRes,
-    };
+    return Object.assign(
+      {
+        ...(insertedCh as Omit<Challenge, 'activities' | 'resources'>),
+        objective: resolvedObjective,
+        activities: insertedActs,
+        resources: insertedRes,
+      },
+      { _createdTasks: createdOneOffTasks }
+    );
   }
 
   // Branch B: Create brand-new Objective + Challenge atomically via SQL RPC
+  const objectiveTitle = params.draft.objectiveTitle?.trim() || params.draft.title;
   const { data: bundleData, error: rpcErr } = await db.rpc('create_objective_bundle', {
     p_user_id: userId,
     p_area: params.area,
@@ -435,21 +494,78 @@ export async function createObjectiveAndChallenge(
       description: a.description || null,
       days_of_week: a.days_of_week,
       target_per_week: a.target_per_week || a.days_of_week.length || 3,
+      scheduled_time: a.scheduled_time || null,
+      action_kind: a.action_kind || 'session',
+      metric_key: a.metric_key || null,
+      metric_label: a.metric_label || null,
+      quantity_unit: a.quantity_unit || null,
+      planned_quantity: a.planned_quantity ?? null,
+      log_mode: a.log_mode || 'check_note',
     })),
     p_resources: params.draft.resources.map(r => ({
       title: r.title,
       content: r.content,
     })),
     p_messages: msgRows,
+    p_objective_meta: {
+      title: objectiveTitle,
+      target_date: params.draft.targetDateTbd ? null : params.draft.targetDate || null,
+      target_date_tbd: Boolean(params.draft.targetDateTbd),
+      target_period_label: params.draft.targetPeriodLabel || null,
+      success_criteria: params.draft.successCriteria || null,
+      is_measurable: Boolean(params.draft.isMeasurable),
+      metric_name: params.draft.metricName || null,
+      metric_unit: params.draft.metricUnit || null,
+      baseline_value: params.draft.baselineValue ?? null,
+      target_value: params.draft.targetValue ?? null,
+      milestones: params.draft.milestones || [],
+    },
+    p_challenge_meta: {
+      title: params.draft.title,
+      front_label: params.draft.frontLabel || null,
+      verifiable_outcome: params.draft.verifiableOutcome || null,
+      duration_weeks: durationWeeks,
+      start_date: resolvedStartDate,
+      end_date: resolvedEndDate,
+      weekly_plan: resolvedWeeklyPlan,
+    },
   });
 
   if (!rpcErr && bundleData?.challenge) {
-    return {
-      ...(bundleData.challenge as Omit<Challenge, 'activities' | 'resources'>),
-      objective: bundleData.objective as Objective,
-      activities: (bundleData.activities || []) as Activity[],
-      resources: (bundleData.resources || []) as WeeklyResource[],
-    };
+    const createdObj = bundleData.objective as Objective;
+    const createdCh = bundleData.challenge as Omit<Challenge, 'activities' | 'resources'>;
+
+    let createdOneOffTasks: ConquoTask[] = [];
+    if (params.draft.oneOffTasks && params.draft.oneOffTasks.length > 0) {
+      const { data: tRows } = await db
+        .from('tasks')
+        .insert(
+          params.draft.oneOffTasks
+            .filter(t => t.title?.trim())
+            .map(t => ({
+              user_id: userId,
+              objective_id: createdObj.id,
+              challenge_id: createdCh.id,
+              area: params.area,
+              title: t.title.trim(),
+              due_date: t.due_date || null,
+              priority: 'medium',
+              status: 'pending',
+            }))
+        )
+        .select('*');
+      createdOneOffTasks = (tRows || []) as ConquoTask[];
+    }
+
+    return Object.assign(
+      {
+        ...createdCh,
+        objective: createdObj,
+        activities: (bundleData.activities || []) as Activity[],
+        resources: (bundleData.resources || []) as WeeklyResource[],
+      },
+      { _createdTasks: createdOneOffTasks }
+    );
   }
 
   console.error('[Conquo Data] Error en RPC create_objective_bundle:', rpcErr);
@@ -525,6 +641,16 @@ export async function updateObjectiveFields(
     statement?: string;
     motivation?: string | null;
     status?: 'active' | 'paused' | 'completed';
+    target_date?: string | null;
+    target_date_tbd?: boolean;
+    target_period_label?: string | null;
+    success_criteria?: string | null;
+    is_measurable?: boolean;
+    metric_name?: string | null;
+    metric_unit?: string | null;
+    baseline_value?: number | null;
+    target_value?: number | null;
+    milestones?: ObjectiveMilestone[];
     pause_start?: string | null;
     paused_until?: string | null;
   },
@@ -607,6 +733,11 @@ export async function updateChallengeFields(
     title?: string;
     area?: AreaSlug;
     duration_weeks?: number;
+    front_label?: string | null;
+    verifiable_outcome?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
+    weekly_plan?: ChallengeWeekPlanItem[];
     status?: 'active' | 'paused' | 'completed';
     pause_start?: string | null;
     paused_until?: string | null;
@@ -618,6 +749,16 @@ export async function updateChallengeFields(
     topic?: string;
     statement?: string;
     motivation?: string | null;
+    target_date?: string | null;
+    target_date_tbd?: boolean;
+    target_period_label?: string | null;
+    success_criteria?: string | null;
+    is_measurable?: boolean;
+    metric_name?: string | null;
+    metric_unit?: string | null;
+    baseline_value?: number | null;
+    target_value?: number | null;
+    milestones?: ObjectiveMilestone[];
     status?: 'active' | 'paused' | 'completed';
     pause_start?: string | null;
     paused_until?: string | null;
@@ -793,6 +934,12 @@ export async function addActivityToChallenge(
     days_of_week: number[];
     description?: string | null;
     scheduled_time?: string | null;
+    action_kind?: string;
+    metric_key?: string | null;
+    metric_label?: string | null;
+    quantity_unit?: string | null;
+    planned_quantity?: number | null;
+    log_mode?: string;
     sortOrder?: number;
   }
 ): Promise<Activity | null> {
@@ -807,10 +954,18 @@ export async function addActivityToChallenge(
       days_of_week: params.days_of_week,
       target_per_week: params.days_of_week.length || 3,
       scheduled_time: params.scheduled_time || null,
+      action_kind: params.action_kind || 'session',
+      metric_key: params.metric_key || null,
+      metric_label: params.metric_label || null,
+      quantity_unit: params.quantity_unit || null,
+      planned_quantity: params.planned_quantity ?? null,
+      log_mode: params.log_mode || 'check_note',
       status: 'active',
       sort_order: params.sortOrder ?? 99,
     })
-    .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, sort_order, created_at')
+    .select(
+      'id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, action_kind, metric_key, metric_label, quantity_unit, planned_quantity, log_mode, status, sort_order, created_at'
+    )
     .single();
 
   if (error || !data) return null;
@@ -837,6 +992,12 @@ export async function updateActivityFields(
     description?: string | null;
     days_of_week?: number[];
     scheduled_time?: string | null;
+    action_kind?: string;
+    metric_key?: string | null;
+    metric_label?: string | null;
+    quantity_unit?: string | null;
+    planned_quantity?: number | null;
+    log_mode?: string;
     status?: 'active' | 'paused';
     pause_start?: string | null;
     paused_until?: string | null;
@@ -861,6 +1022,9 @@ export async function deleteActivityById(activityId: string): Promise<boolean> {
   return !error;
 }
 
+const ACTIVITY_LOG_SELECT_COLS =
+  'id, user_id, challenge_id, activity_id, log_date, completed, occurrence_status, actual_quantity, quantity_unit, metric_key, original_scheduled_date, rescheduled_to_date, session_group_id, notes, completed_at';
+
 /** Saves or updates "Mis reseñas" note for a daily activity log — Flow 11 */
 export async function saveActivityReviewNote(params: {
   userId: string;
@@ -878,12 +1042,14 @@ export async function saveActivityReviewNote(params: {
         activity_id: params.activityId,
         log_date: params.logDate,
         completed: true,
+        occurrence_status: 'completed',
         notes: params.notes.trim(),
         completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       },
       { onConflict: 'activity_id,log_date' }
     )
-    .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
+    .select(ACTIVITY_LOG_SELECT_COLS)
     .single();
 
   return (data as ActivityLog) || null;
@@ -896,9 +1062,10 @@ export async function toggleActivityLogForDate(params: {
   activityId: string;
   logDate: string;
   currentlyCompleted: boolean;
+  todayDateStr?: string;
 }): Promise<{ log: ActivityLog | null; gamification: UserGamification }> {
   const db = conquoDb();
-  const today = getLocalDateStr();
+  const today = params.todayDateStr || getLocalDateStr();
 
   // Guard against completing habits in the future
   if (params.logDate > today && !params.currentlyCompleted) {
@@ -926,14 +1093,261 @@ export async function toggleActivityLogForDate(params: {
         activity_id: params.activityId,
         log_date: params.logDate,
         completed: true,
+        occurrence_status: 'completed',
         completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       },
       { onConflict: 'activity_id,log_date' }
     )
-    .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
+    .select(ACTIVITY_LOG_SELECT_COLS)
     .single();
 
   const gamification = await adjustUserXp(params.userId, 50);
+  return { log: (data as ActivityLog) || null, gamification };
+}
+
+/**
+ * Registers or edits a canonical real-world session (`session_group_id`).
+ * - A session is registered ONCE with real date, optional real quantity (null = "sin registrar", never 0),
+ *   and optional note.
+ * - If the session contributes to >1 challenge of the same Objective (`linkedTargets`), all rows share
+ *   the SAME `session_group_id` so weekly aggregation counts 1 session + its quantity ONCE.
+ * - Editing an existing session updates all rows in that `session_group_id` (including date changes)
+ *   and recalculates the week cleanly.
+ */
+export async function registerOrUpdateSessionExecution(params: {
+  userId: string;
+  challengeId: string;
+  activityId: string;
+  realDate: string;
+  previousLogDate?: string | null;
+  existingSessionGroupId?: string | null;
+  wasAlreadyCompleted?: boolean;
+  actualQuantity: number | null;
+  quantityUnit?: string | null;
+  metricKey?: string | null;
+  notes?: string | null;
+  originalScheduledDate?: string | null;
+  linkedTargets?: {
+    challengeId: string;
+    activityId: string;
+    metricKey?: string | null;
+    quantityUnit?: string | null;
+  }[];
+  todayDateStr?: string;
+}): Promise<{ logs: ActivityLog[]; removedLogIds: string[]; gamification: UserGamification }> {
+  const db = conquoDb();
+  const today = params.todayDateStr || getLocalDateStr();
+  const safeRealDate = params.realDate > today ? today : params.realDate;
+  const sessionGroupId =
+    params.existingSessionGroupId ||
+    (typeof crypto !== 'undefined' && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-0000-4000-8000-000000000000`);
+
+  const allTargets: {
+    challengeId: string;
+    activityId: string;
+    metricKey?: string | null;
+    quantityUnit?: string | null;
+  }[] = [
+    {
+      challengeId: params.challengeId,
+      activityId: params.activityId,
+      metricKey: params.metricKey || null,
+      quantityUnit: params.quantityUnit || null,
+    },
+    ...(params.linkedTargets || []).filter(t => t.activityId !== params.activityId),
+  ];
+
+  const removedLogIds: string[] = [];
+
+  // If editing an existing session group and either the date changed or targets were unselected, clean stale rows first
+  if (params.existingSessionGroupId) {
+    const { data: prevGroupRows } = await db
+      .from('activity_logs')
+      .select('id, activity_id, log_date')
+      .eq('user_id', params.userId)
+      .eq('session_group_id', params.existingSessionGroupId);
+
+    const keepActivityIds = new Set(allTargets.map(t => t.activityId));
+    const toDeleteIds = (prevGroupRows || [])
+      .filter(r => r.log_date !== safeRealDate || !keepActivityIds.has(r.activity_id))
+      .map(r => r.id as string);
+
+    if (toDeleteIds.length > 0) {
+      await db.from('activity_logs').delete().in('id', toDeleteIds);
+      removedLogIds.push(...toDeleteIds);
+    }
+  } else if (
+    params.wasAlreadyCompleted &&
+    params.previousLogDate &&
+    params.previousLogDate !== safeRealDate
+  ) {
+    const { data: oldRow } = await db
+      .from('activity_logs')
+      .delete()
+      .eq('activity_id', params.activityId)
+      .eq('log_date', params.previousLogDate)
+      .select('id');
+    if (oldRow?.[0]?.id) removedLogIds.push(oldRow[0].id as string);
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanQty =
+    params.actualQuantity != null && Number.isFinite(Number(params.actualQuantity))
+      ? Number(params.actualQuantity)
+      : null;
+
+  const upsertRows = allTargets.map((t, idx) => {
+    const resolvedMetricKey = idx === 0 ? params.metricKey || null : t.metricKey || params.metricKey || null;
+    const sharesSameMetric = !resolvedMetricKey || resolvedMetricKey === (params.metricKey || null);
+    return {
+      user_id: params.userId,
+      challenge_id: t.challengeId,
+      activity_id: t.activityId,
+      log_date: safeRealDate,
+      completed: true,
+      occurrence_status: 'completed',
+      actual_quantity: sharesSameMetric ? cleanQty : null,
+      quantity_unit: sharesSameMetric ? params.quantityUnit || null : t.quantityUnit || null,
+      metric_key: resolvedMetricKey,
+      original_scheduled_date: idx === 0 ? params.originalScheduledDate || null : null,
+      rescheduled_to_date: null,
+      session_group_id: sessionGroupId,
+      notes: params.notes?.trim() || null,
+      completed_at: nowIso,
+      updated_at: nowIso,
+    };
+  });
+
+  const { data: savedRows, error: upsertErr } = await db
+    .from('activity_logs')
+    .upsert(upsertRows, { onConflict: 'activity_id,log_date' })
+    .select(ACTIVITY_LOG_SELECT_COLS);
+
+  if (upsertErr) {
+    console.error('[Conquo Data] Error guardando registro de sesión:', upsertErr);
+  }
+
+  const xpDelta = params.wasAlreadyCompleted ? 0 : 50;
+  const gamification = await adjustUserXp(params.userId, xpDelta);
+
+  return {
+    logs: (savedRows || []) as ActivityLog[],
+    removedLogIds,
+    gamification,
+  };
+}
+
+/**
+ * Reschedules an occurrence from `fromDate` to `toDate` WITHOUT duplicating the activity
+ * and WITHOUT marking it completed, while preserving `original_scheduled_date` in history.
+ */
+export async function rescheduleActivityOccurrence(params: {
+  userId: string;
+  challengeId: string;
+  activityId: string;
+  fromDate: string;
+  toDate: string;
+  originalScheduledDate?: string | null;
+  notes?: string | null;
+}): Promise<ActivityLog | null> {
+  if (!params.toDate || params.toDate === params.fromDate) return null;
+  const db = conquoDb();
+  const nowIso = new Date().toISOString();
+  const canonicalOriginDate = params.originalScheduledDate || params.fromDate;
+
+  const { data, error } = await db
+    .from('activity_logs')
+    .upsert(
+      {
+        user_id: params.userId,
+        challenge_id: params.challengeId,
+        activity_id: params.activityId,
+        log_date: canonicalOriginDate,
+        completed: false,
+        occurrence_status: 'rescheduled',
+        actual_quantity: null,
+        original_scheduled_date: canonicalOriginDate,
+        rescheduled_to_date: params.toDate,
+        notes: params.notes?.trim() || null,
+        completed_at: nowIso,
+        updated_at: nowIso,
+      },
+      { onConflict: 'activity_id,log_date' }
+    )
+    .select(ACTIVITY_LOG_SELECT_COLS)
+    .single();
+
+  if (error || !data) {
+    console.error('[Conquo Data] Error reprogramando actividad:', error);
+    return null;
+  }
+  return data as ActivityLog;
+}
+
+/**
+ * Marks an occurrence on `logDate` as "Omitida" (`skipped`) or clears an override/completion
+ * back to "Programada".
+ */
+export async function setActivityOccurrenceSkippedOrClear(params: {
+  userId: string;
+  challengeId: string;
+  activityId: string;
+  logDate: string;
+  action: 'skip' | 'clear';
+  wasCompleted?: boolean;
+  existingSessionGroupId?: string | null;
+  notes?: string | null;
+}): Promise<{ log: ActivityLog | null; removedGroupId?: string | null; gamification: UserGamification }> {
+  const db = conquoDb();
+  const nowIso = new Date().toISOString();
+
+  if (params.action === 'clear') {
+    if (params.existingSessionGroupId) {
+      await db
+        .from('activity_logs')
+        .delete()
+        .eq('user_id', params.userId)
+        .eq('session_group_id', params.existingSessionGroupId);
+    } else {
+      await db
+        .from('activity_logs')
+        .delete()
+        .eq('activity_id', params.activityId)
+        .eq('log_date', params.logDate);
+    }
+    const gamification = await adjustUserXp(params.userId, params.wasCompleted ? -50 : 0);
+    return {
+      log: null,
+      removedGroupId: params.existingSessionGroupId || null,
+      gamification,
+    };
+  }
+
+  const { data } = await db
+    .from('activity_logs')
+    .upsert(
+      {
+        user_id: params.userId,
+        challenge_id: params.challengeId,
+        activity_id: params.activityId,
+        log_date: params.logDate,
+        completed: false,
+        occurrence_status: 'skipped',
+        actual_quantity: null,
+        rescheduled_to_date: null,
+        notes: params.notes?.trim() || null,
+        completed_at: nowIso,
+        updated_at: nowIso,
+      },
+      { onConflict: 'activity_id,log_date' }
+    )
+    .select(ACTIVITY_LOG_SELECT_COLS)
+    .single();
+
+  const gamification = await adjustUserXp(params.userId, params.wasCompleted ? -50 : 0);
   return { log: (data as ActivityLog) || null, gamification };
 }
 
@@ -1207,7 +1621,12 @@ export async function sendMessageToConqui(params: {
   conversationId: string;
   text: string;
   history: ConquiMessage[];
+  objectives?: Objective[];
   challenges?: Challenge[];
+  activityLogs?: ActivityLog[];
+  tasks?: ConquoTask[];
+  customCategories?: UserCategory[];
+  todayDateStr?: string;
   gamification?: UserGamification;
   recentDiarySummary?: string;
 }): Promise<{ userMsg: ConquiMessage | null; assistantMsg: ConquiMessage | null }> {
@@ -1228,7 +1647,12 @@ export async function sendMessageToConqui(params: {
     firstName: params.firstName,
     text: params.text,
     history: params.history,
+    objectives: params.objectives,
     challenges: params.challenges,
+    activityLogs: params.activityLogs,
+    tasks: params.tasks,
+    customCategories: params.customCategories,
+    todayDateStr: params.todayDateStr,
     gamification: params.gamification,
     recentDiarySummary: params.recentDiarySummary,
   });

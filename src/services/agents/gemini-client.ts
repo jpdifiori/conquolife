@@ -176,25 +176,69 @@ ${
 }
 
 export function sanitizeChallengeDraft(draft: GeneratedChallengeDraft): GeneratedChallengeDraft {
-  const normalizedActivities = (draft.activities || []).slice(0, 5).map(act => {
+  const normalizedActivities = (draft.activities || []).slice(0, 7).map(act => {
     const validDays = Array.from(
       new Set((act.days_of_week || []).filter(d => Number.isInteger(d) && d >= 0 && d <= 6))
     );
     const safeDays = validDays.length > 0 ? validDays : [1, 3, 5];
+    const rawPlanned = act.planned_quantity;
+    const safePlanned =
+      rawPlanned != null && Number.isFinite(Number(rawPlanned)) && Number(rawPlanned) > 0
+        ? Number(rawPlanned)
+        : null;
+
     return {
       title: (act.title || 'Acción consciente').trim(),
       description: (act.description || '').trim(),
       days_of_week: safeDays,
       target_per_week: safeDays.length,
+      scheduled_time: act.scheduled_time?.trim() || null,
+      action_kind: act.action_kind || 'session',
+      metric_key: act.metric_key?.trim() || null,
+      metric_label: act.metric_label?.trim() || null,
+      quantity_unit: act.quantity_unit?.trim() || null,
+      planned_quantity: safePlanned,
+      log_mode: act.log_mode || (safePlanned != null || act.quantity_unit ? 'quantity_note' : 'check_note'),
     };
   });
 
+  const cleanNumberOrNull = (val: unknown): number | null => {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : null;
+  };
+
   return {
     title: (draft.title || 'Mi nuevo desafío').trim(),
+    objectiveTitle: draft.objectiveTitle?.trim() || undefined,
     statement: (draft.statement || '').trim(),
     motivation: (draft.motivation || '').trim(),
     coachSummary: (draft.coachSummary || '').trim(),
+    frontLabel: draft.frontLabel?.trim() || null,
+    verifiableOutcome: draft.verifiableOutcome?.trim() || null,
+    startDate: draft.startDate?.trim() || null,
+    endDate: draft.endDate?.trim() || null,
+    durationWeeks: draft.durationWeeks || 4,
+    weeklyPlan: Array.isArray(draft.weeklyPlan) ? draft.weeklyPlan.slice(0, 6) : undefined,
+    targetDate: draft.targetDate?.trim() || null,
+    targetDateTbd: Boolean(draft.targetDateTbd),
+    targetPeriodLabel: draft.targetPeriodLabel?.trim() || null,
+    successCriteria: draft.successCriteria?.trim() || null,
+    isMeasurable: Boolean(draft.isMeasurable),
+    metricName: draft.metricName?.trim() || null,
+    metricUnit: draft.metricUnit?.trim() || null,
+    baselineValue: cleanNumberOrNull(draft.baselineValue),
+    targetValue: cleanNumberOrNull(draft.targetValue),
+    milestones: Array.isArray(draft.milestones) ? draft.milestones : undefined,
     activities: normalizedActivities,
+    oneOffTasks: Array.isArray(draft.oneOffTasks)
+      ? draft.oneOffTasks
+          .filter(t => Boolean(t?.title?.trim()))
+          .map(t => ({
+            title: t.title.trim(),
+            due_date: t.due_date?.trim() || null,
+          }))
+      : undefined,
     resources: (draft.resources || []).slice(0, 4).map(r => ({
       title: (r.title || 'Recurso semanal').trim(),
       content: (r.content || '').trim(),

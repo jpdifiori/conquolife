@@ -72,6 +72,7 @@ export interface UserPreferences {
   conqui_tone?: 'Adecuado' | 'Empático' | 'Directo' | 'Motivador';
   sound_effects?: boolean;
   native_language?: 'Español' | 'English' | 'Português';
+  timezone?: string;
   permissions?: UserPermissionsConfig;
   last_device?: UserLastDeviceInfo;
 }
@@ -154,6 +155,15 @@ export interface ConquoUser {
   preferences?: UserPreferences;
 }
 
+export interface ObjectiveMilestone {
+  id: string;
+  title: string;
+  target_date?: string | null;
+  date_tbd?: boolean;
+  completed: boolean;
+  completed_at?: string | null;
+}
+
 export interface Objective {
   id: string;
   user_id: string;
@@ -163,6 +173,16 @@ export interface Objective {
   statement: string;
   motivation: string | null;
   status: 'active' | 'paused' | 'completed' | 'archived';
+  target_date?: string | null;
+  target_date_tbd?: boolean;
+  target_period_label?: string | null;
+  success_criteria?: string | null;
+  is_measurable?: boolean;
+  metric_name?: string | null;
+  metric_unit?: string | null;
+  baseline_value?: number | null;
+  target_value?: number | null;
+  milestones?: ObjectiveMilestone[];
   paused_at?: string | null;
   pause_start?: string | null;
   paused_until?: string | null;
@@ -239,6 +259,19 @@ export interface SupportTicket {
   created_at: string;
 }
 
+export type ActionLogMode = 'distance_note' | 'quantity_note' | 'qualitative_note' | 'check_note';
+export type ActionKind =
+  | 'run'
+  | 'walk'
+  | 'strength'
+  | 'nutrition'
+  | 'hydration'
+  | 'finance'
+  | 'relationship'
+  | 'habit'
+  | 'session';
+export type OccurrenceStatus = 'scheduled' | 'completed' | 'rescheduled' | 'skipped';
+
 export interface Activity {
   id: string;
   user_id: string;
@@ -249,6 +282,12 @@ export interface Activity {
   days_of_week: number[];
   target_per_week: number;
   scheduled_time: string | null;
+  action_kind?: ActionKind | string;
+  metric_key?: string | null;
+  metric_label?: string | null;
+  quantity_unit?: string | null;
+  planned_quantity?: number | null;
+  log_mode?: ActionLogMode | string;
   status: 'active' | 'paused';
   pause_start?: string | null;
   paused_until?: string | null;
@@ -266,6 +305,12 @@ export interface WeeklyResource {
   is_completed: boolean;
 }
 
+export interface ChallengeWeekPlanItem {
+  week_number: number;
+  focus: string;
+  target_summary?: string | null;
+}
+
 export interface Challenge {
   id: string;
   user_id: string;
@@ -274,6 +319,11 @@ export interface Challenge {
   area: AreaSlug;
   status: 'active' | 'paused' | 'completed';
   duration_weeks: number;
+  front_label?: string | null;
+  verifiable_outcome?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  weekly_plan?: ChallengeWeekPlanItem[];
   started_at: string;
   paused_at: string | null;
   pause_start?: string | null;
@@ -296,10 +346,24 @@ export interface ObjectiveEditPatch {
   motivation: string;
   area: AreaSlug;
   topic: string;
+  target_date?: string | null;
+  target_date_tbd?: boolean;
+  target_period_label?: string | null;
+  success_criteria?: string | null;
+  is_measurable?: boolean;
+  metric_name?: string | null;
+  metric_unit?: string | null;
+  baseline_value?: number | null;
+  target_value?: number | null;
+  milestones?: ObjectiveMilestone[];
 }
 
 export interface ChallengeEditPatch extends ObjectiveEditPatch {
   duration_weeks: number;
+  front_label?: string | null;
+  verifiable_outcome?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
 }
 
 export interface ActivityLog {
@@ -309,6 +373,13 @@ export interface ActivityLog {
   activity_id: string;
   log_date: string; // YYYY-MM-DD
   completed: boolean;
+  occurrence_status?: 'completed' | 'rescheduled' | 'skipped';
+  actual_quantity?: number | null;
+  quantity_unit?: string | null;
+  metric_key?: string | null;
+  original_scheduled_date?: string | null;
+  rescheduled_to_date?: string | null;
+  session_group_id?: string | null;
   notes: string | null;
   completed_at: string;
 }
@@ -513,7 +584,37 @@ export function resolveNextLevelProgress(xp: number): {
   };
 }
 
-export function getLocalDateStr(date: Date = new Date()): string {
+/** Resolves IANA user timezone (preferences -> runtime browser -> Buenos Aires fallback) */
+export function resolveUserTimeZone(preferences?: Pick<UserPreferences, 'timezone'> | null): string {
+  const fromPref = preferences?.timezone?.trim();
+  if (fromPref) return fromPref;
+  try {
+    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (detected) return detected;
+  } catch {
+    // ignore
+  }
+  return 'America/Argentina/Buenos_Aires';
+}
+
+export function getLocalDateStr(date: Date = new Date(), timeZone?: string): string {
+  const tz = timeZone?.trim();
+  if (tz) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: tz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(date);
+      const y = parts.find(p => p.type === 'year')?.value;
+      const m = parts.find(p => p.type === 'month')?.value;
+      const d = parts.find(p => p.type === 'day')?.value;
+      if (y && m && d) return `${y}-${m}-${d}`;
+    } catch {
+      // Fall back to local Date getters if an invalid timezone string was supplied
+    }
+  }
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');

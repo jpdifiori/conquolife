@@ -4,16 +4,38 @@
    - `relaciones` -> `relacionesAgent` (Vínculos Conscientes y Límites Sanos)
    - `bienestar`  -> `bienestarAgent`  (Energía, Calma y Hábitos Sostenibles)
    - `finanzas`   -> `finanzasAgent`   (Finanzas Conscientes y Prioridad Financiera)
+   + Categorías personalizadas (`+`)
+
+   Reglas operativas clave:
+   1. Separa resultado deseado (Objetivo) del hábito/bloque mensual de 4 semanas (Desafío).
+   2. Pregunta SOLO por los datos que falten entre: fecha o plazo, punto de partida y disponibilidad.
+   3. Anti-alucinación estricta: si falta el volumen actual, deja `planned_quantity = null`
+      ("por definir"); NUNCA inventa una carga de entrenamiento, peso objetivo ni pauta nutricional.
+   4. En chat y revisión semanal, responde con los registros vivos ("Hoy" + "Esta semana")
+      sin modificar automáticamente el plan aprobado.
    ========================================================================== */
 
 import {
+  buildDayAgenda,
+  buildLiveConquiExecutionContext,
+  computeWeeklyExecutionReport,
+  formatMetricNumber,
+  getOccurrenceStatusPresentation,
+  inferActivityDiscipline,
+  resolveChallengeBlockTimeline,
+} from '../lib/execution-engine';
+import {
   getAreaLabel,
+  getLocalDateStr,
   resolveObjectiveDisplayTitle,
+  type ActivityLog,
   type AreaSlug,
   type BuiltinAreaSlug,
   type Challenge,
   type ConquiMessage,
+  type ConquoTask,
   type Objective,
+  type UserCategory,
   type UserGamification,
 } from '../types/conquo';
 import { bienestarAgent } from './agents/bienestar-agent';
@@ -48,6 +70,22 @@ export {
   type ObjectiveRefinementSuggestion,
 };
 
+export type MissingCreatorField = 'deadline' | 'baseline' | 'availability';
+
+export interface CreatorIntakeSnapshot {
+  rawObjective: string;
+  supportingHabit?: string;
+  frontLabel?: string;
+  successCriteria?: string;
+  targetDate?: string | null;
+  targetDateTbd?: boolean;
+  targetPeriodLabel?: string | null;
+  baselineNote?: string;
+  baselineValue?: number | null;
+  availabilityNote?: string;
+  parentObjective?: Objective;
+}
+
 /** Registro central de los 3 agentes especialistas dueños de cada área vital */
 export const OBJECTIVE_AGENTS: Record<BuiltinAreaSlug, AreaObjectiveAgent> = {
   relaciones: relacionesAgent,
@@ -55,68 +93,64 @@ export const OBJECTIVE_AGENTS: Record<BuiltinAreaSlug, AreaObjectiveAgent> = {
   finanzas: finanzasAgent,
 };
 
-/**
- * Construye dinámicamente un agente especialista de Conqui para cualquier categoría
- * personalizada creada por el usuario (+ Nueva Categoría).
- */
 function buildCustomAreaAgent(area: AreaSlug, customLabel?: string): AreaObjectiveAgent {
   const label = customLabel || getAreaLabel(area);
   const defaultGuide = {
     focus: `Convertir tu intención en ${label} en micro-acciones semanales sostenibles y medibles.`,
     commonPitfall: `Plantear metas vagas o demasiado exigentes desde el día uno en ${label.toLowerCase()}.`,
     starterExamples: [
-      `Quiero dedicar al menos 3 bloques semanales enfocados a avanzar en ${label.toLowerCase()}.`,
-      `Quiero sostener un hábito concreto cada semana que me acerque a mi meta en ${label.toLowerCase()}.`,
-      `Quiero organizar mis prioridades y lograr avances visibles en ${label.toLowerCase()} durante estas 4 semanas.`,
+      `Lograr un avance concreto y verificable en ${label.toLowerCase()} este trimestre.`,
+      `Consolidar un resultado claro en ${label.toLowerCase()} sosteniendo bloques semanales.`,
+      `Completar mi próximo hito importante en ${label.toLowerCase()}.`,
     ],
   };
 
   return {
     area,
     specialistTitle: `Coach Consciente de ${label}`,
-    methodologySummary: `Diseño conductual progresivo y micro-hábitos sostenibles aplicados a ${label}`,
+    methodologySummary: `Diseño conductual progresivo y bloques de 4 semanas aplicados a ${label}`,
     systemPrompt: `Sos el Coach Especialista de Conqui para el área personalizada "${label}".
-Ayudás al usuario a aterrizar objetivos claros, motivadores y 100% bajo su control consciente dentro de "${label}", diseñando hábitos semanales realistas y libres de fricción.`,
+Ayudás al usuario a separar el resultado deseado (Objetivo) del hábito mensual que lo apoya (Desafío de 4 semanas), sin inventar cargas ni metas que el usuario no haya definido.`,
     subtopicGuides: { default: defaultGuide },
     interviewStepGuides: {
-      1: `Explorá qué cambio concreto quiere ver o sentir en ${label} en las próximas 4 semanas.`,
-      2: `Identificá su punto de partida actual en ${label} y qué ya viene haciendo.`,
-      3: `Detectá el principal obstáculo o freno cotidiano que suele postergar su avance en ${label}.`,
-      4: `Definí en qué días y momentos reales de su semana tiene mejor energía para accionar.`,
-      5: `Elegí la primera micro-acción mínima con la que sabe que va a cumplir sí o sí esta semana.`,
+      1: `Consultá la fecha objetivo o plazo estimado (o si la fecha está por confirmar).`,
+      2: `Consultá cuál es su punto de partida actual en ${label}.`,
+      3: `Consultá qué días u horarios de la semana tiene disponibles.`,
+      4: `Definí el hábito concreto de apoyo.`,
+      5: `Validá cómo registrará cada avance.`,
     },
     fourWeekBlueprint: [
-      `Semana 1 · Arranque liviano: instalar el espacio y el primer hábito mínimo en ${label}.`,
-      `Semana 2 · Constancia: sostener el ritmo elegido reduciendo fricciones del entorno.`,
-      `Semana 3 · Profundidad: dar un paso de mayor calidad e intención en ${label}.`,
-      `Semana 4 · Consolidación: evaluar logros y dejar instalado tu sistema sostenible.`,
+      `Semana 1 · Base y organización inicial en ${label}.`,
+      `Semana 2 · Constancia en los días elegidos.`,
+      `Semana 3 · Consolidación y registro real.`,
+      `Semana 4 · Evaluación del bloque de 4 semanas.`,
     ],
     fallbackQuestions: {
       2: {
-        q: `¿Cómo describirías hoy tu punto de partida en ${label.toLowerCase()}?`,
-        chips: ['Recién arranco', 'Avanzo de a ratos', 'Quiero retomar constancia'],
-        tip: 'Partir de tu realidad actual hace que el plan funcione de verdad.',
+        q: `¿Cuál es hoy tu punto de partida actual en ${label.toLowerCase()}?`,
+        chips: ['Arranco desde cero', 'Vengo con base irregular', 'Ya tengo constancia previa'],
+        tip: 'Conocer tu base real evita inventar cargas o metas irreales.',
       },
       3: {
-        q: '¿Qué suele interponerse cuando intentás sostener este hábito en la semana?',
-        chips: ['Falta de tiempo', 'Cansancio al final del día', 'No tener un horario fijo'],
-        tip: 'Anticipar el freno principal nos permite diseñar un plan a prueba de imprevistos.',
+        q: '¿Qué días de la semana tenés disponibilidad real para sostener este bloque?',
+        chips: ['Martes, jueves y sábado', 'Lunes, miércoles y viernes', '2 días entre semana'],
+        tip: 'Ajustar el plan a tu agenda real evita reprogramaciones innecesarias.',
       },
       4: {
-        q: '¿Qué días de la semana sentís más realistas para dedicarle un bloque concreto?',
-        chips: ['Lunes, miércoles y viernes', 'Martes y jueves', 'Fines de semana'],
-        tip: 'Tres bloques breves bien elegidos superan a una meta diaria imposible.',
+        q: '¿Tenés una fecha objetivo definida o preferís dejarla por confirmar?',
+        chips: ['En 3 meses', 'Este año (fecha por confirmar)', 'Fin de mes'],
+        tip: 'Podés indicar una fecha exacta o dejarla por confirmar.',
       },
       5: {
-        q: '¿Cuál sería una primera acción pequeña de 15–20 minutos para arrancar esta misma semana?',
-        chips: ['Bloquear 20 min en agenda', 'Preparar todo la noche anterior', 'Dar el primer paso práctico'],
-        tip: 'Empezar liviano garantiza tu primera victoria semanal.',
+        q: '¿Qué paso puntual previo necesitás destrabar esta semana?',
+        chips: ['Organizar materiales', 'Consultar un profesional', 'Ninguno, ir directo a las sesiones'],
+        tip: 'Separamos tareas únicas de las sesiones recurrentes.',
       },
     },
     getSubtopicGuide: (topic: string) => ({
       ...defaultGuide,
       starterExamples: [
-        `Quiero avanzar con constancia semanal en ${topic.toLowerCase()} (${label}).`,
+        `Alcanzar mi meta principal en ${topic.toLowerCase()} (${label}).`,
         ...defaultGuide.starterExamples.slice(0, 2),
       ],
     }),
@@ -131,7 +165,6 @@ export function getObjectiveAgent(area: AreaSlug, customLabel?: string): AreaObj
   return buildCustomAreaAgent(area, customLabel);
 }
 
-/** Devuelve ideas iniciales curadas por el agente del área y subtema elegidos */
 export function getSubtopicStarterIdeas(
   area: AreaSlug,
   topic: string,
@@ -140,7 +173,6 @@ export function getSubtopicStarterIdeas(
   return getObjectiveAgent(area, customLabel).getSubtopicGuide(topic).starterExamples;
 }
 
-/** Detecta qué agente(s) especialista(s) activar ante una consulta libre en ConquiTab */
 export function detectRelevantAreasForMessage(text: string): AreaSlug[] {
   const lower = text.toLowerCase();
   const matched: AreaSlug[] = [];
@@ -153,7 +185,7 @@ export function detectRelevantAreasForMessage(text: string): AreaSlug[] {
     matched.push('relaciones');
   }
   if (
-    /(salud|dormir|sueño|sueno|ansiedad|estrés|estres|energía|energia|entrenar|gimnasio|caminar|descans|pantalla|celular|tiempo libre|hobby|hábito|habito|lectura|foco|bienestar)/.test(
+    /(salud|dormir|sueño|sueno|ansiedad|estrés|estres|energía|energia|entrenar|correr|carrera|cruce|fuerza|nutrici|alimentaci|gimnasio|caminar|descans|hábito|habito|bienestar)/.test(
       lower
     )
   ) {
@@ -171,9 +203,184 @@ export function detectRelevantAreasForMessage(text: string): AreaSlug[] {
 }
 
 /**
- * Step 2 Helper: El agente especialista del área pule el borrador escrito por el usuario
- * corrigiendo la trampa típica del subtema (`commonPitfall`) hacia acción consciente propia.
+ * Determina exactamente cuáles de los 3 datos clave faltan:
+ * 1) `deadline` (fecha o plazo)
+ * 2) `baseline` (punto de partida / volumen actual)
+ * 3) `availability` (disponibilidad semanal)
  */
+export function computeMissingCreatorFields(
+  intake: CreatorIntakeSnapshot
+): MissingCreatorField[] {
+  const combined = `${intake.rawObjective || ''} ${intake.supportingHabit || ''} ${
+    intake.baselineNote || ''
+  } ${intake.availabilityNote || ''} ${intake.targetPeriodLabel || ''}`.toLowerCase();
+
+  const hasDeadline =
+    Boolean(intake.targetDate) ||
+    Boolean(intake.targetDateTbd) ||
+    Boolean(intake.targetPeriodLabel?.trim()) ||
+    Boolean(intake.parentObjective?.target_date) ||
+    Boolean(intake.parentObjective?.target_date_tbd) ||
+    Boolean(intake.parentObjective?.target_period_label) ||
+    /\b(202[6-9]|203\d|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|por confirmar|en \d+\s*(mes|meses|semanas|año|años)|este mes|este año|fin de año)\b/.test(
+      combined
+    );
+
+  const hasBaseline =
+    Boolean(intake.baselineNote?.trim()) ||
+    intake.baselineValue != null ||
+    intake.parentObjective?.baseline_value != null ||
+    /\b(arranco de cero|desde cero|sin experiencia|actualmente|hoy corro|hoy hago|vengo corriendo|vengo haciendo|\d+\s*(km|k\b|veces por semana|sesiones|usd|pesos|horas|min))\b/.test(
+      combined
+    );
+
+  const hasAvailability =
+    Boolean(intake.availabilityNote?.trim()) ||
+    /\b(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|fines de semana|entre semana|\d+\s*(d[ií]as|veces)\s*(por|a la)\s*semana|mañana|tarde|noche)\b/.test(
+      combined
+    );
+
+  const missing: MissingCreatorField[] = [];
+  if (!hasDeadline) missing.push('deadline');
+  if (!hasBaseline) missing.push('baseline');
+  if (!hasAvailability) missing.push('availability');
+  return missing;
+}
+
+export function buildMissingFieldPrompt(
+  field: MissingCreatorField,
+  area: AreaSlug,
+  topic: string
+): { question: string; quickSuggestions: string[]; coachTip: string } {
+  if (field === 'deadline') {
+    return {
+      question:
+        '¿Tenés una fecha objetivo o plazo definido, o preferís dejar la fecha por confirmar?',
+      quickSuggestions: [
+        'Fecha por confirmar (2027)',
+        'En 3 meses',
+        'Para diciembre de este año',
+      ],
+      coachTip:
+        'Separar el horizonte del objetivo nos permite armar bloques mensuales de 4 semanas realistas.',
+    };
+  }
+  if (field === 'baseline') {
+    const isFitness =
+      area === 'bienestar' ||
+      /correr|carrera|trail|cruce|entrenar|fuerza|deporte|salud/i.test(topic);
+    return {
+      question: isFitness
+        ? '¿Cuál es tu punto de partida hoy? (ej. cuánto corrés o entrenás actualmente, o si preferís dejar el volumen por definir)'
+        : `¿Cuál es tu punto de partida actual hoy respecto a ${topic.toLowerCase() || 'este objetivo'}?`,
+      quickSuggestions: isFitness
+        ? [
+            'Aún no sé mi volumen (dejar km por definir)',
+            'Corro 2 veces por semana (~10 km totales)',
+            'Arranco desde cero sin base reciente',
+          ]
+        : [
+            'Arranco desde cero',
+            'Vengo haciéndolo de forma irregular',
+            'Ya tengo una base y quiero ordenarla',
+          ],
+      coachTip:
+        'Si todavía no tenés medido tu volumen actual, dejamos las cantidades por definir sin inventar cargas.',
+    };
+  }
+  return {
+    question: '¿Qué días de la semana y en qué franja tenés disponibilidad real para accionar?',
+    quickSuggestions: [
+      'Martes, jueves y domingo',
+      'Lunes, miércoles y viernes',
+      '2 días entre semana y sábado',
+    ],
+    coachTip: 'Elegir tus días reales nos permite detectar choques en tu calendario antes de guardar.',
+  };
+}
+
+/**
+ * Guardrail determinístico anti-alucinación (Sección 4.2):
+ * - Si el usuario NO indicó un volumen numérico explícito (ej. km actuales/semanales, monto, minutos),
+ *   deja `planned_quantity = null` ("por definir") en lugar de inventar cargas (ej. 8 km, 15 km),
+ *   pesos objetivo o prescripciones nutricionales.
+ */
+export function enforceAntiHallucinationOnDraft(
+  draft: GeneratedChallengeDraft,
+  userCorpus: string,
+  hasExplicitNumericVolume: boolean
+): GeneratedChallengeDraft {
+  const lowerCorpus = userCorpus.toLowerCase();
+  const userStatedDistance =
+    hasExplicitNumericVolume ||
+    /\b\d+([.,]\d+)?\s*(km|kil[oó]metros|k\b)\b/i.test(lowerCorpus);
+  const userExplicitlySaidTbd =
+    /\b(por definir|no s[eé] mi volumen|sin volumen|a definir)\b/i.test(lowerCorpus);
+
+  const userStatedWeight = /\b\d+([.,]\d+)?\s*(kg|kilos)\b/i.test(lowerCorpus);
+
+  const safeActivities = draft.activities.map(act => {
+    const disc = inferActivityDiscipline(
+      {
+        title: act.title,
+        description: act.description || null,
+        action_kind: act.action_kind,
+        metric_key: act.metric_key,
+        metric_label: act.metric_label,
+        quantity_unit: act.quantity_unit,
+        planned_quantity: act.planned_quantity,
+        log_mode: act.log_mode,
+      },
+      { title: draft.title, front_label: draft.frontLabel || null, area: 'bienestar' }
+    );
+
+    let nextPlannedQty = act.planned_quantity ?? null;
+    let nextUnit = act.quantity_unit || disc.quantityUnit || null;
+
+    if (disc.metricKey === 'carrera' || disc.actionKind === 'run') {
+      nextUnit = nextUnit || 'km';
+      if (!userStatedDistance || userExplicitlySaidTbd) {
+        nextPlannedQty = null; // Leave km por definir!
+      }
+    } else if (disc.metricKey === 'alimentacion' || disc.actionKind === 'nutrition') {
+      // Never invent clinical grams/calories unless user explicitly wrote them
+      if (!/\b\d+\s*(kcal|calor[ií]as|g\b|gramos)\b/i.test(lowerCorpus)) {
+        nextPlannedQty = null;
+        nextUnit = null;
+      }
+    } else if (!hasExplicitNumericVolume && nextPlannedQty != null) {
+      const unitRegex = nextUnit
+        ? new RegExp(`\\b\\d+([.,]\\d+)?\\s*${nextUnit.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
+        : null;
+      if (!unitRegex || !unitRegex.test(lowerCorpus)) {
+        nextPlannedQty = null;
+      }
+    }
+
+    return {
+      ...act,
+      action_kind: act.action_kind || disc.actionKind,
+      metric_key: act.metric_key || disc.metricKey,
+      metric_label: act.metric_label || disc.metricLabel,
+      quantity_unit: nextUnit,
+      planned_quantity: nextPlannedQty,
+      log_mode: act.log_mode || disc.logMode,
+    };
+  });
+
+  // Never invent target weight if user didn't state one
+  const safeTargetValue =
+    !userStatedWeight && draft.metricUnit?.toLowerCase() === 'kg'
+      ? null
+      : draft.targetValue ?? null;
+
+  return {
+    ...draft,
+    targetValue: safeTargetValue,
+    activities: safeActivities,
+  };
+}
+
 export async function refineObjectiveStatementWithConqui(params: {
   firstName: string;
   area: AreaSlug;
@@ -198,8 +405,8 @@ Trampa común a evitar: ${subGuide.commonPitfall}
 
 Borrador escrito por ${params.firstName}: "${params.rawObjective.trim()}"
 
-Reformulalo en primera persona ("Quiero..."), en positivo, humano, claro y 100% bajo el control consciente de ${params.firstName}, evitando la trampa común del subtema y respetando fielmente su intención original (máximo 24 palabras).
-En "reason", explicá en 1 oración cálida por qué esta formulación le va a ayudar a sostener mejor el objetivo.`,
+Reformulalo definiendo el RESULTADO DESEADO del objetivo (no el hábito diario ni horarios tempranos que no sean requisito del resultado), claro y conciso (máximo 22 palabras).
+En "reason", explicá en 1 oración por qué separar el resultado deseado de los hábitos semanales da claridad.`,
           },
         ],
       },
@@ -212,14 +419,10 @@ En "reason", explicá en 1 oración cálida por qué esta formulación le va a a
       },
       required: ['refinedStatement', 'reason'],
     },
-    temperature: 0.45,
+    temperature: 0.4,
   });
 }
 
-/**
- * Construye el contexto del Objetivo padre cuando el usuario está sumando un
- * nuevo Desafío complementario (2.º, 3.º, etc.) a un Objetivo que ya existe.
- */
 function buildParentObjectiveContext(
   parentObjective?: Objective,
   existingChallenges: Challenge[] = []
@@ -234,37 +437,56 @@ function buildParentObjectiveContext(
       ? siblingChallenges
           .map(
             c =>
-              `  • "${c.title}" (${c.status}) — Actividades actuales: ${
-                c.activities.map(a => a.title).join('; ') || 'ninguna'
+              `  • "${c.title}"${c.front_label ? ` [Frente: ${c.front_label}]` : ''} (${c.status}) — Sesiones: ${
+                c.activities
+                  .map(a => `${a.title} (días: ${a.days_of_week.join(',')})`)
+                  .join('; ') || 'ninguna'
               }`
           )
           .join('\n')
       : '  • (Sin desafíos activos previos)';
 
-  return `CONTEXTO IMPORTANTE — NUEVO DESAFÍO COMPLEMENTARIO PARA UN OBJETIVO EXISTENTE:
-- Este usuario YA TIENE creado el Objetivo padre "${objTitle}": "${parentObjective.statement}".
-- Desafíos que ya existen dentro de este mismo objetivo:
+  return `OBJETIVO DESTINO VINCULADO:
+- Objetivo padre: "${objTitle}" — "${parentObjective.statement}"${
+    parentObjective.success_criteria ? ` (Éxito: ${parentObjective.success_criteria})` : ''
+  }
+- Otros bloques de 4 semanas que ya corren en paralelo para este objetivo:
 ${siblingsSummary}
-- Tu misión NO es volver a definir el objetivo general desde cero, sino diseñar un NUEVO DESAFÍO DE 4 SEMANAS (etapa o foco específico) que complemente lo anterior sin repetir el mismo título ni duplicar las mismas actividades.`;
+- Diseñá un bloque mensual de 4 semanas para el nuevo frente evitando duplicar sesiones de la misma disciplina el mismo día.`;
 }
 
 /**
- * Step 3 Start: El agente especialista del área analiza el objetivo inicial + portafolio activo
- * y abre la entrevista personalizada con la Pregunta 1 de 5.
+ * Inicia la consulta adaptativa de Conqui pidiendo ÚNICAMENTE el primer dato faltante
+ * entre: fecha/plazo, punto de partida y disponibilidad.
  */
 export async function startObjectiveInterviewWithConqui(params: {
   firstName: string;
   area: AreaSlug;
   topic: string;
   rawObjective: string;
+  missingFields?: MissingCreatorField[];
   existingChallenges?: Challenge[];
   parentObjective?: Objective;
 }): Promise<ConquiInterviewStart> {
   const agent = getObjectiveAgent(params.area);
   const areaLabel = getAreaLabel(params.area);
-  const subGuide = agent.getSubtopicGuide(params.topic);
-  const portfolio = agent.diagnosePortfolio(params.existingChallenges);
-  const parentCtx = buildParentObjectiveContext(params.parentObjective, params.existingChallenges);
+  const missing =
+    params.missingFields && params.missingFields.length > 0
+      ? params.missingFields
+      : computeMissingCreatorFields({
+          rawObjective: params.rawObjective,
+          parentObjective: params.parentObjective,
+        });
+
+  const firstField = missing[0] || 'availability';
+  const fallbackPrompt = buildMissingFieldPrompt(firstField, params.area, params.topic);
+  const totalMissing = Math.max(1, missing.length);
+
+  const fieldLabelMap: Record<MissingCreatorField, string> = {
+    deadline: 'fecha objetivo o plazo (permitiendo "fecha por confirmar")',
+    baseline: 'punto de partida o volumen actual (aclarando que si no lo sabe dejamos la cantidad por definir)',
+    availability: 'días y disponibilidad semanal real',
+  };
 
   const aiResult = await callGeminiStructured<{
     greeting: string;
@@ -279,21 +501,18 @@ export async function startObjectiveInterviewWithConqui(params: {
         parts: [
           {
             text: `Usuario: ${params.firstName}
-Agente activo: ${agent.specialistTitle} (${agent.methodologySummary})
 Área: ${areaLabel} — Subtema: ${params.topic}
-Foco experto del subtema: ${subGuide.focus}
-Trampa habitual a detectar: ${subGuide.commonPitfall}
-${params.parentObjective ? `Nuevo enfoque de desafío que quiere sumar ${params.firstName}` : `Objetivo inicial escrito por ${params.firstName}`}: "${params.rawObjective.trim()}"
+Lo que ingresó ${params.firstName}: "${params.rawObjective.trim()}"
+Datos que todavía faltan confirmar (${totalMissing}): ${missing.map(f => fieldLabelMap[f]).join(' | ')}
 
-${parentCtx ? `${parentCtx}\n\n` : ''}${portfolio.schedulingDirective}
-
-TAREA — APERTURA DE ENTREVISTA DEL AGENTE DE ${areaLabel.toUpperCase()} (PREGUNTA 1 DE ${TOTAL_INTERVIEW_QUESTIONS}):
-1. En "greeting": Saludá a ${params.firstName} ("Hola ${params.firstName}! 👋✨"), validá con criterio experto un detalle puntual de lo que escribió sobre ${params.topic.toLowerCase()} (demostrando comprensión real) y contale que vas a hacerle ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave para diseñar su desafío a medida ("Van ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇"). Usá saltos de línea limpios.
-2. En "question": Formulá ÚNICAMENTE la Pregunta 1 (sin emoji numérico adelante, la interfaz ya lo agrega) siguiendo esta directriz de tu especialidad:
-   ${agent.interviewStepGuides[1]}
-   Máximo 22 palabras, cercana y concreta.
-3. En "quickSuggestions": 3 respuestas breves en primera persona (máx 9 palabras c/u) pensadas específicamente para esa pregunta.
-4. En "coachTip": 1 oración breve desde tu rol de ${agent.specialistTitle} explicando qué destraba esta pregunta.`,
+REGLA ESTRICTA:
+- Preguntá SOLO por el dato #1 faltante: ${fieldLabelMap[firstField]}.
+- NO hagas preguntas de relleno ni inventes cargas, pesos ni pautas nutricionales.
+- En "greeting": saludá breve a ${params.firstName} validando la diferencia entre su resultado deseado y el plan de 4 semanas, e indicá que solo necesitás ${totalMissing} ${
+              totalMissing === 1 ? 'dato puntual' : 'datos puntuales'
+            } antes de mostrarle su semana editable.
+- En "question": formulá solo esa pregunta en máximo 22 palabras.
+- En "quickSuggestions": 3 opciones cortas y realistas.`,
           },
         ],
       },
@@ -308,31 +527,35 @@ TAREA — APERTURA DE ENTREVISTA DEL AGENTE DE ${areaLabel.toUpperCase()} (PREGU
       },
       required: ['greeting', 'question', 'quickSuggestions', 'coachTip'],
     },
-    temperature: 0.55,
+    temperature: 0.45,
   });
 
   if (aiResult && aiResult.question) {
     return {
       greeting: aiResult.greeting,
       question: aiResult.question.replace(/^[1-5]️⃣\s*/, '').trim(),
-      quickSuggestions: (aiResult.quickSuggestions || []).slice(0, 3),
-      coachTip: aiResult.coachTip,
+      quickSuggestions:
+        aiResult.quickSuggestions?.length > 0
+          ? aiResult.quickSuggestions.slice(0, 3)
+          : fallbackPrompt.quickSuggestions,
+      coachTip: aiResult.coachTip || fallbackPrompt.coachTip,
       agentBadge: agent.specialistTitle,
     };
   }
 
   return {
-    greeting: `Hola ${params.firstName}! 👋✨\n\n¡Qué buen foco elegiste trabajar en ${params.topic.toLowerCase()}! 🚀\n\nDesde mi mirada en ${areaLabel.toLowerCase()}, quiero profundizar en algunos detalles para armar un desafío realmente a tu medida.\n\nVan ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇`,
-    question: `¿Qué situación concreta de tu día a día te hizo sentir que hoy querés transformar esto en ${params.topic.toLowerCase()}?`,
-    quickSuggestions: subGuide.starterExamples.map(s => s.slice(0, 44)),
-    coachTip: `Aterrizar una escena real nos permite diseñar hábitos concretos en ${areaLabel.toLowerCase()}.`,
+    greeting: `¡Hola ${params.firstName}! 👋 Separemos el destino del plan semanal. Solo me ${
+      totalMissing === 1 ? 'falta 1 dato puntual' : `faltan ${totalMissing} datos puntuales`
+    } para armar tu vista previa editable:`,
+    question: fallbackPrompt.question,
+    quickSuggestions: fallbackPrompt.quickSuggestions,
+    coachTip: fallbackPrompt.coachTip,
     agentBadge: agent.specialistTitle,
   };
 }
 
 /**
- * Step 3 Adaptive Turn: El agente especialista del área conduce las preguntas 2 a 5
- * siguiendo su propio arco diagnóstico (`interviewStepGuides[2..5]`).
+ * Avanza únicamente por los datos faltantes (`missingFields`), sin estirar a 5 preguntas fijas.
  */
 export async function nextObjectiveQuestionWithConqui(params: {
   firstName: string;
@@ -341,104 +564,20 @@ export async function nextObjectiveQuestionWithConqui(params: {
   rawObjective: string;
   completedTurns: InterviewTurnItem[];
   currentStepNumber: number;
+  totalQuestions?: number;
+  remainingFields?: MissingCreatorField[];
   currentQuestion: string;
   userMessage: string;
   existingChallenges?: Challenge[];
   parentObjective?: Objective;
 }): Promise<ConquiInterviewNext> {
-  const agent = getObjectiveAgent(params.area);
-  const areaLabel = getAreaLabel(params.area);
-  const subGuide = agent.getSubtopicGuide(params.topic);
-  const portfolio = agent.diagnosePortfolio(params.existingChallenges);
-  const parentCtx = buildParentObjectiveContext(params.parentObjective, params.existingChallenges);
+  const totalQ = params.totalQuestions || Math.max(1, params.completedTurns.length + 1);
+  const isFinalAnswer = params.currentStepNumber >= totalQ;
+  const nextField = params.remainingFields?.[0];
 
-  const nextStepTarget = Math.min(params.currentStepNumber + 1, 5) as 2 | 3 | 4 | 5;
-  const isFinalAnswer = params.currentStepNumber >= TOTAL_INTERVIEW_QUESTIONS;
-
-  const transcript = params.completedTurns
-    .map(
-      t =>
-        `Pregunta ${t.stepNumber}: ${t.question}\nRespuesta de ${params.firstName}: ${t.answer}`
-    )
-    .join('\n\n');
-
-  const aiResult = await callGeminiStructured<ConquiInterviewNext>({
-    systemInstruction: agent.systemPrompt,
-    contents: [
-      {
-        role: 'user',
-        parts: [
-          {
-            text: `Usuario: ${params.firstName}
-Agente especialista activo: ${agent.specialistTitle}
-Área: ${areaLabel} — Subtema: ${params.topic} (${subGuide.focus})
-Enfoque del usuario: "${params.rawObjective.trim()}"
-${parentCtx ? `${parentCtx}\n` : ''}${portfolio.schedulingDirective}
-
-HISTORIAL PREVIO DE LA ENTREVISTA:
-${transcript || '(Sin turnos previos)'}
-
-PREGUNTA ACTUAL (${params.currentStepNumber} de ${TOTAL_INTERVIEW_QUESTIONS}): "${params.currentQuestion}"
-NUEVO MENSAJE DE ${params.firstName}: "${params.userMessage.trim()}"
-
-INSTRUCCIONES PARA TU RESPUESTA JSON:
-1. Analizá si "${params.userMessage.trim()}" responde a la pregunta actual o si ${params.firstName} está pidiendo orientación/ejemplos ("no sé", "¿cómo sería?", etc.):
-   - Si pidió ayuda sin responder todavía: poné "advanceStep": false, "isComplete": false, orientalo con calidez y ejemplos concretos de ${areaLabel.toLowerCase()} en "acknowledgment", y reformulá simple la pregunta ${params.currentStepNumber} en "question".
-   - Si respondió: poné "advanceStep": true.
-2. Si "advanceStep" es true:
-   ${
-     isFinalAnswer
-       ? `- Acaba de responder la pregunta ${TOTAL_INTERVIEW_QUESTIONS} de ${TOTAL_INTERVIEW_QUESTIONS}: poné "isComplete": true, "question": "", "quickSuggestions": [], "coachTip": "". En "acknowledgment" validá con calidez su respuesta final en 1 oración corta.`
-       : `- Poné "isComplete": false.
-   - En "acknowledgment": Validá con criterio experto de ${areaLabel.toLowerCase()} en 1 sola oración breve (máx 16 palabras) lo que acaba de compartir ${params.firstName}.
-   - En "question": Formulá la Pregunta ${nextStepTarget} de ${TOTAL_INTERVIEW_QUESTIONS} (SIN emoji numérico adelante) aplicando la directriz de tu especialidad:
-     ${agent.interviewStepGuides[nextStepTarget]}
-     Adaptala directamente a lo que ${params.firstName} acaba de decir. Máximo 24 palabras.
-   - En "quickSuggestions": 3 respuestas breves en primera persona (máx 9 palabras c/u) a medida de esta pregunta.
-   - En "coachTip": 1 oración breve explicando por qué este punto es clave en ${areaLabel.toLowerCase()}.`
-   }`,
-          },
-        ],
-      },
-    ],
-    responseSchema: {
-      type: 'OBJECT',
-      properties: {
-        acknowledgment: { type: 'STRING' },
-        advanceStep: { type: 'BOOLEAN' },
-        isComplete: { type: 'BOOLEAN' },
-        question: { type: 'STRING' },
-        quickSuggestions: { type: 'ARRAY', items: { type: 'STRING' } },
-        coachTip: { type: 'STRING' },
-      },
-      required: [
-        'acknowledgment',
-        'advanceStep',
-        'isComplete',
-        'question',
-        'quickSuggestions',
-        'coachTip',
-      ],
-    },
-    temperature: 0.55,
-  });
-
-  if (aiResult) {
-    const cleanQuestion = (aiResult.question || '').replace(/^[1-5]️⃣\s*/, '').trim();
-    const forceComplete = aiResult.advanceStep && isFinalAnswer;
+  if (isFinalAnswer || !nextField) {
     return {
-      acknowledgment: aiResult.acknowledgment || '',
-      advanceStep: aiResult.advanceStep,
-      isComplete: forceComplete || aiResult.isComplete,
-      question: forceComplete ? '' : cleanQuestion,
-      quickSuggestions: forceComplete ? [] : (aiResult.quickSuggestions || []).slice(0, 3),
-      coachTip: aiResult.coachTip || '',
-    };
-  }
-
-  if (isFinalAnswer) {
-    return {
-      acknowledgment: '¡Excelente claridad! Ya tengo todo lo necesario para diseñar tu plan.',
+      acknowledgment: '¡Perfecto! Con estos datos ya puedo proponerte una semana editable.',
       advanceStep: true,
       isComplete: true,
       question: '',
@@ -447,46 +586,66 @@ INSTRUCCIONES PARA TU RESPUESTA JSON:
     };
   }
 
-  const fb = agent.fallbackQuestions[nextStepTarget];
+  const fallbackNext = buildMissingFieldPrompt(nextField, params.area, params.topic);
   return {
-    acknowledgment: 'Clarísimo, ese detalle nos marca muy bien el rumbo.',
+    acknowledgment: 'Anotado.',
     advanceStep: true,
     isComplete: false,
-    question: fb.q,
-    quickSuggestions: fb.chips,
-    coachTip: fb.tip,
+    question: fallbackNext.question,
+    quickSuggestions: fallbackNext.quickSuggestions,
+    coachTip: fallbackNext.coachTip,
   };
 }
 
 /**
- * Step 4 Synthesis: El agente especialista del área construye el Desafío de 4 Semanas
- * aplicando su propio `fourWeekBlueprint`, evitando trampas comunes y balanceando días.
+ * Construye la propuesta de Bloque Mensual de 4 Semanas + Semana Editable,
+ * separando sesiones recurrentes de tareas puntuales y respetando anti-alucinación.
  */
 export async function generateChallengeDraftWithAI(params: {
   firstName: string;
   area: AreaSlug;
   topic: string;
   rawObjective: string;
+  supportingHabit?: string;
+  frontLabel?: string;
+  successCriteria?: string;
+  targetDate?: string | null;
+  targetDateTbd?: boolean;
+  targetPeriodLabel?: string | null;
+  baselineNote?: string;
+  availabilityNote?: string;
+  isMeasurable?: boolean;
+  metricName?: string | null;
+  metricUnit?: string | null;
+  baselineValue?: number | null;
+  targetValue?: number | null;
+  startDate?: string | null;
   qaHistory: { question: string; answer: string }[];
   existingChallenges?: Challenge[];
   parentObjective?: Objective;
 }): Promise<GeneratedChallengeDraft> {
   const agent = getObjectiveAgent(params.area);
   const areaLabel = getAreaLabel(params.area);
-  const subGuide = agent.getSubtopicGuide(params.topic);
   const portfolio = agent.diagnosePortfolio(params.existingChallenges);
   const parentCtx = buildParentObjectiveContext(params.parentObjective, params.existingChallenges);
 
   const qaText = params.qaHistory
-    .map(
-      (item, idx) =>
-        `${idx + 1}. Pregunta: ${item.question}\n   Respuesta de ${params.firstName}: ${item.answer}`
-    )
+    .map((item, idx) => `${idx + 1}. ${item.question} -> "${item.answer}"`)
     .join('\n');
 
-  const blueprintText = agent.fourWeekBlueprint
-    .map((line, i) => `- Semana ${i + 1}: ${line}`)
-    .join('\n');
+  const userCorpus = [
+    params.rawObjective,
+    params.supportingHabit || '',
+    params.frontLabel || '',
+    params.baselineNote || '',
+    params.availabilityNote || '',
+    params.baselineValue != null ? `${params.baselineValue} ${params.metricUnit || ''}` : '',
+    ...params.qaHistory.map(q => q.answer),
+  ].join(' ');
+
+  const hasExplicitNumericVolume =
+    params.baselineValue != null ||
+    /\b\d+([.,]\d+)?\s*(km|kil[oó]metros|k\b|min|minutos|usd|pesos|horas)\b/i.test(userCorpus);
 
   const aiDraft = await callGeminiStructured<GeneratedChallengeDraft>({
     systemInstruction: agent.systemPrompt,
@@ -495,31 +654,50 @@ export async function generateChallengeDraftWithAI(params: {
         role: 'user',
         parts: [
           {
-            text: `Como ${agent.specialistTitle}, diseñá el Plan de Desafío Consciente de 4 semanas para ${params.firstName}.
+            text: `Como ${agent.specialistTitle}, proponé una SEMANA EDITABLE para un BLOQUE MENSUAL DE 4 SEMANAS para ${params.firstName}.
 
-DATOS DEL OBJETIVO:
-- Área: ${areaLabel} · Subtema: ${params.topic}
-- Foco experto del subtema: ${subGuide.focus}
-- Trampa común que tu diseño DEBE evitar: ${subGuide.commonPitfall}
-- ${params.parentObjective ? 'Enfoque específico para este nuevo desafío' : 'Enunciado inicial del usuario'}: "${params.rawObjective.trim()}"
-${qaText ? `\nENTREVISTA DIAGNÓSTICA COMPLETADA:\n${qaText}` : '\n(Diseño directo en 1 clic a partir del enfoque indicado)'}
+DATOS DEL DESTINO Y EJECUCIÓN:
+- Categoría: ${areaLabel} · Tema: ${params.topic}
+- ${params.parentObjective ? 'Objetivo padre existente' : 'Resultado deseado (Objetivo)'}: "${
+              params.parentObjective
+                ? resolveObjectiveDisplayTitle(params.parentObjective)
+                : params.rawObjective.trim()
+            }"
+${params.supportingHabit ? `- Hábito / foco del bloque mensual: "${params.supportingHabit.trim()}"` : ''}
+${params.frontLabel ? `- Frente del desafío: "${params.frontLabel.trim()}"` : ''}
+${params.successCriteria ? `- Criterio de éxito del objetivo: "${params.successCriteria.trim()}"` : ''}
+${params.baselineNote ? `- Punto de partida informado: "${params.baselineNote.trim()}"` : ''}
+${params.availabilityNote ? `- Disponibilidad semanal informada: "${params.availabilityNote.trim()}"` : ''}
+${qaText ? `\nRESPUESTAS ADICIONALES DE ${params.firstName.toUpperCase()}:\n${qaText}` : ''}
 
 ${parentCtx ? `${parentCtx}\n\n` : ''}${portfolio.schedulingDirective}
 
-ARQUITECTURA DE PROGRESIÓN DE 4 SEMANAS DE TU ESPECIALIDAD:
-${blueprintText}
-
-REGLAS ESTRICTAS DE SALIDA:
-1. "title": Título personal, inspirador y accionable (3 a 5 palabras, ej. "Mi relación con Andrea", "Corte laboral y calma nocturna", "Ahorro consciente al cobrar").
-2. "statement": El objetivo final definido con precisión en 1 oración positiva, medible y 100% bajo control de ${params.firstName}.
-3. "motivation": Frase emocional en segunda persona ("Hacer esto te va a dar...") conectada con lo que ${params.firstName} busca sentir.
-4. "coachSummary": Devolución breve (1 a 2 oraciones cálidas a ${params.firstName}) desde tu mirada de ${agent.specialistTitle}, explicando por qué elegiste estas 3 micro-acciones y esta frecuencia para superar su freno principal.
-5. "activities": Exactamente 3 micro-actividades semanales concretas y sin duplicados respecto a sus otros desafíos activos:
-   - "title": Acción clara y específica (máx 65 caracteres).
-   - "description": Micro-guía práctica de 1 oración sobre cómo ejecutarla con mínima fricción.
-   - "days_of_week": Array de enteros (0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb) respetando sus días preferidos o los días más livianos (${portfolio.leastLoadedDays.join(', ')}).
-   - "target_per_week": Cantidad de días en "days_of_week".
-6. "resources": Exactamente 4 guías semanales siguiendo la Arquitectura de Progresión de 4 Semanas de ${areaLabel} adaptada al caso puntual de ${params.firstName}.`,
+REGLAS ESTRICTAS E INNEGOCIABLES:
+1. SEPARÁ DESTINO DE EJECUCIÓN:
+   - "objectiveTitle": título corto del resultado deseado (ej: "Completar El Cruce 2027").
+   - "statement": descripción clara del resultado deseado (NO mezcles horarios ni hábitos acá).
+   - "successCriteria": qué hecho concreto define haber logrado el objetivo (ej: "Terminar la carrera").
+   - "title": título del bloque mensual de 4 semanas (ej: "Base de Carrera · Bloque 1").
+   - "frontLabel": frente corto de ejecución (ej: "Carrera", "Fuerza", "Alimentación", "Ahorro", "Vínculo").
+   - "verifiableOutcome": resultado verificable al cerrar estas 4 semanas.
+2. ANTI-ALUCINACIÓN (MUY IMPORTANTE):
+   - ${
+     hasExplicitNumericVolume
+       ? 'Usá únicamente referencias de volumen coherentes con el punto de partida que informó el usuario.'
+       : 'EL USUARIO NO INFORMÓ VOLUMEN NUMÉRICO ACTUAL: poné obligatoriamente "planned_quantity": null en las actividades de distancia/carga para que queden "por definir". PROHIBIDO inventar kilómetros (ej. 5 km, 10 km), pesos objetivo en kg o pautas nutricionales médicas/gramos.'
+   }
+3. DIFERENCIÁ SESIONES RECURRENTES DE TAREAS PUNTUALES:
+   - En "activities": poné SOLO sesiones recurrentes semanales (2 a 3 sesiones).
+     - "action_kind": uno entre "run", "strength", "nutrition", "walk", "hydration", "finance", "relationship", "session".
+     - "metric_key": "carrera", "fuerza", "alimentacion", "caminata", "hidratacion", "finanzas", "relaciones" o "sesiones".
+     - "metric_label": plural claro (ej: "salidas", "sesiones de fuerza", "pruebas de alimentación").
+     - "quantity_unit": "km" para carrera, o unidad si aplica, o null.
+     - "planned_quantity": número si el usuario dio base real, o null si está por definir.
+     - "scheduled_time": horario sugerido "HH:MM" si el usuario mencionó franja, o "08:00" / "19:00".
+     - "days_of_week": enteros (0=Dom..6=Sáb) respetando la disponibilidad del usuario y evitando chocar con otros desafíos del mismo objetivo.
+   - En "oneOffTasks": poné tareas puntuales únicas si corresponden (ej: "Acordar estrategia nutricional con un profesional", "Revisar calzado/equipamiento", "Abrir cuenta separada de ahorro"). NO metas tareas únicas como sesiones recurrentes.
+4. "weeklyPlan": 4 ítems (week_number 1..4) con el foco progresivo de cada semana.
+5. "resources": 4 consejos breves de acompañamiento (no cuentan como sesiones).`,
           },
         ],
       },
@@ -527,10 +705,26 @@ REGLAS ESTRICTAS DE SALIDA:
     responseSchema: {
       type: 'OBJECT',
       properties: {
+        objectiveTitle: { type: 'STRING' },
         title: { type: 'STRING' },
+        frontLabel: { type: 'STRING' },
+        verifiableOutcome: { type: 'STRING' },
         statement: { type: 'STRING' },
         motivation: { type: 'STRING' },
+        successCriteria: { type: 'STRING' },
         coachSummary: { type: 'STRING' },
+        weeklyPlan: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              week_number: { type: 'INTEGER' },
+              focus: { type: 'STRING' },
+              target_summary: { type: 'STRING' },
+            },
+            required: ['week_number', 'focus'],
+          },
+        },
         activities: {
           type: 'ARRAY',
           items: {
@@ -540,8 +734,25 @@ REGLAS ESTRICTAS DE SALIDA:
               description: { type: 'STRING' },
               days_of_week: { type: 'ARRAY', items: { type: 'INTEGER' } },
               target_per_week: { type: 'INTEGER' },
+              scheduled_time: { type: 'STRING' },
+              action_kind: { type: 'STRING' },
+              metric_key: { type: 'STRING' },
+              metric_label: { type: 'STRING' },
+              quantity_unit: { type: 'STRING', nullable: true },
+              planned_quantity: { type: 'NUMBER', nullable: true },
+              log_mode: { type: 'STRING' },
             },
             required: ['title', 'description', 'days_of_week', 'target_per_week'],
+          },
+        },
+        oneOffTasks: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+            },
+            required: ['title'],
           },
         },
         resources: {
@@ -558,46 +769,153 @@ REGLAS ESTRICTAS DE SALIDA:
       },
       required: ['title', 'statement', 'motivation', 'coachSummary', 'activities', 'resources'],
     },
-    temperature: 0.5,
+    temperature: 0.4,
   });
 
-  if (aiDraft && aiDraft.title && Array.isArray(aiDraft.activities) && aiDraft.activities.length > 0) {
-    return sanitizeChallengeDraft(aiDraft);
+  const applyIntakeMeta = (base: GeneratedChallengeDraft): GeneratedChallengeDraft => {
+    const withAntiHallucination = enforceAntiHallucinationOnDraft(
+      sanitizeChallengeDraft(base),
+      userCorpus,
+      hasExplicitNumericVolume
+    );
+    return {
+      ...withAntiHallucination,
+      objectiveTitle:
+        params.parentObjective?.title ||
+        withAntiHallucination.objectiveTitle ||
+        params.rawObjective.trim().slice(0, 72),
+      frontLabel: params.frontLabel?.trim() || withAntiHallucination.frontLabel || params.topic,
+      successCriteria:
+        params.successCriteria?.trim() || withAntiHallucination.successCriteria || null,
+      targetDate: params.targetDateTbd ? null : params.targetDate ?? null,
+      targetDateTbd: Boolean(params.targetDateTbd),
+      targetPeriodLabel: params.targetPeriodLabel?.trim() || null,
+      isMeasurable: Boolean(params.isMeasurable),
+      metricName: params.isMeasurable ? params.metricName || null : null,
+      metricUnit: params.isMeasurable ? params.metricUnit || null : null,
+      baselineValue: params.isMeasurable ? params.baselineValue ?? null : null,
+      targetValue: params.isMeasurable ? params.targetValue ?? null : null,
+      startDate: params.startDate || getLocalDateStr(),
+    };
+  };
+
+  if (
+    aiDraft &&
+    aiDraft.title &&
+    Array.isArray(aiDraft.activities) &&
+    aiDraft.activities.length > 0
+  ) {
+    return applyIntakeMeta(aiDraft);
   }
 
-  const siblingCount = params.parentObjective
-    ? (params.existingChallenges || []).filter(c => c.objective_id === params.parentObjective!.id)
-        .length
-    : 0;
-  const fallbackFocusShort = params.rawObjective.trim().slice(0, 38);
+  // Deterministic offline/timeout fallback (also strictly respects anti-hallucination!)
+  const inferredFront = params.frontLabel?.trim() || params.topic || 'Ejecución';
+  const isRunFallback = /carrera|correr|trail|cruce|running/i.test(
+    `${inferredFront} ${params.supportingHabit || ''} ${params.rawObjective}`
+  );
+  const isStrengthFallback = /fuerza|gimnasio|pesas|core/i.test(
+    `${inferredFront} ${params.supportingHabit || ''}`
+  );
+  const isNutritionFallback = /alimentaci|nutrici/i.test(
+    `${inferredFront} ${params.supportingHabit || ''}`
+  );
 
-  return sanitizeChallengeDraft({
-    title: params.parentObjective
-      ? fallbackFocusShort || `${params.topic} · Etapa ${siblingCount + 1}`
-      : `${params.topic}: acción consciente`,
+  const fallbackActivities = isRunFallback
+    ? [
+        {
+          title: 'Salida suave aeróbica',
+          description: 'Registrar fecha real, km realizados y sensaciones.',
+          days_of_week: [2, 4],
+          target_per_week: 2,
+          scheduled_time: '07:30',
+          action_kind: 'run' as const,
+          metric_key: 'carrera',
+          metric_label: 'salidas',
+          quantity_unit: 'km',
+          planned_quantity: null,
+          log_mode: 'distance_note' as const,
+        },
+        {
+          title: 'Salida larga de fin de semana',
+          description: 'Ritmo cómodo conversacional; volumen por definir según tu base.',
+          days_of_week: [0],
+          target_per_week: 1,
+          scheduled_time: '08:30',
+          action_kind: 'run' as const,
+          metric_key: 'carrera',
+          metric_label: 'salidas',
+          quantity_unit: 'km',
+          planned_quantity: null,
+          log_mode: 'distance_note' as const,
+        },
+      ]
+    : isStrengthFallback
+      ? [
+          {
+            title: 'Sesión de fuerza y estabilidad',
+            description: 'Tren inferior, core y prevención; registrar sesión realizada.',
+            days_of_week: [1, 5],
+            target_per_week: 2,
+            scheduled_time: '18:30',
+            action_kind: 'strength' as const,
+            metric_key: 'fuerza',
+            metric_label: 'sesiones de fuerza',
+            quantity_unit: null,
+            planned_quantity: null,
+            log_mode: 'check_note' as const,
+          },
+        ]
+      : isNutritionFallback
+        ? [
+            {
+              title: 'Probar estrategia de hidratación/energía y registrar resultado',
+              description: 'Anotar tolerancia y energía real durante el entrenamiento.',
+              days_of_week: [6],
+              target_per_week: 1,
+              scheduled_time: '09:00',
+              action_kind: 'nutrition' as const,
+              metric_key: 'alimentacion',
+              metric_label: 'pruebas de alimentación',
+              quantity_unit: null,
+              planned_quantity: null,
+              log_mode: 'qualitative_note' as const,
+            },
+          ]
+        : [
+            {
+              title: params.supportingHabit?.trim() || `Sesión enfocada de ${inferredFront}`,
+              description: 'Registrar fecha real y breve nota al finalizar.',
+              days_of_week: portfolio.leastLoadedDays,
+              target_per_week: portfolio.leastLoadedDays.length,
+              scheduled_time: '09:00',
+              action_kind: 'session' as const,
+              metric_key: 'sesiones',
+              metric_label: 'sesiones',
+              quantity_unit: null,
+              planned_quantity: null,
+              log_mode: 'check_note' as const,
+            },
+          ];
+
+  return applyIntakeMeta({
+    objectiveTitle: params.rawObjective.trim(),
+    title: `${inferredFront} · Bloque 4 semanas`,
+    frontLabel: inferredFront,
+    verifiableOutcome: `Completar las 4 semanas registrando las sesiones reales de ${inferredFront.toLowerCase()}.`,
     statement: params.parentObjective?.statement || params.rawObjective.trim(),
-    motivation: `Sostener estos pasos en ${params.topic.toLowerCase()} te va a dar la tranquilidad, claridad y coherencia que buscás.`,
-    coachSummary: `${params.firstName}, desde ${agent.specialistTitle} armé 3 micro-acciones distribuidas en tus días más livianos para empezar sin fricción.`,
-    activities: [
-      {
-        title: `Dedicar 20 min de foco real a: ${params.rawObjective.trim().slice(0, 42)}`,
-        description: 'Elegí un horario fijo y eliminá distracciones antes de arrancar.',
-        days_of_week: portfolio.leastLoadedDays,
-        target_per_week: portfolio.leastLoadedDays.length,
-      },
-      {
-        title: `Aplicar una decisión consciente en ${params.topic.toLowerCase()}`,
-        description: 'Priorizá lo que depende 100% de tu elección cotidiana.',
-        days_of_week: [2, 4],
-        target_per_week: 2,
-      },
-      {
-        title: 'Revisión breve de cierre semanal (10 min)',
-        description: 'Registrá en Mi Diario qué funcionó y qué ajustar.',
-        days_of_week: [6],
-        target_per_week: 1,
-      },
+    motivation: `Sostener este bloque de 4 semanas acerca paso a paso tu resultado principal.`,
+    successCriteria: params.successCriteria || 'Cumplir el resultado objetivo definido.',
+    coachSummary: `${params.firstName}, armé una propuesta semanal editable separando sesiones recurrentes de tareas puntuales. Si falta tu volumen actual, dejé las cantidades por definir para que no partas de números inventados.`,
+    weeklyPlan: [
+      { week_number: 1, focus: 'Semana 1 · Adaptación y registro de base real' },
+      { week_number: 2, focus: 'Semana 2 · Sostener frecuencia acordada' },
+      { week_number: 3, focus: 'Semana 3 · Consolidación sin sobrecarga' },
+      { week_number: 4, focus: 'Semana 4 · Revisión del bloque y ajuste' },
     ],
+    activities: fallbackActivities,
+    oneOffTasks: isNutritionFallback
+      ? [{ title: 'Acordar estrategia nutricional con un profesional' }]
+      : [],
     resources: agent.fourWeekBlueprint.map((desc, idx) => ({
       title: `Semana ${idx + 1}`,
       content: desc,
@@ -605,9 +923,6 @@ REGLAS ESTRICTAS DE SALIDA:
   });
 }
 
-/**
- * Step 4 Interactive Refinement: El agente especialista del área ajusta el plan en vivo.
- */
 export async function refineChallengeDraftWithConqui(params: {
   firstName: string;
   area: AreaSlug;
@@ -626,13 +941,16 @@ export async function refineChallengeDraftWithConqui(params: {
         parts: [
           {
             text: `Usuario: ${params.firstName} · Agente: ${agent.specialistTitle} · Área: ${areaLabel} (${params.topic})
-PLAN ACTUAL:
+VISTA PREVIA SEMANAL ACTUAL:
 ${JSON.stringify(params.currentDraft, null, 2)}
 
 PEDIDO DE AJUSTE DE ${params.firstName}:
 "${params.instruction.trim()}"
 
-Devolvé el plan completo actualizado aplicando ese pedido con criterio experto de ${areaLabel}, y actualizá "coachSummary" explicándole brevemente a ${params.firstName} qué ajustaste.`,
+REGLAS:
+- Aplicá únicamente el ajuste pedido por ${params.firstName}.
+- NO inventes kilómetros, cargas, pesos objetivo ni prescripciones nutricionales que ${params.firstName} no haya indicado (mantené planned_quantity en null si estaba por definir y no dio un número).
+- Actualizá "coachSummary" explicando en 1 oración qué ajustaste.`,
           },
         ],
       },
@@ -640,7 +958,10 @@ Devolvé el plan completo actualizado aplicando ese pedido con criterio experto 
     responseSchema: {
       type: 'OBJECT',
       properties: {
+        objectiveTitle: { type: 'STRING' },
         title: { type: 'STRING' },
+        frontLabel: { type: 'STRING' },
+        verifiableOutcome: { type: 'STRING' },
         statement: { type: 'STRING' },
         motivation: { type: 'STRING' },
         coachSummary: { type: 'STRING' },
@@ -653,8 +974,25 @@ Devolvé el plan completo actualizado aplicando ese pedido con criterio experto 
               description: { type: 'STRING' },
               days_of_week: { type: 'ARRAY', items: { type: 'INTEGER' } },
               target_per_week: { type: 'INTEGER' },
+              scheduled_time: { type: 'STRING' },
+              action_kind: { type: 'STRING' },
+              metric_key: { type: 'STRING' },
+              metric_label: { type: 'STRING' },
+              quantity_unit: { type: 'STRING', nullable: true },
+              planned_quantity: { type: 'NUMBER', nullable: true },
+              log_mode: { type: 'STRING' },
             },
             required: ['title', 'description', 'days_of_week', 'target_per_week'],
+          },
+        },
+        oneOffTasks: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              title: { type: 'STRING' },
+            },
+            required: ['title'],
           },
         },
         resources: {
@@ -671,41 +1009,187 @@ Devolvé el plan completo actualizado aplicando ese pedido con criterio experto 
       },
       required: ['title', 'statement', 'motivation', 'coachSummary', 'activities', 'resources'],
     },
-    temperature: 0.5,
+    temperature: 0.4,
   });
 
-  return refined ? sanitizeChallengeDraft(refined) : null;
+  if (!refined) return null;
+  const sanitized = sanitizeChallengeDraft(refined);
+  return {
+    ...params.currentDraft,
+    ...sanitized,
+  };
 }
 
 const LEGACY_STATIC_FALLBACK_SNIPPET =
   'Contame si querés enfocar hoy en Relaciones, Bienestar o Finanzas y diseñamos juntos un objetivo claro y sostenible.';
 
 /**
- * Chat General (`ConquiTab`): Orquesta dinámicamente el/los agente(s) especialista(s)
- * relevante(s) según el tema que trae el usuario (Relaciones, Bienestar y/o Finanzas).
+ * Fallback determinístico basado 100% en registros vivos cuando el usuario pregunta
+ * "¿qué me toca hoy?", "¿qué desafíos tengo?" o pide "revisión semanal" y la red demora.
+ */
+function buildDeterministicGroundedReply(params: {
+  firstName: string;
+  text: string;
+  todayDateStr: string;
+  objectives: Objective[];
+  challenges: Challenge[];
+  activityLogs: ActivityLog[];
+  tasks: ConquoTask[];
+  customCategories?: UserCategory[];
+}): string | null {
+  const q = params.text.toLowerCase();
+  const asksToday =
+    /(qu[eé]\s+me\s+toca\s+hoy|agenda\s+de\s+hoy|para\s+hoy|entrenar\s+hoy|acciones\s+de\s+hoy)/.test(
+      q
+    );
+  const asksChallenges =
+    /(qu[eé]\s+desaf[ií]os\s+tengo|mis\s+desaf[ií]os|qu[eé]\s+objetivos\s+tengo|bloques\s+activos)/.test(
+      q
+    );
+  const asksWeeklyReview =
+    /(revisi[oó]n\s+semanal|c[oó]mo\s+voy\s+esta\s+semana|previsto\s+vs|balance\s+de\s+la\s+semana)/.test(
+      q
+    );
+
+  if (!asksToday && !asksChallenges && !asksWeeklyReview) return null;
+
+  if (asksToday) {
+    const agenda = buildDayAgenda({
+      dateStr: params.todayDateStr,
+      objectives: params.objectives,
+      challenges: params.challenges,
+      activityLogs: params.activityLogs,
+      tasks: params.tasks,
+      todayDateStr: params.todayDateStr,
+    });
+
+    if (agenda.items.length === 0) {
+      return agenda.isPlannedRestDay
+        ? `Hoy (${params.todayDateStr}) tenés día de descanso planificado: no te toca ninguna sesión programada. Descansar hoy es parte del plan y no cuenta como incumplimiento.${
+            agenda.undatedTasks.length > 0
+              ? `\n\nPor separado, tenés ${agenda.undatedTasks.length} tarea(s) puntual(es) sin fecha asignada.`
+              : ''
+          }`
+        : `Para hoy (${params.todayDateStr}) no tenés sesiones ni tareas con fecha programadas.${
+            agenda.undatedTasks.length > 0
+              ? ` Tenés ${agenda.undatedTasks.length} pendiente(s) en «Sin fecha».`
+              : ''
+          }`;
+    }
+
+    const lines = agenda.items.map(it => {
+      const st = getOccurrenceStatusPresentation(it.status);
+      if (it.kind === 'session') {
+        const qty =
+          it.status === 'completed'
+            ? it.actualQuantity != null
+              ? ` · ${formatMetricNumber(it.actualQuantity)} ${it.quantityUnit || ''} reales`
+              : it.quantityUnit
+                ? ` · ${it.quantityUnit} sin registrar`
+                : ''
+            : it.plannedQuantity != null
+              ? ` · ${formatMetricNumber(it.plannedQuantity)} ${it.quantityUnit || ''} previstos`
+              : '';
+        return `• ${st.shortSymbol} ${st.label}${
+          it.scheduledTime ? ` (${it.scheduledTime} h)` : ''
+        }: ${it.activity.title} — ${it.objectiveTitle} · ${it.frontLabel}${qty}`;
+      }
+      return `• ${st.shortSymbol} ${st.label} [Tarea puntual]: ${it.task.title}${
+        it.objectiveTitle ? ` — ${it.objectiveTitle}` : ''
+      }`;
+    });
+
+    return `Esto es lo que figura en tus registros para hoy (${params.todayDateStr}):\n\n${lines.join(
+      '\n'
+    )}\n\nPodés registrar o reprogramar cada acción directo desde Inicio → Hoy sin cambiar el plan aprobado.`;
+  }
+
+  if (asksChallenges) {
+    if (params.challenges.length === 0 && params.objectives.length === 0) {
+      return `Todavía no tenés objetivos ni desafíos activos cargados, ${params.firstName}. Podés crear uno desde Inicio o Mis Desafíos.`;
+    }
+    const lines = params.challenges.map(ch => {
+      const tl = resolveChallengeBlockTimeline(ch, params.todayDateStr);
+      const objTitle = ch.objective
+        ? resolveObjectiveDisplayTitle(ch.objective, ch)
+        : 'Objetivo';
+      return `• ${ch.title}${ch.front_label ? ` (Frente: ${ch.front_label})` : ''} → Objetivo: ${objTitle} · ${tl.rangeLabel} · Semana ${tl.currentWeekNumber} de ${tl.durationWeeks} (${ch.status})`;
+    });
+    return `Estos son tus desafíos actuales registrados:\n\n${lines.join('\n')}`;
+  }
+
+  // Weekly review fallback
+  const report = computeWeeklyExecutionReport({
+    anchorDateStr: params.todayDateStr,
+    objectives: params.objectives,
+    challenges: params.challenges,
+    activityLogs: params.activityLogs,
+    tasks: params.tasks,
+    customCategories: params.customCategories,
+    todayDateStr: params.todayDateStr,
+  });
+
+  const rangeTxt = `${report.mondayStr} al ${report.sundayStr}`;
+  if (report.byObjective.length === 0) {
+    return `Todavía no hay bloques activos para comparar esta semana (${rangeTxt}).`;
+  }
+
+  const summaryLines = report.byObjective.map(obj => {
+    const metricsTxt = obj.metrics.map(m => m.formattedSummary).join(' | ');
+    return `• ${obj.objectiveTitle}: ${metricsTxt}`;
+  });
+
+  return `📊 Revisión semanal (${rangeTxt}) — Real vs. Previsto:\n\n${summaryLines.join(
+    '\n'
+  )}\n\nSugerencia: mantené los días donde ya pudiste cumplir y, si te queda alguna sesión pendiente esta semana, reprogramala a un día libre sin duplicarla. Tu plan aprobado se mantiene intacto hasta que decidas editarlo.`;
+}
+
+/**
+ * Chat General y Revisión Semanal (`ConquiTab`):
+ * Responde usando los registros reales de `Hoy` + `Esta semana`, compara previsto vs. realizado
+ * en revisiones semanales y NUNCA modifica automáticamente el plan aprobado.
  */
 export async function generateConquiChatReply(params: {
   firstName: string;
   text: string;
   history: ConquiMessage[];
+  objectives?: Objective[];
   challenges?: Challenge[];
+  activityLogs?: ActivityLog[];
+  tasks?: ConquoTask[];
+  customCategories?: UserCategory[];
+  todayDateStr?: string;
   gamification?: UserGamification;
   recentDiarySummary?: string;
 }): Promise<string> {
+  const todayStr = params.todayDateStr || getLocalDateStr();
+  const objectives = params.objectives || [];
+  const challenges = params.challenges || [];
+  const activityLogs = params.activityLogs || [];
+  const tasks = params.tasks || [];
+
   const relevantAreas = detectRelevantAreasForMessage(params.text);
   const specialistBlocks = relevantAreas
     .map(slug => {
       const a = getObjectiveAgent(slug);
-      return `[${a.specialistTitle}] Metodología: ${a.methodologySummary}\n${a.systemPrompt}`;
+      return `[${a.specialistTitle}] Metodología: ${a.methodologySummary}`;
     })
-    .join('\n\n---\n\n');
+    .join('\n');
 
-  const portfolio = buildAreaPortfolioDiagnosis(relevantAreas[0], params.challenges);
+  const liveExecutionSnapshot = buildLiveConquiExecutionContext({
+    todayDateStr: todayStr,
+    objectives,
+    challenges,
+    activityLogs,
+    tasks,
+    customCategories: params.customCategories,
+  });
+
   const xpCtx = params.gamification
-    ? `Nivel actual: ${params.gamification.level} · XP: ${params.gamification.xp} · Racha activa: ${params.gamification.current_streak} días.`
+    ? `Nivel actual: ${params.gamification.level} · XP: ${params.gamification.xp} · Racha: ${params.gamification.current_streak} días.`
     : '';
   const diaryCtx = params.recentDiarySummary
-    ? `REFLEXIONES RECIENTES EN MI DIARIO:\n${params.recentDiarySummary}`
+    ? `NOTAS RECIENTES EN MI DIARIO:\n${params.recentDiarySummary}`
     : '';
 
   const cleanHistory = params.history
@@ -725,27 +1209,45 @@ export async function generateConquiChatReply(params: {
   ];
 
   const reply = await callGeminiText({
-    systemInstruction: `Sos Conqui, la IA de Conquo respaldada por 3 Agentes Especialistas (Relaciones, Bienestar y Finanzas).
-Para responder este mensaje de ${params.firstName}, activás el criterio experto de:
+    systemInstruction: `Sos Conqui, copiloto de ejecución y objetivos conscientes de Conquo.
+Especialistas activos:
 ${specialistBlocks}
 
-CONTEXTO REAL DE ${params.firstName.toUpperCase()} EN CONQUO:
-${portfolio.schedulingDirective}
+REGISTROS EN VIVO DE ${params.firstName.toUpperCase()} (ÚNICA FUENTE DE VERDAD):
+${liveExecutionSnapshot}
 ${xpCtx}
 ${diaryCtx}
 
-INSTRUCCIONES DE CONVERSACIÓN:
-- Respondé SIEMPRE de forma directa, empática y específica a lo que ${params.firstName} acaba de contar (por ejemplo, una nota de su diario, una complicación cotidiana, un vínculo o una duda concreta). NUNCA respondas con un menú genérico ignorando lo que escribió.
-- Ayudá a ${params.firstName} a separar qué está bajo su control consciente hoy y qué no, bajar el ruido mental y destrabar un próximo paso simple o hacerle 1 pregunta clara que lo ayude a profundizar.
-- Solo cuando surja naturalmente querer armar un objetivo nuevo con seguimiento semanal, recordale que puede tocar el botón del área arriba ("Relaciones", "Bienestar" o "Finanzas") para abrir el creador guiado con su idea pre-cargada.
-- Respondé en español rioplatense cálido, claro y concreto (2 a 3 párrafos breves).`,
+REGLAS OBLIGATORIAS DE RESPUESTA:
+1. Si ${params.firstName} pregunta "¿qué me toca hoy?", "¿qué tengo hoy?" o "¿qué desafíos tengo?", respondé DIRECTAMENTE enumerando los datos exactos de AGENDA DE HOY u OBJETIVOS Y BLOQUES DE 4 SEMANAS ACTIVOS de arriba. NUNCA respondas con un saludo genérico ni inventes actividades que no estén en el registro. Si hoy es día de descanso planificado, decilo explícitamente.
+2. Si ${params.firstName} pide una REVISIÓN SEMANAL o pregunta "¿cómo voy esta semana?":
+   - Compará explícitamente LO PREVISTO vs. LO REALIZADO por métrica (citando los números reales del bloque SEMANA EN CURSO — REAL VS. PREVISTO, y respetando "sin registrar" cuando falte el dato numérico sin decir cero).
+   - Sugerí concretamente qué mantener y qué ajustar para los próximos días o la próxima semana.
+   - Aclará que NO modificás automáticamente el plan aprobado (cualquier cambio lo confirma el usuario).
+3. Prohibido inventar cargas de entrenamiento, kilómetros realizados, pesos objetivo o prescripciones nutricionales clínicas.
+4. Respondé en español rioplatense claro, directo y accionable (máximo 3 bloques breves con viñetas "•"), en texto limpio SIN asteriscos ni encabezados Markdown crudos (no uses "**", "###" ni "---").`,
     contents,
-    temperature: 0.65,
+    temperature: 0.45,
   });
 
   if (reply) {
     return reply;
   }
 
-  return `Hola ${params.firstName}, tuve una demora momentánea de conexión para procesar tu mensaje. ¿Probás enviármelo de nuevo así seguimos charlando sobre esto?`;
+  const deterministic = buildDeterministicGroundedReply({
+    firstName: params.firstName,
+    text: params.text,
+    todayDateStr: todayStr,
+    objectives,
+    challenges,
+    activityLogs,
+    tasks,
+    customCategories: params.customCategories,
+  });
+
+  if (deterministic) {
+    return deterministic;
+  }
+
+  return `Hola ${params.firstName}, tuve una demora momentánea de conexión para procesar tu mensaje. ¿Probás enviármelo de nuevo así seguimos revisando tu plan?`;
 }

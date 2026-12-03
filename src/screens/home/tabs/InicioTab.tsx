@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { buildAllAreas, type Area } from '../../../data/areas';
 import { Icon } from '../../../components/Icon';
+import type { ExecutionSheetInitialTab } from '../../../components/ActionExecutionSheet';
 import {
   ConquoDeleteReasonSheet,
   ConquoEditEntitySheet,
@@ -9,6 +10,14 @@ import {
   PausePeriodSheet,
 } from '../../../components/ConquoEntityActions';
 import { TaskCardItem, TaskQuickAddBar } from '../../../components/TaskCardItem';
+import {
+  buildDayAgenda,
+  computeWeeklyExecutionReport,
+  formatMetricNumber,
+  getOccurrenceStatusPresentation,
+  resolveChallengeBlockTimeline,
+  type AgendaSessionItem,
+} from '../../../lib/execution-engine';
 import { useHorizontalCarousel } from '../../../lib/motion';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../../../lib/speech';
 import {
@@ -22,10 +31,8 @@ import {
   getLocalDateStr,
   getWeekRangeForDate,
   isTaskVisibleInActiveList,
-  isTaskVisibleOnInicioDate,
-  parseLocalDate,
+  resolveNextLevelProgress,
   resolveObjectiveDisplayTitle,
-  type Activity,
   type ActivityLog,
   type AreaSlug,
   type Challenge,
@@ -37,6 +44,7 @@ import {
   type PausePeriodPayload,
   type TaskCreatorLaunchConfig,
   type UserCategory,
+  type UserGamification,
 } from '../../../types/conquo';
 
 interface InicioTabProps {
@@ -46,12 +54,18 @@ interface InicioTabProps {
   tasks?: ConquoTask[];
   diaryNotes?: DiaryNote[];
   customCategories?: UserCategory[];
+  gamification?: UserGamification;
   selectedDate: string;
+  todayDateStr?: string;
   onboardingDraft?: ObjectiveDraftSession | null;
+  onSelectDate?: (dateStr: string) => void;
   onSelectArea: (areaId: AreaSlug) => void;
   onOpenCreateCategory?: () => void;
   onNavigateAreaFilter?: (areaId: AreaSlug) => void;
   onOpenObjectivesTab?: () => void;
+  onOpenObjectiveDetail?: (objectiveId: string) => void;
+  onOpenChallengeDetail?: (challengeId: string) => void;
+  onOpenActionExecution?: (item: AgendaSessionItem, initialTab?: ExecutionSheetInitialTab) => void;
   onOpenTasksTab?: () => void;
   onQuickCreateTask?: (title: string) => Promise<void>;
   onOpenTaskCreator?: (launch?: TaskCreatorLaunchConfig) => void;
@@ -65,8 +79,11 @@ interface InicioTabProps {
     pausePeriod?: PausePeriodPayload
   ) => Promise<void>;
   onDeleteObjective?: (objective: Objective, reason?: string) => Promise<void>;
-  onToggleActivity: (challengeId: string, activityId: string, completed: boolean) => void;
-  onSaveActivityNote?: (challengeId: string, activityId: string, note: string) => Promise<void>;
+  onToggleResourceCompleted?: (
+    challengeId: string,
+    resourceId: string,
+    completed: boolean
+  ) => void;
   onCreateFlashNote?: (content: string) => Promise<void>;
   onOpenDiary?: () => void;
   onOpenLatestNote?: (noteId?: string) => void;
@@ -249,7 +266,8 @@ function AreaCategoryCarousel({
     >
       <div className="inicio-areas-header-row">
         <p className="inicio-tab__heading inicio-loaded__areas-heading">
-          Creá un <strong>nuevo objetivo</strong><br />
+          Creá un <strong>nuevo objetivo</strong>
+          <br />
           empezando por <strong>un área</strong>
         </p>
 
@@ -383,12 +401,18 @@ export function InicioTab({
   tasks = [],
   diaryNotes = [],
   customCategories = [],
+  gamification,
   selectedDate,
+  todayDateStr,
   onboardingDraft,
+  onSelectDate,
   onSelectArea,
   onOpenCreateCategory,
   onNavigateAreaFilter,
   onOpenObjectivesTab,
+  onOpenObjectiveDetail,
+  onOpenChallengeDetail,
+  onOpenActionExecution,
   onOpenTasksTab,
   onQuickCreateTask,
   onOpenTaskCreator,
@@ -399,24 +423,16 @@ export function InicioTab({
   onUpdateObjective,
   onToggleObjectiveStatus,
   onDeleteObjective,
-  onToggleActivity,
-  onSaveActivityNote,
+  onToggleResourceCompleted,
   onCreateFlashNote,
   onOpenDiary,
   onOpenLatestNote,
   onResumeDraft,
   onDiscardDraft,
 }: InicioTabProps) {
-  const [focusedItem, setFocusedItem] = useState<{
-    challenge: Challenge;
-    activity: Activity;
-    indexInChallenge: number;
-  } | null>(null);
-  const [reviewDraft, setReviewDraft] = useState<string>('');
-  const [savingReview, setSavingReview] = useState<boolean>(false);
-  const [justCompletedId, setJustCompletedId] = useState<string | null>(null);
+  const [weekObjectiveFilter, setWeekObjectiveFilter] = useState<string>('all');
 
-  // Unified Objective Action Overlays (same shared components as DesafiosTab!)
+  // Unified Objective Action Overlays
   const [editObjectiveTarget, setEditObjectiveTarget] = useState<Objective | null>(null);
   const [pauseObjectiveTarget, setPauseObjectiveTarget] = useState<Objective | null>(null);
   const [deleteObjectiveTarget, setDeleteObjectiveTarget] = useState<Objective | null>(null);
@@ -440,16 +456,14 @@ export function InicioTab({
     return Array.from(map.values());
   }, [objectives, challenges]);
 
-  // Inline Instant Flash Note state (Figma node 2198:176642)
+  // Inline Instant Flash Note state
   const [flashText, setFlashText] = useState<string>('');
   const [savingFlash, setSavingFlash] = useState<boolean>(false);
   const [dictatingFlash, setDictatingFlash] = useState<boolean>(false);
   const flashRecRef = useRef<SpeechSessionHandle | null>(null);
 
-  const todayStr = getLocalDateStr();
+  const todayStr = todayDateStr || getLocalDateStr();
   const isToday = selectedDate === todayStr;
-  const isFutureDate = selectedDate > todayStr;
-  const selectedDayOfWeek = parseLocalDate(selectedDate).getDay();
   const selectedShortLabel = useMemo(() => formatShortDayMonth(selectedDate), [selectedDate]);
   const { mondayStr, sundayStr } = useMemo(
     () => getWeekRangeForDate(selectedDate),
@@ -460,21 +474,60 @@ export function InicioTab({
     return () => flashRecRef.current?.stop();
   }, []);
 
-  // Sync reviewDraft whenever selectedDate changes while an activity detail is open
+  // Reset objective filter if deleted
   useEffect(() => {
-    if (!focusedItem) return;
-    const logForSelected = activityLogs.find(
-      l => l.activity_id === focusedItem.activity.id && l.log_date === selectedDate
-    );
-    setReviewDraft(logForSelected?.notes || '');
-  }, [selectedDate, focusedItem, activityLogs]);
+    if (
+      weekObjectiveFilter !== 'all' &&
+      !visibleObjectives.some(o => o.id === weekObjectiveFilter)
+    ) {
+      setWeekObjectiveFilter('all');
+    }
+  }, [weekObjectiveFilter, visibleObjectives]);
+
+  // 1. CENTRALIZED "HOY" AGENDA (ordered by scheduled_time, strictly separated from undated tasks)
+  const dayAgenda = useMemo(
+    () =>
+      buildDayAgenda({
+        dateStr: selectedDate,
+        objectives: visibleObjectives,
+        challenges,
+        activityLogs,
+        tasks,
+        todayDateStr: todayStr,
+      }),
+    [selectedDate, visibleObjectives, challenges, activityLogs, tasks, todayStr]
+  );
+
+  // 2. CENTRALIZED "ESTA SEMANA" CONSOLIDATED CALENDAR & REAL VS. PLANNED METRICS
+  const weeklyReport = useMemo(
+    () =>
+      computeWeeklyExecutionReport({
+        anchorDateStr: selectedDate,
+        objectives: visibleObjectives,
+        challenges,
+        activityLogs,
+        tasks,
+        customCategories,
+        todayDateStr: todayStr,
+        objectiveFilterId: weekObjectiveFilter === 'all' ? null : weekObjectiveFilter,
+      }),
+    [
+      selectedDate,
+      visibleObjectives,
+      challenges,
+      activityLogs,
+      tasks,
+      customCategories,
+      todayStr,
+      weekObjectiveFilter,
+    ]
+  );
 
   const notesForSelectedDay = useMemo(
     () => diaryNotes.filter(n => getDiaryNoteDateStr(n) === selectedDate),
     [diaryNotes, selectedDate]
   );
 
-  // Target note for "Retomá tu última nota": prefer selected day's latest note if browsing calendar, otherwise latest overall note
   const resumeNote = useMemo(() => {
     if (!isToday && notesForSelectedDay.length > 0) {
       return notesForSelectedDay[0];
@@ -489,39 +542,8 @@ export function InicioTab({
     return formatDayMonthYear(selectedDate);
   }, [resumeNote, selectedDate]);
 
-  // Active activities scheduled for the selected day of week
-  const dayActivities = useMemo(() => {
-    const scheduled = challenges
-      .filter(c => c.status === 'active')
-      .flatMap(c =>
-        c.activities
-          .filter(a => a.status === 'active')
-          .map((a, idx) => ({ challenge: c, activity: a, indexInChallenge: idx + 1 }))
-          .filter(({ activity }) => activity.days_of_week.includes(selectedDayOfWeek))
-      );
-
-    return scheduled.map(item => {
-      const log = activityLogs.find(
-        l => l.activity_id === item.activity.id && l.log_date === selectedDate
-      );
-      return {
-        ...item,
-        isDone: !!log?.completed,
-        reviewNote: log?.notes || '',
-      };
-    });
-  }, [challenges, activityLogs, selectedDate, selectedDayOfWeek]);
-
-  // Centralized drag + swipe controller for daily activities carousel too
-  const dayCarousel = useHorizontalCarousel({
-    itemCount: dayActivities.length,
-    snapAlign: 'start',
-    loop: false,
-  });
-
   const allAreas = useMemo(() => buildAllAreas(customCategories), [customCategories]);
 
-  // Compute concentric rings progress per area for the selected week (combines Habits + Area Tasks)
   const computeAreaPct = useMemo(
     () => (slug: AreaSlug) =>
       computeAreaWeeklyProgressPct({
@@ -533,11 +555,6 @@ export function InicioTab({
         sundayStr,
       }),
     [challenges, activityLogs, tasks, mondayStr, sundayStr]
-  );
-
-  const visibleInicioTasks = useMemo(
-    () => tasks.filter(t => isTaskVisibleOnInicioDate(t, selectedDate, todayStr)),
-    [tasks, selectedDate, todayStr]
   );
 
   const activeTasksCount = useMemo(
@@ -553,6 +570,38 @@ export function InicioTab({
     }),
     [computeAreaPct]
   );
+
+  // Current week supporting resources (placed AFTER the agenda, clearly marked non-session)
+  const currentWeekResources = useMemo(() => {
+    const items: {
+      challenge: Challenge;
+      objectiveTitle: string;
+      weekNumber: number;
+      resourceId: string;
+      title: string;
+      content: string;
+      isCompleted: boolean;
+    }[] = [];
+
+    for (const ch of challenges) {
+      if (ch.status !== 'active' || ch.resources.length === 0) continue;
+      const timeline = resolveChallengeBlockTimeline(ch, todayStr);
+      const curRes =
+        ch.resources.find(r => r.week_number === timeline.currentWeekNumber) || ch.resources[0];
+      if (!curRes) continue;
+      const obj = visibleObjectives.find(o => o.id === ch.objective_id) || ch.objective;
+      items.push({
+        challenge: ch,
+        objectiveTitle: obj ? resolveObjectiveDisplayTitle(obj, ch) : ch.title,
+        weekNumber: curRes.week_number,
+        resourceId: curRes.id,
+        title: curRes.title,
+        content: curRes.content || '',
+        isCompleted: curRes.is_completed,
+      });
+    }
+    return items;
+  }, [challenges, visibleObjectives, todayStr]);
 
   const handleRingLegendClick = (slug: AreaSlug) => {
     const hasAreaChallenge = challenges.some(c => c.area === slug);
@@ -623,134 +672,60 @@ export function InicioTab({
     </div>
   );
 
-  // Activity Detail & Progress View (Figma Flow 11: flow_11_s2.png & flow_11_s4.png)
-  if (focusedItem) {
-    const currentLog = activityLogs.find(
-      l => l.activity_id === focusedItem.activity.id && l.log_date === selectedDate
-    );
-    const isCompleted = !!currentLog?.completed;
-
-    return (
-      <div className="fig-act-focus-view conquo-step-forward">
-        <button
-          type="button"
-          className="fig-act-focus__back"
-          onClick={() => setFocusedItem(null)}
-        >
-          <Icon name="arrow-left" size={18} />
-          <span>Volver a Inicio</span>
-        </button>
-
-        <h2 className="fig-serif-section-title">{focusedItem.challenge.title}</h2>
-        <div className="fig-short-divider" />
-
-        <div className="fig-lime-pill-brush">
-          <svg viewBox="0 0 180 40" fill="none" preserveAspectRatio="none" aria-hidden="true">
-            <path
-              d="M8 10C38 5 144 5 172 10C177 13 176 26 169 34C161 38 122 37 88 37C48 37 16 38 10 32C4 26 3 13 8 10Z"
-              fill="#D1FF74"
-            />
-          </svg>
-          <span>ACTIVIDAD</span>
+  // Undated tasks section (strictly separated from "Hoy")
+  const undatedTasksSection = onQuickCreateTask && onOpenTaskCreator && (
+    <section className="conquo-tasks-block" id="inicio-undated-tasks-section">
+      <div className="conquo-tasks-block__header">
+        <div className="conquo-tasks-block__titles">
+          <h3 className="conquo-tasks-block__heading">Sin fecha · Tareas puntuales</h3>
+          <span className="conquo-tasks-block__sub">
+            Pendientes únicos separados de las sesiones de hoy (ej. buscar entrenador, chequeo, equipo)
+          </span>
         </div>
 
-        <div className="fig-numbered-act-card">
-          <span className="fig-numbered-act-card__num">{focusedItem.indexInChallenge}</span>
-
-          <div className="fig-numbered-act-card__highlight-title">
-            <span>{focusedItem.activity.title}</span>
-          </div>
-
-          {focusedItem.activity.description && (
-            <p className="fig-numbered-act-card__desc">{focusedItem.activity.description}</p>
-          )}
-
-          {/* Interactive Progress Track (Figma flow_11_s2 & flow_11_s4) */}
-          <div className="fig-act-progress-block">
-            <div className="fig-act-progress-top">
-              <span className="fig-act-progress-label">
-                Progreso · {selectedShortLabel}
-              </span>
-              {isCompleted && (
-                <span
-                  className={`fig-act-xp-pill ${
-                    justCompletedId === focusedItem.activity.id ? 'fig-act-xp-pill--delayed' : ''
-                  }`}
-                >
-                  +50 XP
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              className={`fig-act-slider ${isCompleted ? 'fig-act-slider--done' : ''}`}
-              disabled={isFutureDate && !isCompleted}
-              onClick={() => {
-                if (isFutureDate && !isCompleted) return;
-                if (!isCompleted) {
-                  setJustCompletedId(focusedItem.activity.id);
-                } else {
-                  setJustCompletedId(null);
-                }
-                onToggleActivity(
-                  focusedItem.challenge.id,
-                  focusedItem.activity.id,
-                  isCompleted
-                );
-              }}
-              aria-pressed={isCompleted}
-              id="btn-toggle-activity-slider"
-            >
-              <span className="fig-act-slider__fill" />
-              <span className="fig-act-slider__thumb" />
-            </button>
-
-            {isFutureDate && !isCompleted && (
-              <span className="fig-future-date-hint">
-                Podrás marcar esta actividad cuando llegue el {selectedShortLabel}.
-              </span>
-            )}
-
-            <div className="fig-act-milestones">
-              <span className={!isCompleted ? 'active' : ''}>🔥 ARRANQUÉ</span>
-              <span>🔥 EN CAMINO</span>
-              <span className={isCompleted ? 'done' : ''}>🏆 LO LOGRÉ</span>
-            </div>
-          </div>
-
-          {/* Mis reseñas (Figma flow_11_s2) */}
-          <div className="fig-act-reviews">
-            <h4>Mis reseñas</h4>
-            <textarea
-              placeholder="¿Cómo te resultó esta actividad?"
-              value={reviewDraft}
-              onChange={e => setReviewDraft(e.target.value)}
-              rows={3}
-            />
-            {onSaveActivityNote && reviewDraft.trim() !== (currentLog?.notes || '') && (
-              <button
-                type="button"
-                className="fig-save-review-btn"
-                disabled={savingReview || isFutureDate}
-                onClick={async () => {
-                  setSavingReview(true);
-                  await onSaveActivityNote(
-                    focusedItem.challenge.id,
-                    focusedItem.activity.id,
-                    reviewDraft
-                  );
-                  setSavingReview(false);
-                }}
-              >
-                {savingReview ? 'Guardando...' : 'Guardar reseña'}
-              </button>
-            )}
-          </div>
-        </div>
+        {onOpenTasksTab && tasks.length > 0 && (
+          <button
+            type="button"
+            id="btn-open-tasks-from-inicio"
+            className="conquo-tasks-block__link"
+            onClick={onOpenTasksTab}
+          >
+            Ver todas ({activeTasksCount}) →
+          </button>
+        )}
       </div>
-    );
-  }
+
+      <TaskQuickAddBar
+        idPrefix="inicio"
+        onQuickCreate={onQuickCreateTask}
+        onOpenFullModal={draftTitle =>
+          onOpenTaskCreator({ mode: 'free', initialTitle: draftTitle })
+        }
+      />
+
+      {dayAgenda.undatedTasks.length > 0 ? (
+        <div className="conquo-task-list">
+          {dayAgenda.undatedTasks.map(task => (
+            <TaskCardItem
+              key={task.id}
+              task={task}
+              objectives={visibleObjectives}
+              challenges={challenges}
+              customCategories={customCategories}
+              onToggleComplete={t => onToggleTask?.(t)}
+              onEdit={t => onEditTask?.(t)}
+              onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+              onDelete={t => onDeleteTask?.(t)}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="conquo-tasks-empty">
+          No tenés tareas puntuales sin fecha pendientes.
+        </p>
+      )}
+    </section>
+  );
 
   const rOuter = 44;
   const rMid = 35;
@@ -761,9 +736,22 @@ export function InicioTab({
     return `${filled} ${c}`;
   };
 
+  const levelInfo = useMemo(
+    () => (gamification ? resolveNextLevelProgress(gamification.xp) : null),
+    [gamification]
+  );
+
   const ringsCardSection = (
     <section className="fig-rings-card" id="inicio-rings-card">
-      <h3 className="fig-rings-card__title">Así vienen tus desafíos hasta hoy</h3>
+      <div className="inicio-gamification-head">
+        <h3 className="fig-rings-card__title">Constancia y gamificación</h3>
+        {gamification && levelInfo && (
+          <span className="inicio-gamification-pill">
+            Nv. {levelInfo.currentLevel.level} {levelInfo.currentLevel.name} · {gamification.xp} XP · 🔥{' '}
+            {gamification.current_streak}d
+          </span>
+        )}
+      </div>
 
       <div className="fig-rings-card__content">
         <svg className="fig-rings-svg" viewBox="0 0 116 116" aria-hidden="true">
@@ -855,94 +843,29 @@ export function InicioTab({
     </section>
   );
 
-  const tasksSection = onQuickCreateTask && onOpenTaskCreator && (
-    <section className="conquo-tasks-block" id="inicio-tasks-section">
-      <div className="conquo-tasks-block__header">
-        <div className="conquo-tasks-block__titles">
-          <h3 className="conquo-tasks-block__heading">Tus tareas</h3>
-          <span className="conquo-tasks-block__sub">
-            {isToday ? `Hoy (${selectedShortLabel})` : selectedShortLabel} · Sin fecha y de este día
-          </span>
-        </div>
-
-        {onOpenTasksTab && tasks.length > 0 && (
-          <button
-            type="button"
-            id="btn-open-tasks-from-inicio"
-            className="conquo-tasks-block__link"
-            onClick={onOpenTasksTab}
-          >
-            Ver todas ({activeTasksCount}) →
-          </button>
-        )}
-      </div>
-
-      <TaskQuickAddBar
-        idPrefix="inicio"
-        onQuickCreate={onQuickCreateTask}
-        onOpenFullModal={draftTitle =>
-          onOpenTaskCreator({ mode: 'free', initialTitle: draftTitle })
-        }
-      />
-
-      {visibleInicioTasks.length > 0 ? (
-        <div className="conquo-task-list">
-          {visibleInicioTasks.map(task => (
-            <TaskCardItem
-              key={task.id}
-              task={task}
-              objectives={visibleObjectives}
-              challenges={challenges}
-              customCategories={customCategories}
-              onToggleComplete={t => onToggleTask?.(t)}
-              onEdit={t => onEditTask?.(t)}
-              onPauseOrResume={t => onPauseOrResumeTask?.(t)}
-              onDelete={t => onDeleteTask?.(t)}
-            />
-          ))}
-        </div>
-      ) : (
-        <p className="conquo-tasks-empty">
-          Sumá una tarea puntual libre o asociála a un objetivo o desafío activo.
-        </p>
-      )}
-    </section>
-  );
-
-  // FIRST-TIME EMPTY STATE (Figma home-inicio.png + Tus tareas + selected day diary notes if any)
+  // FIRST-TIME EMPTY STATE
   if (challenges.length === 0 && visibleObjectives.length === 0) {
-    const hasAreaTasks = tasks.some(t => Boolean(t.area) && t.status !== 'paused');
     return (
       <div className="inicio-tab">
         {draftBanner}
 
-        <div className="inicio-empty-top-stack">
-          {tasksSection}
-          {hasAreaTasks && ringsCardSection}
-        </div>
-
-        {notesForSelectedDay.length > 0 && (
-          <section className="inicio-day-diary-box inicio-day-diary-box--padded">
-            <div className="inicio-day-diary-box__header">
-              <span>Tu diario · {selectedShortLabel}</span>
-              {onOpenDiary && (
-                <button type="button" onClick={onOpenDiary}>
-                  Abrir en Mi Diario →
-                </button>
-              )}
+        <section className="hoy-agenda-card hoy-agenda-card--empty" id="inicio-hoy-section">
+          <div className="hoy-agenda-card__head">
+            <div>
+              <span className="hoy-agenda-card__eyebrow">¿QUÉ ME TOCA HOY?</span>
+              <h2 className="hoy-agenda-card__title">
+                {isToday ? 'Hoy' : selectedShortLabel} · Sin objetivos activos todavía
+              </h2>
             </div>
-            {notesForSelectedDay.map(n => (
-              <div
-                key={n.id}
-                className="inicio-day-diary-item"
-                onClick={() => (onOpenLatestNote ? onOpenLatestNote(n.id) : onOpenDiary?.())}
-              >
-                <strong>{n.title || 'Nota del día'}</strong>
-                {n.content && <p>{n.content}</p>}
-              </div>
-            ))}
-          </section>
-        )}
+          </div>
+          <p className="hoy-empty-copy">
+            Creá tu primer objetivo abajo (por ejemplo <strong>«Completar El Cruce 2027»</strong>, un
+            fondo financiero o un espacio en tus vínculos) para ver en menos de 10 segundos qué te
+            toca hoy, registrarlo en 1 toque y medir tu semana real vs. prevista.
+          </p>
+        </section>
+
+        <div className="inicio-empty-top-stack">{undatedTasksSection}</div>
 
         <AreaCategoryCarousel
           areas={allAreas}
@@ -958,160 +881,454 @@ export function InicioTab({
     );
   }
 
+  const pendingTodayCount = dayAgenda.items.filter(i => i.status === 'scheduled').length;
+  const completedTodayCount = dayAgenda.items.filter(i => i.status === 'completed').length;
+
   return (
     <div className="inicio-loaded-tab">
       {draftBanner}
 
-      {/* 1. Tus actividades del día — Horizontal Card Carousel (Mouse + Touch Drag) */}
-      <h2 className="inicio-loaded__heading">
-        {isToday ? (
-          <>
-            <strong>Tus actividades</strong> del día
-          </>
-        ) : (
-          <>
-            <strong>Actividades</strong> · {selectedShortLabel}
-          </>
-        )}
-      </h2>
-
-      {dayActivities.length > 0 ? (
-        <div
-          ref={dayCarousel.trackRef}
-          className="fig-day-carousel"
-          id="inicio-day-carousel"
-          onPointerDown={dayCarousel.dragHandlers.onPointerDown}
-          onPointerMove={dayCarousel.dragHandlers.onPointerMove}
-          onPointerUp={e => dayCarousel.finishMouseDrag(e)}
-          onPointerCancel={e => dayCarousel.finishMouseDrag(e)}
-          onClickCapture={dayCarousel.dragHandlers.onClickCapture}
-        >
-          {dayActivities.map(({ challenge, activity, indexInChallenge, isDone, reviewNote }) => (
-            <button
-              key={activity.id}
-              type="button"
-              className={`fig-day-card ${isDone ? 'fig-day-card--done' : ''}`}
-              onClick={() => {
-                setFocusedItem({ challenge, activity, indexInChallenge });
-                setReviewDraft(reviewNote);
-              }}
-            >
-              <div className="fig-day-card__area-brush">
-                <svg viewBox="0 0 130 34" fill="none" preserveAspectRatio="none" aria-hidden="true">
-                  <path
-                    d="M7 8C28 4 104 4 123 8C127 11 126 22 121 28C115 31 86 30 64 30C34 30 12 31 8 26C3 21 3 11 7 8Z"
-                    fill="#D1FF74"
-                  />
-                </svg>
-                <span>{getAreaLabel(challenge.area, customCategories)}</span>
-              </div>
-
-              <div className="fig-day-card__icon-tile">
-                <Icon name="brush-square" size={62} className="fig-brush-tile-bg" />
-                <Icon
-                  name={getAreaIcon(challenge.area, customCategories)}
-                  size={30}
-                  className="fig-brush-tile-fg"
-                />
-                {isDone && <span className="fig-day-card__check">✓</span>}
-              </div>
-
-              <p className="fig-day-card__title">{activity.title}</p>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="fig-day-empty-card">
-          <p>Hoy no tenés actividades programadas para este día.</p>
-          <span>Probá elegir otro día en el calendario o creá un nuevo objetivo.</span>
-        </div>
-      )}
-
-      {/* 1b. Tus tareas puntuales (sin fecha + las de este día) */}
-      {tasksSection}
-
-      {/* 2. Concentric Rings Card ("Así vienen tus desafíos hasta hoy") */}
-      {ringsCardSection}
-
-      {/* 2b. Tus objetivos — Unified Edit / Pause / Delete Mechanism identical to Mis Desafíos */}
-      {visibleObjectives.length > 0 && (
-        <section className="inicio-objectives-section" id="inicio-objectives-section">
-          <div className="inicio-objectives-header">
-            <h3 className="inicio-loaded__heading inicio-loaded__heading--flush">
-              <strong>Tus objetivos</strong> activos
-            </h3>
-            {onOpenObjectivesTab && (
-              <button
-                type="button"
-                id="btn-open-objectives-from-inicio"
-                className="inicio-objectives-header__link"
-                onClick={onOpenObjectivesTab}
-              >
-                Ver todos →
-              </button>
-            )}
+      {/* ====================================================================
+          1. HOY — ¿Qué me toca hoy? + ¿Cómo lo registro? (< 10s, sin chat)
+          ==================================================================== */}
+      <section className="hoy-agenda-card" id="inicio-hoy-section">
+        <div className="hoy-agenda-card__head">
+          <div>
+            <span className="hoy-agenda-card__eyebrow">
+              {isToday ? 'HOY · AGENDA DE EJECUCIÓN' : `AGENDA · ${selectedShortLabel.toUpperCase()}`}
+            </span>
+            <h2 className="hoy-agenda-card__title">
+              {isToday ? `¿Qué te toca hoy?` : `Acciones del ${selectedShortLabel}`}
+            </h2>
           </div>
 
-          <div className="fig-challenges-list">
-            {visibleObjectives.map(obj => {
-              const linked = challenges.filter(c => c.objective_id === obj.id);
-              const objTitle = resolveObjectiveDisplayTitle(obj, linked[0]);
-              const isCompleted = obj.status === 'completed';
-              const isPaused = obj.status === 'paused';
-              const statusMod = isCompleted ? 'completed' : isPaused ? 'paused' : 'active';
-              const statusLabel = isCompleted
-                ? 'Objetivo completado 🏆'
-                : isPaused
-                  ? 'Objetivo pausado'
-                  : 'Objetivo activo';
+          <div className="hoy-agenda-card__head-right">
+            {!isToday && onSelectDate && (
+              <button
+                type="button"
+                className="hoy-jump-today-btn"
+                id="btn-jump-back-today"
+                onClick={() => onSelectDate(todayStr)}
+              >
+                Ir a Hoy
+              </button>
+            )}
+            {dayAgenda.items.length > 0 && (
+              <span className="hoy-counter-chip">
+                {completedTodayCount} hecha{completedTodayCount === 1 ? '' : 's'} ·{' '}
+                {pendingTodayCount} pendiente{pendingTodayCount === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
+        </div>
 
-              return (
-                <div
-                  key={obj.id}
-                  className="fig-challenge-card"
-                  onClick={() => onOpenObjectivesTab?.()}
-                >
-                  <div className="fig-challenge-card__top">
-                    <div className="fig-challenge-card__top-info">
-                      <h4 className="fig-challenge-card__title">{objTitle}</h4>
-                      <p className="fig-challenge-card__sub">
-                        {isPaused && obj.pause_start
-                          ? `Pausado · ${formatSlashDate(obj.pause_start)}${
-                              obj.paused_until ? ` al ${formatSlashDate(obj.paused_until)}` : ''
-                            }`
-                          : `${getAreaLabel(obj.area, customCategories)}${
-                              obj.topic ? ` · ${obj.topic}` : ''
+        {dayAgenda.items.length > 0 ? (
+          <div className="hoy-rows-list" id="hoy-agenda-rows">
+            {dayAgenda.items.map(item => {
+              const statusPres = getOccurrenceStatusPresentation(item.status);
+
+              if (item.kind === 'session') {
+                const unit = item.quantityUnit || item.discipline.quantityUnit;
+                const qtyBadge =
+                  item.status === 'completed'
+                    ? item.actualQuantity != null
+                      ? `${formatMetricNumber(item.actualQuantity)} ${unit || ''} reales`.trim()
+                      : unit
+                        ? `${unit} sin registrar`
+                        : null
+                    : item.plannedQuantity != null
+                      ? `${formatMetricNumber(item.plannedQuantity)} ${unit || ''}`.trim()
+                      : unit
+                        ? `${unit} por definir`
+                        : null;
+
+                return (
+                  <article
+                    key={item.key}
+                    className={`hoy-row hoy-row--${statusPres.cssModifier}`}
+                    data-status={item.status}
+                  >
+                    <div
+                      className="hoy-row__main"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onOpenActionExecution?.(item, 'log')}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onOpenActionExecution?.(item, 'log');
+                        }
+                      }}
+                    >
+                      <div className="hoy-row__top-tags">
+                        <span
+                          className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
+                        >
+                          <span aria-hidden="true">{statusPres.shortSymbol}</span>
+                          <span>{statusPres.label}</span>
+                        </span>
+
+                        <span className="hoy-row__kind-tag">SESIÓN</span>
+
+                        {item.scheduledTime && (
+                          <span className="hoy-row__time">{item.scheduledTime} h</span>
+                        )}
+
+                        {qtyBadge && (
+                          <span
+                            className={`hoy-row__qty ${
+                              item.status === 'completed' && item.actualQuantity == null
+                                ? 'hoy-row__qty--unregistered'
+                                : ''
                             }`}
-                      </p>
-                      {obj.statement && (
-                        <p className="fig-objective-card__statement">{obj.statement}</p>
+                          >
+                            {qtyBadge}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="hoy-row__title">{item.activity.title}</h3>
+
+                      <div className="hoy-row__lineage">
+                        <span
+                          className="hoy-row__obj-name"
+                          onClick={e => {
+                            if (item.objective && onOpenObjectiveDetail) {
+                              e.stopPropagation();
+                              onOpenObjectiveDetail(item.objective.id);
+                            }
+                          }}
+                        >
+                          🎯 {item.objectiveTitle}
+                        </span>
+                        <span className="hoy-row__sep">·</span>
+                        <span
+                          className="hoy-row__front-name"
+                          onClick={e => {
+                            if (onOpenChallengeDetail) {
+                              e.stopPropagation();
+                              onOpenChallengeDetail(item.challenge.id);
+                            }
+                          }}
+                        >
+                          🗓️ {item.frontLabel}
+                        </span>
+                      </div>
+
+                      {item.isMovedIn && item.originalScheduledDate && (
+                        <p className="hoy-row__trace">
+                          ↪ Movida desde el {formatShortDayMonth(item.originalScheduledDate)}
+                        </p>
+                      )}
+
+                      {item.status === 'rescheduled' && item.rescheduledToDate && (
+                        <p className="hoy-row__trace">
+                          ↪ Movida al {formatShortDayMonth(item.rescheduledToDate)} (fecha original
+                          conservada)
+                        </p>
+                      )}
+
+                      {item.notes && <p className="hoy-row__note">“{item.notes}”</p>}
+                    </div>
+
+                    <div className="hoy-row__actions">
+                      {item.status === 'scheduled' && (
+                        <>
+                          <button
+                            type="button"
+                            className="hoy-action-btn hoy-action-btn--primary"
+                            onClick={() => onOpenActionExecution?.(item, 'log')}
+                          >
+                            Registrar
+                          </button>
+                          <button
+                            type="button"
+                            className="hoy-action-btn hoy-action-btn--ghost"
+                            onClick={() => onOpenActionExecution?.(item, 'reschedule')}
+                          >
+                            Reprogramar
+                          </button>
+                        </>
+                      )}
+
+                      {item.status === 'completed' && (
+                        <button
+                          type="button"
+                          className="hoy-action-btn hoy-action-btn--ghost"
+                          onClick={() => onOpenActionExecution?.(item, 'log')}
+                        >
+                          Editar registro
+                        </button>
+                      )}
+
+                      {(item.status === 'rescheduled' || item.status === 'skipped') && (
+                        <button
+                          type="button"
+                          className="hoy-action-btn hoy-action-btn--ghost"
+                          onClick={() =>
+                            onOpenActionExecution?.(
+                              item,
+                              item.status === 'rescheduled' ? 'reschedule' : 'skip'
+                            )
+                          }
+                        >
+                          Gestionar
+                        </button>
                       )}
                     </div>
+                  </article>
+                );
+              }
+
+              // Dated one-off task row (differentiated from recurring session!)
+              const t = item.task;
+              const isTaskDone = t.status === 'completed';
+              return (
+                <article
+                  key={item.key}
+                  className={`hoy-row hoy-row--task hoy-row--${statusPres.cssModifier}`}
+                  data-status={item.status}
+                >
+                  <div className="hoy-row__main" onClick={() => onEditTask?.(t)}>
+                    <div className="hoy-row__top-tags">
+                      <span
+                        className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
+                      >
+                        <span aria-hidden="true">{statusPres.shortSymbol}</span>
+                        <span>{statusPres.label}</span>
+                      </span>
+                      <span className="hoy-row__kind-tag hoy-row__kind-tag--task">
+                        TAREA PUNTUAL
+                      </span>
+                      {item.scheduledTime && (
+                        <span className="hoy-row__time">{item.scheduledTime} h</span>
+                      )}
+                    </div>
+
+                    <h3 className="hoy-row__title">{t.title}</h3>
+
+                    {(item.objectiveTitle || item.frontLabel) && (
+                      <div className="hoy-row__lineage">
+                        {item.objectiveTitle && (
+                          <span className="hoy-row__obj-name">🎯 {item.objectiveTitle}</span>
+                        )}
+                        {item.frontLabel && (
+                          <>
+                            <span className="hoy-row__sep">·</span>
+                            <span className="hoy-row__front-name">{item.frontLabel}</span>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  <ConquoStatusActionBar
-                    entityNoun="objetivo"
-                    statusMod={statusMod}
-                    statusLabel={statusLabel}
-                    isPausedOrPartial={isPaused}
-                    onEdit={() => setEditObjectiveTarget(obj)}
-                    onPauseOrResume={() => {
-                      if (isPaused) {
-                        void onToggleObjectiveStatus?.(obj);
-                      } else {
-                        setPauseObjectiveTarget(obj);
-                      }
-                    }}
-                    onDelete={() => setDeleteObjectiveTarget(obj)}
-                  />
-                </div>
+                  <div className="hoy-row__actions">
+                    <button
+                      type="button"
+                      className={`hoy-action-btn ${
+                        isTaskDone ? 'hoy-action-btn--ghost' : 'hoy-action-btn--primary'
+                      }`}
+                      onClick={() => onToggleTask?.(t)}
+                    >
+                      {isTaskDone ? 'Desmarcar' : 'Marcar hecha'}
+                    </button>
+                    <button
+                      type="button"
+                      className="hoy-action-btn hoy-action-btn--ghost"
+                      onClick={() => onEditTask?.(t)}
+                    >
+                      Editar / Fecha
+                    </button>
+                  </div>
+                </article>
               );
             })}
           </div>
-        </section>
-      )}
+        ) : (
+          <div className="hoy-rest-banner" id="inicio-rest-day-banner">
+            <span className="hoy-rest-banner__badge">🌿 Día sin sesiones programadas</span>
+            <strong>
+              {isToday
+                ? 'Hoy no toca entrenar ni tenés sesiones programadas.'
+                : `El ${selectedShortLabel} no tiene sesiones programadas.`}
+            </strong>
+            <p>
+              Un día de descanso planificado es parte de tu sistema y no cuenta como incumplimiento.
+            </p>
+          </div>
+        )}
 
-      {/* 3. Dual-Tone Diary + Instant Flash Note Card (Figma 2198:176642 exact match) */}
+        {onOpenTaskCreator && (
+          <div className="hoy-agenda-card__footer">
+            <button
+              type="button"
+              className="hoy-add-dated-task-btn"
+              onClick={() =>
+                onOpenTaskCreator({ mode: 'free', initialDueDate: selectedDate })
+              }
+            >
+              + Agendar tarea puntual para {isToday ? 'hoy' : selectedShortLabel}
+            </button>
+          </div>
+        )}
+      </section>
+
+      {/* ====================================================================
+          2. ESTA SEMANA — Calendario compacto consolidado + Real vs. Previsto
+          ==================================================================== */}
+      <section className="week-exec-card" id="inicio-semana-section">
+        <div className="week-exec-card__head">
+          <div>
+            <span className="hoy-agenda-card__eyebrow">¿CÓMO VOY ESTA SEMANA?</span>
+            <h2 className="hoy-agenda-card__title">
+              Esta semana · {formatShortDayMonth(mondayStr)} al {formatShortDayMonth(sundayStr)}
+            </h2>
+          </div>
+        </div>
+
+        {visibleObjectives.filter(o => o.status === 'active').length > 1 && (
+          <div className="week-obj-filter-strip" role="tablist" aria-label="Filtrar semana por objetivo">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={weekObjectiveFilter === 'all'}
+              className={`week-obj-filter-pill ${weekObjectiveFilter === 'all' ? 'is-active' : ''}`}
+              onClick={() => setWeekObjectiveFilter('all')}
+            >
+              Todos ({visibleObjectives.filter(o => o.status === 'active').length})
+            </button>
+            {visibleObjectives
+              .filter(o => o.status === 'active')
+              .map(obj => {
+                const linked = challenges.filter(c => c.objective_id === obj.id);
+                const label = resolveObjectiveDisplayTitle(obj, linked[0]);
+                return (
+                  <button
+                    key={obj.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={weekObjectiveFilter === obj.id}
+                    className={`week-obj-filter-pill ${
+                      weekObjectiveFilter === obj.id ? 'is-active' : ''
+                    }`}
+                    onClick={() => setWeekObjectiveFilter(obj.id)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+          </div>
+        )}
+
+        {/* Compact 7-day consolidated calendar */}
+        <div className="week-compact-grid" id="inicio-consolidated-week-strip">
+          {weeklyReport.days.map(day => {
+            const isSelected = day.slot.dateStr === selectedDate;
+            const isDayToday = day.slot.dateStr === todayStr;
+
+            return (
+              <button
+                key={day.slot.dateStr}
+                type="button"
+                className={`week-compact-day ${isSelected ? 'is-selected' : ''} ${
+                  isDayToday ? 'is-today' : ''
+                }`}
+                onClick={() => onSelectDate?.(day.slot.dateStr)}
+                aria-pressed={isSelected}
+                title={`Abrir acciones del ${day.slot.fullLabel}`}
+              >
+                <span className="week-compact-day__name">{day.slot.shortLabel}</span>
+                <strong className="week-compact-day__num">{day.slot.number}</strong>
+
+                <div className="week-compact-day__badges">
+                  {day.completedCount > 0 && (
+                    <span className="wday-mini wday-mini--done" title="Hechas">
+                      ✓{day.completedCount}
+                    </span>
+                  )}
+                  {day.scheduledPendingCount > 0 && (
+                    <span className="wday-mini wday-mini--sched" title="Programadas">
+                      ○{day.scheduledPendingCount}
+                    </span>
+                  )}
+                  {day.rescheduledOutCount > 0 &&
+                    day.completedCount === 0 &&
+                    day.scheduledPendingCount === 0 && (
+                      <span className="wday-mini wday-mini--moved" title="Reprogramada">
+                        ↪
+                      </span>
+                    )}
+                  {day.skippedCount > 0 &&
+                    day.completedCount === 0 &&
+                    day.scheduledPendingCount === 0 && (
+                      <span className="wday-mini wday-mini--skip" title="Omitida">
+                        —
+                      </span>
+                    )}
+                  {day.isPlannedRestDay &&
+                    day.rescheduledOutCount === 0 &&
+                    day.skippedCount === 0 && (
+                      <span className="wday-mini wday-mini--rest" title="Descanso planificado">
+                        Desc.
+                      </span>
+                    )}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Real vs. Planned Metrics per Objective (visible directly, never hidden behind XP/%) */}
+        <div className="week-metrics-by-objective" id="inicio-weekly-metrics">
+          {weeklyReport.byObjective.length > 0 ? (
+            weeklyReport.byObjective.map(summary => (
+              <div key={summary.objective.id} className="week-obj-metric-card">
+                <div className="week-obj-metric-card__top">
+                  <div className="week-obj-metric-card__titles">
+                    <span className="week-obj-metric-card__badge">
+                      OBJETIVO · {summary.areaLabel.toUpperCase()}
+                    </span>
+                    <h3 className="week-obj-metric-card__name">{summary.objectiveTitle}</h3>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="week-obj-metric-card__open"
+                    onClick={() =>
+                      onOpenObjectiveDetail
+                        ? onOpenObjectiveDetail(summary.objective.id)
+                        : onOpenObjectivesTab?.()
+                    }
+                  >
+                    Ver ficha →
+                  </button>
+                </div>
+
+                <div className="week-metric-pills">
+                  {summary.metrics.map(m => (
+                    <span key={m.metricKey} className="week-metric-pill">
+                      {m.formattedSummary}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))
+          ) : (
+            <p className="week-metrics-empty">
+              No hay bloques de 4 semanas activos en esta vista.
+            </p>
+          )}
+        </div>
+      </section>
+
+      {/* ====================================================================
+          3. PENDIENTES SIN FECHA (Separado explícitamente de Hoy)
+          ==================================================================== */}
+      {undatedTasksSection}
+
+      {/* ====================================================================
+          4. MI DIARIO, RECURSOS Y GAMIFICACIÓN (Después de la agenda)
+          ==================================================================== */}
       <section className="fig-home-diary-flash-card" id="inicio-diary-flash-card">
         <button
           type="button"
@@ -1121,7 +1338,7 @@ export function InicioTab({
           }
         >
           <div className="fig-home-diary-flash__meta">
-            <h3 className="fig-home-diary-flash__title">Retomá tu última nota</h3>
+            <h3 className="fig-home-diary-flash__title">Mi Diario · Retomá tu última nota</h3>
             <span className="fig-home-diary-flash__date">
               {resumeNote ? resumeDateLabel : `Sin notas previas · ${resumeDateLabel}`}
             </span>
@@ -1176,14 +1393,145 @@ export function InicioTab({
         </div>
       </section>
 
-      {/* 4. Creá un nuevo objetivo empezando por un área + Interactive Mouse/Touch Carousel */}
+      {currentWeekResources.length > 0 && (
+        <section className="inicio-resources-card" id="inicio-weekly-resources-card">
+          <div className="inicio-resources-card__head">
+            <h3>Recursos y consejos de la semana</h3>
+            <span>Acompañan tu plan · No cuentan como sesiones realizadas</span>
+          </div>
+          <div className="inicio-resources-card__list">
+            {currentWeekResources.map(res => (
+              <div key={res.resourceId} className="inicio-resource-row">
+                <div className="inicio-resource-row__top">
+                  <span className="inicio-resource-row__tag">
+                    Semana {res.weekNumber} · {res.objectiveTitle}
+                  </span>
+                  {onToggleResourceCompleted && (
+                    <button
+                      type="button"
+                      className={`inicio-resource-row__read-btn ${
+                        res.isCompleted ? 'is-read' : ''
+                      }`}
+                      onClick={() =>
+                        onToggleResourceCompleted(
+                          res.challenge.id,
+                          res.resourceId,
+                          !res.isCompleted
+                        )
+                      }
+                    >
+                      {res.isCompleted ? 'Leído' : 'Marcar leído'}
+                    </button>
+                  )}
+                </div>
+                <strong>{res.title}</strong>
+                <p>{res.content}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {ringsCardSection}
+
+      {visibleObjectives.length > 0 && (
+        <section className="inicio-objectives-section" id="inicio-objectives-section">
+          <div className="inicio-objectives-header">
+            <h3 className="inicio-loaded__heading inicio-loaded__heading--flush">
+              <strong>Tus objetivos</strong> (Destinos)
+            </h3>
+            {onOpenObjectivesTab && (
+              <button
+                type="button"
+                id="btn-open-objectives-from-inicio"
+                className="inicio-objectives-header__link"
+                onClick={onOpenObjectivesTab}
+              >
+                Ver todos →
+              </button>
+            )}
+          </div>
+
+          <div className="fig-challenges-list">
+            {visibleObjectives.map(obj => {
+              const linked = challenges.filter(c => c.objective_id === obj.id);
+              const objTitle = resolveObjectiveDisplayTitle(obj, linked[0]);
+              const isCompleted = obj.status === 'completed';
+              const isPaused = obj.status === 'paused';
+              const statusMod = isCompleted ? 'completed' : isPaused ? 'paused' : 'active';
+              const statusLabel = isCompleted
+                ? 'Objetivo completado 🏆'
+                : isPaused
+                  ? 'Objetivo pausado'
+                  : 'Objetivo activo';
+
+              const targetLabel = obj.target_date_tbd
+                ? `Fecha por confirmar${obj.target_period_label ? ` (${obj.target_period_label})` : ''}`
+                : obj.target_date
+                  ? `Meta: ${formatSlashDate(obj.target_date)}`
+                  : null;
+
+              return (
+                <div
+                  key={obj.id}
+                  className="fig-challenge-card"
+                  onClick={() =>
+                    onOpenObjectiveDetail
+                      ? onOpenObjectiveDetail(obj.id)
+                      : onOpenObjectivesTab?.()
+                  }
+                >
+                  <div className="fig-challenge-card__top">
+                    <div className="fig-challenge-card__top-info">
+                      <span className="entity-level-badge entity-level-badge--objective">
+                        DESTINO · OBJETIVO
+                      </span>
+                      <h4 className="fig-challenge-card__title">{objTitle}</h4>
+                      <p className="fig-challenge-card__sub">
+                        {isPaused && obj.pause_start
+                          ? `Pausado · ${formatSlashDate(obj.pause_start)}${
+                              obj.paused_until ? ` al ${formatSlashDate(obj.paused_until)}` : ''
+                            }`
+                          : `${getAreaLabel(obj.area, customCategories)}${
+                              targetLabel ? ` · ${targetLabel}` : ''
+                            } · ${linked.length} ${
+                              linked.length === 1 ? 'desafío' : 'desafíos'
+                            }`}
+                      </p>
+                      {obj.statement && (
+                        <p className="fig-objective-card__statement">{obj.statement}</p>
+                      )}
+                    </div>
+                  </div>
+
+                  <ConquoStatusActionBar
+                    entityNoun="objetivo"
+                    statusMod={statusMod}
+                    statusLabel={statusLabel}
+                    isPausedOrPartial={isPaused}
+                    onEdit={() => setEditObjectiveTarget(obj)}
+                    onPauseOrResume={() => {
+                      if (isPaused) {
+                        void onToggleObjectiveStatus?.(obj);
+                      } else {
+                        setPauseObjectiveTarget(obj);
+                      }
+                    }}
+                    onDelete={() => setDeleteObjectiveTarget(obj)}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       <AreaCategoryCarousel
         areas={allAreas}
         onSelectArea={onSelectArea}
         onOpenCreateCategory={onOpenCreateCategory}
       />
 
-      {/* Shared Objective Edit / Pause / Delete Overlays */}
       {editObjectiveTarget && (
         <ConquoEditEntitySheet
           entityKind="objective"
@@ -1198,6 +1546,15 @@ export function InicioTab({
             motivation: editObjectiveTarget.motivation || '',
             area: editObjectiveTarget.area,
             topic: editObjectiveTarget.topic || '',
+            target_date: editObjectiveTarget.target_date || '',
+            target_date_tbd: Boolean(editObjectiveTarget.target_date_tbd),
+            target_period_label: editObjectiveTarget.target_period_label || '',
+            success_criteria: editObjectiveTarget.success_criteria || '',
+            is_measurable: Boolean(editObjectiveTarget.is_measurable),
+            metric_name: editObjectiveTarget.metric_name || '',
+            metric_unit: editObjectiveTarget.metric_unit || '',
+            baseline_value: editObjectiveTarget.baseline_value ?? null,
+            target_value: editObjectiveTarget.target_value ?? null,
           }}
           onSaveObjective={async patch => {
             await onUpdateObjective?.(editObjectiveTarget, patch);

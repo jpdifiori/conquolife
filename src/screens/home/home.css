@@ -7118,3 +7118,1168 @@ button.fig-act-week-check-col {
   line-height: 1.48;
   color: #5C5568;
 }
+
+
+/* ==========================================================================
+   HOY + ESTA SEMANA & SEPARACIÓN DESTINO / PLAN / EJECUCIÓN (Mobile-First)
+   ========================================================================== */
+
+.inicio-exec-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.hoy-agenda-card,
+.week-exec-card,
+.inicio-resources-card,
+.inicio-gamification-strip {
+  background: #FFFFFF;
+  border: 1.5px solid #EBE5F7;
+  border-radius: 22px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 6px 20px rgba(26, 26, 26, 0.04);
+}
+
+.hoy-agenda-card {
+  border-color: #D8F596;
+  background: linear-gradient(180deg, #FBFFF2 0%, #FFFFFF 52%);
+}
+
+.hoy-agenda-card__head,
+.week-exec-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hoy-agenda-card__eyebrow {
+  display: inline-block;
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #554870;
+  text-transform: uppercase;
+}
+
+.hoy-agenda-card__title {
+  margin: 2px 0 0;
+  font-family: var(--font-poppins);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #1A1A1A;
+}
+
+.hoy-agenda-card__head-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hoy-jump-today-btn {
+  border: 1.5px solid #1A1A1A;
+  background: #D1FF74;
+  color: #1A1A1A;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hoy-counter-chip {
+  background: #F4EFFC;
+  color: #3A2563;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.hoy-rows-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hoy-row {
+  background: #FFFFFF;
+  border: 1.5px solid #E8E3F3;
+  border-radius: 16px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.hoy-row--completed {
+  border-color: #B4E655;
+  background: #FAFFF0;
+}
+
+.hoy-row--rescheduled {
+  border-style: dashed;
+  border-color: #C7B2EE;
+  background: #FBF9FF;
+}
+
+.hoy-row--skipped {
+  border-color: #E2E2E2;
+  background: #FAFAFA;
+  opacity: 0.86;
+}
+
+.hoy-row--task {
+  border-left: 4px solid #8D5CF6;
+}
+
+.hoy-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.hoy-row__top-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Status pills shared across Inicio, Desafios & ActionExecutionSheet */
+.exec-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.exec-status-pill--scheduled {
+  background: #F2EFF9;
+  color: #39285C;
+  border: 1px solid #D9CEF0;
+}
+
+.exec-status-pill--completed {
+  background: #D1FF74;
+  color: #1A1A1A;
+  border: 1px solid #A8DF3B;
+}
+
+.exec-status-pill--rescheduled {
+  background: #EFE5FF;
+  color: #3C1D7A;
+  border: 1px solid #CFB6FA;
+}
+
+.exec-status-pill--skipped {
+  background: #EFEFEF;
+  color: #4A4A4A;
+  border: 1px solid #D8D8D8;
+}
+
+.hoy-row__kind-tag {
+  background: #F5F5F5;
+  color: #333333;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-family: var(--font-poppins);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.hoy-row__kind-tag--task {
+  background: #F3ECFF;
+  color: #4B2599;
+}
+
+.hoy-row__discipline-tag {
+  background: #EEF6FF;
+  color: #184980;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-family: var(--font-poppins);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.hoy-row__time {
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1A1A1A;
+  background: #FFF7CC;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.hoy-row__qty,
+.hoy-row__planned-qty {
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1A1A1A;
+  background: #ECFCCB;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.hoy-row__qty--unregistered,
+.hoy-row__planned-qty--tbd {
+  background: #FFF3D6;
+  color: #5C3D00;
+}
+
+.hoy-row__title {
+  margin: 0;
+  font-family: var(--font-poppins);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #1A1A1A;
+}
+
+.hoy-row__lineage {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  color: #4E465E;
+}
+
+.hoy-row__obj-name {
+  font-weight: 700;
+  color: #2B1E47;
+}
+
+.hoy-row__front-name {
+  font-weight: 600;
+  color: #5A4E75;
+}
+
+.hoy-row__trace {
+  margin: 2px 0 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: #533199;
+}
+
+.hoy-row__note {
+  margin: 2px 0 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  font-style: italic;
+  color: #4A4A4A;
+}
+
+.hoy-row__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hoy-action-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-family: var(--font-poppins);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: transform 0.12s ease, background-color 0.15s ease;
+}
+
+.hoy-action-btn--primary {
+  border: none;
+  background: #1A1A1A;
+  color: #FFFFFF;
+}
+
+.hoy-action-btn--primary:disabled {
+  background: #D6D6D6;
+  color: #7A7A7A;
+  cursor: not-allowed;
+}
+
+.hoy-action-btn--ghost {
+  border: 1.5px solid #D5CBE8;
+  background: #FFFFFF;
+  color: #1A1A1A;
+}
+
+.hoy-rest-banner {
+  background: #F6FAF0;
+  border: 1.5px dashed #BCE375;
+  border-radius: 16px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.hoy-rest-banner__badge {
+  align-self: flex-start;
+  background: #D1FF74;
+  color: #1A1A1A;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.hoy-rest-banner strong {
+  font-family: var(--font-poppins);
+  font-size: 14px;
+  color: #1A1A1A;
+}
+
+.hoy-rest-banner p {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4D5740;
+}
+
+.hoy-agenda-card__footer {
+  padding-top: 4px;
+  border-top: 1px solid #EDF4DF;
+}
+
+.hoy-add-dated-task-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 0;
+  font-family: var(--font-poppins);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #4B2599;
+  cursor: pointer;
+}
+
+/* ESTA SEMANA: Compact 7-day strip + Real vs. Previsto per Objective */
+.week-obj-filter-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.week-obj-filter-pill {
+  flex: 0 0 auto;
+  border: 1.5px solid #E1D8F3;
+  background: #FAF8FF;
+  color: #3A2C59;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.week-obj-filter-pill.is-active {
+  background: #1A1A1A;
+  border-color: #1A1A1A;
+  color: #FFFFFF;
+}
+
+.week-compact-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.week-compact-day {
+  border: 1.5px solid #EAE4F5;
+  background: #FCFBFF;
+  border-radius: 13px;
+  padding: 7px 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.week-compact-day.is-today {
+  border-color: #A8DF3B;
+}
+
+.week-compact-day.is-selected {
+  background: #1A1A1A;
+  border-color: #1A1A1A;
+  color: #FFFFFF;
+}
+
+.week-compact-day__name {
+  font-family: var(--font-poppins);
+  font-size: 10px;
+  font-weight: 600;
+  color: inherit;
+  opacity: 0.78;
+}
+
+.week-compact-day__num {
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  font-weight: 700;
+  color: inherit;
+}
+
+.week-compact-day__badges {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 18px;
+}
+
+.wday-mini {
+  border-radius: 999px;
+  padding: 1px 5px;
+  font-family: var(--font-poppins);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.wday-mini--done {
+  background: #D1FF74;
+  color: #1A1A1A;
+}
+
+.wday-mini--sched {
+  background: #EDE7F8;
+  color: #36235C;
+}
+
+.wday-mini--moved {
+  background: #E4D4FF;
+  color: #3B1B78;
+}
+
+.wday-mini--skip {
+  background: #EAEAEA;
+  color: #4A4A4A;
+}
+
+.wday-mini--rest {
+  font-weight: 600;
+  color: #6B7280;
+}
+
+.week-compact-day.is-selected .wday-mini--rest {
+  color: #D1D5DB;
+}
+
+.week-metrics-by-objective {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.week-obj-metric-card {
+  background: #F9F7FD;
+  border: 1px solid #E5DDF5;
+  border-radius: 16px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.week-obj-metric-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.week-obj-metric-card__badge {
+  display: inline-block;
+  font-family: var(--font-poppins);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #5A3BA3;
+}
+
+.week-obj-metric-card__name {
+  margin: 2px 0 0;
+  font-family: var(--font-poppins);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.week-obj-metric-card__open {
+  border: none;
+  background: #FFFFFF;
+  border: 1px solid #DCD1F2;
+  color: #1A1A1A;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.week-metric-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.week-metric-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFFFFF;
+  border: 1.5px solid #D7CEEB;
+  border-radius: 10px;
+  padding: 5px 10px;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.week-metric-pill__qty {
+  font-weight: 600;
+  color: #45356B;
+}
+
+.week-metrics-empty {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 13px;
+  color: #5C5568;
+}
+
+/* Recursos semanales (después de agenda) */
+.inicio-resources-card__head h3 {
+  margin: 0;
+  font-family: var(--font-poppins);
+  font-size: 15px;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.inicio-resources-card__head span,
+.resources-non-session-disclaimer {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  color: #5B526B;
+}
+
+.inicio-resources-card__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.inicio-resource-row {
+  background: #FAF8FF;
+  border: 1px solid #EAE2FA;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inicio-resource-row__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.inicio-resource-row__tag {
+  font-family: var(--font-poppins);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #5A3BA3;
+}
+
+.inicio-resource-row__read-btn {
+  border: 1px solid #D4C5F5;
+  background: #FFFFFF;
+  color: #1A1A1A;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.inicio-resource-row__read-btn.is-read {
+  background: #D1FF74;
+  border-color: #A8DF3B;
+}
+
+.inicio-resource-row strong {
+  font-family: var(--font-poppins);
+  font-size: 13.5px;
+  color: #1A1A1A;
+}
+
+.inicio-resource-row p {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4A4458;
+}
+
+/* Gamification Strip (kept intact below agenda!) */
+.inicio-gamification-strip__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  color: #1A1A1A;
+}
+
+.inicio-gamification-strip__bar {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: #EFEAF8;
+  overflow: hidden;
+}
+
+.inicio-gamification-strip__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: #9664F4;
+}
+
+.inicio-gamification-strip__sub {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  color: #5B526B;
+}
+
+/* ==========================================================================
+   VISUAL HIERARCHY: DESTINO (OBJETIVO) vs BLOQUE 4 SEM (DESAFÍO) vs SESIÓN
+   ========================================================================== */
+
+.entity-hierarchy-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  margin-bottom: 4px;
+}
+
+.entity-hierarchy-banner--objective {
+  background: #F4EEFF;
+  border: 1.5px solid #D2B3FF;
+}
+
+.entity-hierarchy-banner--challenge {
+  background: #F4FDE4;
+  border: 1.5px solid #B7E856;
+}
+
+.entity-hierarchy-banner__sub {
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: #3D2E5C;
+}
+
+.entity-card-badges-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.entity-level-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+  padding: 3px 8px;
+  font-family: var(--font-poppins);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.entity-level-badge--objective {
+  background: #D2B3FF;
+  color: #1A1A1A;
+}
+
+.entity-level-badge--challenge {
+  background: #D1FF74;
+  color: #1A1A1A;
+}
+
+.entity-front-chip,
+.entity-deadline-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 600;
+  background: #FFF073;
+  color: #1A1A1A;
+}
+
+.entity-parent-breadcrumb {
+  border: 1px solid #C8B4EC;
+  background: #FFFFFF;
+  color: #1A1A1A;
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+
+.fig-challenge-card--objective {
+  border-left: 4px solid #9664F4;
+}
+
+.fig-challenge-card--block {
+  border-left: 4px solid #8CC629;
+}
+
+.fig-objective-card__criteria {
+  margin: 4px 0 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: #2B5912;
+}
+
+.fig-challenge-detail__meta-pill--date {
+  background: #FFF6B3;
+  color: #1A1A1A;
+}
+
+.fig-challenge-detail__meta-pill--week {
+  background: #D1FF74;
+  color: #1A1A1A;
+}
+
+/* Objective Ficha Specs, Measurable Parameters & Milestones */
+.obj-destination-grid {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.obj-spec-card,
+.obj-weekly-plan-box,
+.obj-milestones-box,
+.ch-weeks-timeline {
+  width: 100%;
+  background: #FFFFFF;
+  border: 1.5px solid #EAE3F7;
+  border-radius: 18px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.obj-spec-card__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.obj-spec-card__kicker {
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #553999;
+}
+
+.obj-spec-card__edit-link {
+  border: none;
+  background: transparent;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  font-weight: 700;
+  color: #553999;
+  cursor: pointer;
+}
+
+.obj-spec-card__body {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: #1A1A1A;
+}
+
+.obj-spec-card__empty {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #665E75;
+}
+
+.obj-metrics-kv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.obj-metrics-kv {
+  background: #FAF8FF;
+  border: 1px solid #E7DDF8;
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.obj-metrics-kv span {
+  font-family: var(--font-noto-sans);
+  font-size: 11px;
+  color: #5E5570;
+}
+
+.obj-metrics-kv strong {
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  color: #1A1A1A;
+}
+
+.obj-weekly-plan-box__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.obj-weekly-plan-box__title {
+  margin: 2px 0 0;
+  font-family: var(--font-poppins);
+  font-size: 15px;
+  font-weight: 700;
+  color: #1A1A1A;
+}
+
+.obj-milestones-count {
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #1A1A1A;
+  background: #D1FF74;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.obj-milestones-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.obj-milestone-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #FAF8FF;
+  border: 1px solid #EAE2FA;
+}
+
+.obj-milestone-item--done {
+  background: #F7FDE8;
+  border-color: #C4EC72;
+}
+
+.obj-milestone-toggle {
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  flex: 1;
+}
+
+.obj-milestone-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  background: #FFFFFF;
+  border: 1.5px solid #BCA6EA;
+  color: #1A1A1A;
+  flex-shrink: 0;
+}
+
+.obj-milestone-item--done .obj-milestone-check {
+  background: #D1FF74;
+  border-color: #8CC629;
+}
+
+.obj-milestone-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.obj-milestone-text strong {
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  color: #1A1A1A;
+}
+
+.obj-milestone-text small {
+  font-family: var(--font-noto-sans);
+  font-size: 11.5px;
+  color: #5C5568;
+}
+
+.obj-milestone-del {
+  border: none;
+  background: transparent;
+  color: #9E3B33;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.obj-milestone-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #F0ECFA;
+}
+
+.obj-milestone-add-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.obj-milestone-date-input {
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid #D8CEEE;
+  padding: 0 10px;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  color: #1A1A1A;
+}
+
+.obj-challenges-section-head {
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* Challenge 4-week plan breakdown */
+.ch-weeks-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 420px) {
+  .ch-weeks-grid {
+    grid-template-columns: 1fr;
+  }
+  .obj-metrics-kv-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ch-week-slice-card {
+  background: #FAF8FF;
+  border: 1.5px solid #E7DFF6;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ch-week-slice-card--current {
+  background: #F8FFEB;
+  border-color: #9ED932;
+}
+
+.ch-week-slice-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  color: #1A1A1A;
+}
+
+.ch-week-slice-card__top span {
+  font-size: 11px;
+  color: #585069;
+}
+
+.ch-week-slice-card__active-tag {
+  align-self: flex-start;
+  background: #D1FF74;
+  color: #1A1A1A;
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-family: var(--font-poppins);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.ch-week-slice-card__focus {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #2B2638;
+}
+
+.ch-week-slice-card__target {
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 600;
+  color: #4D358A;
+}
+
+/* Activity card distinct week slot circles (○ / ✓ / ↪ / —) */
+.exec-legend-inline {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-family: var(--font-noto-sans);
+  font-size: 11.5px;
+  color: #4D455E;
+}
+
+.act-card-kind-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-right: 34px;
+}
+
+.fig-act-week-circle--scheduled {
+  background: #FFFFFF;
+  border: 2px solid #9664F4;
+  color: #5A2FC2;
+  font-weight: 700;
+}
+
+.fig-act-week-circle--rescheduled {
+  background: #EFE5FF;
+  border: 1.5px dashed #8D5CF6;
+  color: #3C1D7A;
+  font-weight: 700;
+}
+
+.fig-act-week-circle--skipped {
+  background: #F0F0F0;
+  border: 1.5px solid #CCCCCC;
+  color: #555555;
+  font-weight: 700;
+}
+
+.act-card-inline-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* Edit Sheet helpers */
+.fig-edit-dates-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.fig-edit-inline-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fig-edit-tbd-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-poppins);
+  font-size: 12px;
+  font-weight: 600;
+  color: #3E2D63;
+  cursor: pointer;
+}

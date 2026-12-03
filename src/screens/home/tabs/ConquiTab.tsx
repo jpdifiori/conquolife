@@ -11,9 +11,12 @@ import {
   sendMessageToConqui,
 } from '../../../services/conquo-data';
 import type {
+  ActivityLog,
   AreaSlug,
   Challenge,
   ConquiMessage,
+  ConquoTask,
+  Objective,
   UserCategory,
   UserGamification,
 } from '../../../types/conquo';
@@ -22,7 +25,11 @@ interface ConquiTabProps {
   userId: string;
   authId?: string;
   firstName: string;
+  objectives?: Objective[];
   challenges?: Challenge[];
+  activityLogs?: ActivityLog[];
+  tasks?: ConquoTask[];
+  todayDateStr?: string;
   customCategories?: UserCategory[];
   gamification?: UserGamification;
   recentDiarySummary?: string;
@@ -34,16 +41,25 @@ interface ConquiTabProps {
 }
 
 const TOPIC_OPTIONS = [
-  { id: 'desafios', label: 'Tus desafíos', prompt: 'Quiero revisar cómo vengo con mis desafíos actuales y cómo mejorarlos.' },
-  { id: 'actividades', label: 'Tus actividades', prompt: 'Ayudame a ordenar mis actividades de esta semana para sostener la constancia.' },
-  { id: 'libre', label: 'Lo que más te guste...', prompt: 'Quiero despejar ideas y definir cuál debería ser mi próximo paso consciente.' },
+  { id: 'hoy', label: '¿Qué me toca hoy?', prompt: '¿Qué me toca hoy?' },
+  {
+    id: 'revision',
+    label: 'Revisión semanal (previsto vs. real)',
+    prompt:
+      'Hacé mi revisión semanal comparando lo previsto con lo realizado por métrica y sugerime qué mantener o ajustar sin cambiar automáticamente mi plan.',
+  },
+  { id: 'desafios', label: '¿Qué desafíos tengo?', prompt: '¿Qué desafíos tengo?' },
 ];
 
 export function ConquiTab({
   userId,
   authId,
   firstName,
+  objectives = [],
   challenges = [],
+  activityLogs = [],
+  tasks = [],
+  todayDateStr,
   customCategories = [],
   gamification,
   recentDiarySummary,
@@ -127,7 +143,12 @@ export function ConquiTab({
       conversationId,
       text,
       history: priorHistory,
+      objectives,
       challenges,
+      activityLogs,
+      tasks,
+      customCategories,
+      todayDateStr,
       gamification,
       recentDiarySummary,
     });
@@ -565,6 +586,42 @@ export function ConquiTab({
               </div>
             )}
           </div>
+
+          {!sending && (
+            <div className="obj-inline-suggestions" aria-label="Consultas rápidas a Conqui">
+              <button
+                type="button"
+                id="btn-conqui-quick-today"
+                className="obj-inline-chip"
+                disabled={!conversationId}
+                onClick={() => void handleSend('¿Qué me toca hoy?')}
+              >
+                📅 ¿Qué me toca hoy?
+              </button>
+              <button
+                type="button"
+                id="btn-conqui-quick-review"
+                className="obj-inline-chip"
+                disabled={!conversationId}
+                onClick={() =>
+                  void handleSend(
+                    'Hacé mi revisión semanal comparando lo previsto con lo realizado y sugerime qué mantener o ajustar sin cambiar automáticamente mi plan.'
+                  )
+                }
+              >
+                📊 Revisión semanal
+              </button>
+              <button
+                type="button"
+                id="btn-conqui-quick-challenges"
+                className="obj-inline-chip"
+                disabled={!conversationId}
+                onClick={() => void handleSend('¿Qué desafíos tengo?')}
+              >
+                🎯 ¿Qué desafíos tengo?
+              </button>
+            </div>
+          )}
 
           <div className="obj-chat-footer">
             <form

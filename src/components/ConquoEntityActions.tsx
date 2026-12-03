@@ -407,6 +407,19 @@ export function ConquoEditEntitySheet({
     area: AreaSlug;
     topic: string;
     duration_weeks?: number;
+    target_date?: string | null;
+    target_date_tbd?: boolean;
+    target_period_label?: string | null;
+    success_criteria?: string | null;
+    is_measurable?: boolean;
+    metric_name?: string | null;
+    metric_unit?: string | null;
+    baseline_value?: number | null;
+    target_value?: number | null;
+    front_label?: string | null;
+    verifiable_outcome?: string | null;
+    start_date?: string | null;
+    end_date?: string | null;
   };
   customCategories?: UserCategory[];
   onOpenCreateCategory?: () => void;
@@ -430,6 +443,40 @@ export function ConquoEditEntitySheet({
   const [area, setArea] = useState<AreaSlug>(initialValues.area);
   const [topic, setTopic] = useState<string>(initialValues.topic);
   const [durationWeeks, setDurationWeeks] = useState<number>(initialValues.duration_weeks || 4);
+
+  // Objective destination fields
+  const [targetDate, setTargetDate] = useState<string>(initialValues.target_date || '');
+  const [targetDateTbd, setTargetDateTbd] = useState<boolean>(
+    Boolean(initialValues.target_date_tbd)
+  );
+  const [targetPeriodLabel, setTargetPeriodLabel] = useState<string>(
+    initialValues.target_period_label || ''
+  );
+  const [successCriteria, setSuccessCriteria] = useState<string>(
+    initialValues.success_criteria || ''
+  );
+  const [isMeasurable, setIsMeasurable] = useState<boolean>(Boolean(initialValues.is_measurable));
+  const [metricName, setMetricName] = useState<string>(initialValues.metric_name || '');
+  const [metricUnit, setMetricUnit] = useState<string>(initialValues.metric_unit || '');
+  const [baselineValueStr, setBaselineValueStr] = useState<string>(
+    initialValues.baseline_value !== null && initialValues.baseline_value !== undefined
+      ? String(initialValues.baseline_value)
+      : ''
+  );
+  const [targetValueStr, setTargetValueStr] = useState<string>(
+    initialValues.target_value !== null && initialValues.target_value !== undefined
+      ? String(initialValues.target_value)
+      : ''
+  );
+
+  // Challenge 4-week block fields
+  const [frontLabel, setFrontLabel] = useState<string>(initialValues.front_label || '');
+  const [verifiableOutcome, setVerifiableOutcome] = useState<string>(
+    initialValues.verifiable_outcome || ''
+  );
+  const [startDate, setStartDate] = useState<string>(initialValues.start_date || '');
+  const [endDate, setEndDate] = useState<string>(initialValues.end_date || '');
+
   const [saving, setSaving] = useState<boolean>(false);
 
   const requestClose = useCallback(() => {
@@ -440,13 +487,35 @@ export function ConquoEditEntitySheet({
   const entityLabel = isObjective ? 'tu objetivo' : 'tu desafío';
   const sheetId = isObjective ? 'edit-objective-sheet' : 'edit-challenge-sheet';
 
+  const parseOptionalNum = (raw: string): number | null => {
+    const trimmed = raw.trim().replace(',', '.');
+    if (!trimmed) return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : null;
+  };
+
   const hasChanges =
     title.trim() !== initialValues.title.trim() ||
     statement.trim() !== initialValues.statement.trim() ||
     motivation.trim() !== initialValues.motivation.trim() ||
     area !== initialValues.area ||
     topic.trim() !== initialValues.topic.trim() ||
-    (!isObjective && durationWeeks !== (initialValues.duration_weeks || 4));
+    (isObjective &&
+      (targetDate !== (initialValues.target_date || '') ||
+        targetDateTbd !== Boolean(initialValues.target_date_tbd) ||
+        targetPeriodLabel.trim() !== (initialValues.target_period_label || '').trim() ||
+        successCriteria.trim() !== (initialValues.success_criteria || '').trim() ||
+        isMeasurable !== Boolean(initialValues.is_measurable) ||
+        metricName.trim() !== (initialValues.metric_name || '').trim() ||
+        metricUnit.trim() !== (initialValues.metric_unit || '').trim() ||
+        parseOptionalNum(baselineValueStr) !== (initialValues.baseline_value ?? null) ||
+        parseOptionalNum(targetValueStr) !== (initialValues.target_value ?? null))) ||
+    (!isObjective &&
+      (durationWeeks !== (initialValues.duration_weeks || 4) ||
+        frontLabel.trim() !== (initialValues.front_label || '').trim() ||
+        verifiableOutcome.trim() !== (initialValues.verifiable_outcome || '').trim() ||
+        startDate !== (initialValues.start_date || '') ||
+        endDate !== (initialValues.end_date || '')));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -458,11 +527,31 @@ export function ConquoEditEntitySheet({
       motivation: motivation.trim(),
       area,
       topic: topic.trim(),
+      ...(isObjective
+        ? {
+            target_date: targetDateTbd ? null : targetDate || null,
+            target_date_tbd: targetDateTbd,
+            target_period_label: targetPeriodLabel.trim() || null,
+            success_criteria: successCriteria.trim() || null,
+            is_measurable: isMeasurable,
+            metric_name: isMeasurable ? metricName.trim() || null : null,
+            metric_unit: isMeasurable ? metricUnit.trim() || null : null,
+            baseline_value: isMeasurable ? parseOptionalNum(baselineValueStr) : null,
+            target_value: isMeasurable ? parseOptionalNum(targetValueStr) : null,
+          }
+        : {}),
     };
     if (isObjective) {
       await onSaveObjective?.(basePatch);
     } else {
-      await onSaveChallenge?.({ ...basePatch, duration_weeks: durationWeeks });
+      await onSaveChallenge?.({
+        ...basePatch,
+        duration_weeks: durationWeeks,
+        front_label: frontLabel.trim() || null,
+        verifiable_outcome: verifiableOutcome.trim() || null,
+        start_date: startDate || null,
+        end_date: endDate || null,
+      });
     }
     setSaving(false);
   };
@@ -494,7 +583,7 @@ export function ConquoEditEntitySheet({
               htmlFor={isObjective ? 'input-edit-objective-title' : 'input-edit-challenge-title'}
               className="fig-delete-reasons__label"
             >
-              {isObjective ? 'Nombre del objetivo' : 'Nombre del desafío'}
+              {isObjective ? 'Nombre del objetivo (resultado deseado)' : 'Nombre del desafío'}
             </label>
             <input
               id={isObjective ? 'input-edit-objective-title' : 'input-edit-challenge-title'}
@@ -502,7 +591,7 @@ export function ConquoEditEntitySheet({
               type="text"
               required
               className="fig-underline-input"
-              placeholder={isObjective ? 'Ej: Bienestar integral y energía' : 'Ej: Clases de Yoga'}
+              placeholder={isObjective ? 'Ej: Completar El Cruce 2027' : 'Ej: Base aeróbica Carrera'}
               value={title}
               onChange={e => setTitle(e.target.value)}
               onKeyDown={e => {
@@ -514,6 +603,67 @@ export function ConquoEditEntitySheet({
             />
           </div>
 
+          {!isObjective && (
+            <>
+              <div className="fig-edit-field-group">
+                <label htmlFor="input-edit-challenge-front" className="fig-delete-reasons__label">
+                  Frente de ejecución
+                </label>
+                <input
+                  id="input-edit-challenge-front"
+                  name="challenge_front"
+                  type="text"
+                  className="fig-underline-input"
+                  placeholder="Ej: Carrera, Fuerza, Alimentación, Ahorro, Vínculo..."
+                  value={frontLabel}
+                  onChange={e => setFrontLabel(e.target.value)}
+                />
+              </div>
+
+              <div className="fig-edit-field-group">
+                <label htmlFor="input-edit-challenge-outcome" className="fig-delete-reasons__label">
+                  Resultado verificable del bloque
+                </label>
+                <textarea
+                  id="input-edit-challenge-outcome"
+                  name="challenge_verifiable_outcome"
+                  rows={2}
+                  className="fig-edit-textarea"
+                  placeholder="Ej: Sostener 3 salidas por semana y registrar volumen real"
+                  value={verifiableOutcome}
+                  onChange={e => setVerifiableOutcome(e.target.value)}
+                />
+              </div>
+
+              <div className="fig-edit-dates-grid">
+                <div className="fig-edit-field-group">
+                  <label htmlFor="input-edit-challenge-start" className="fig-delete-reasons__label">
+                    Fecha inicio
+                  </label>
+                  <input
+                    id="input-edit-challenge-start"
+                    type="date"
+                    className="fig-underline-input"
+                    value={startDate}
+                    onChange={e => setStartDate(e.target.value)}
+                  />
+                </div>
+                <div className="fig-edit-field-group">
+                  <label htmlFor="input-edit-challenge-end" className="fig-delete-reasons__label">
+                    Fecha fin
+                  </label>
+                  <input
+                    id="input-edit-challenge-end"
+                    type="date"
+                    className="fig-underline-input"
+                    value={endDate}
+                    onChange={e => setEndDate(e.target.value)}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
           <div className="fig-edit-field-group">
             <label
               htmlFor={
@@ -521,24 +671,124 @@ export function ConquoEditEntitySheet({
               }
               className="fig-delete-reasons__label"
             >
-              {isObjective ? 'Descripción del objetivo' : 'Descripción y plan del desafío'}
+              {isObjective ? 'Descripción del objetivo' : 'Descripción del objetivo asociado'}
             </label>
             <textarea
               id={
                 isObjective ? 'input-edit-objective-statement' : 'input-edit-challenge-statement'
               }
               name="entity_statement"
-              rows={3}
+              rows={2}
               className="fig-edit-textarea"
               placeholder={
                 isObjective
                   ? 'Describí qué querés alcanzar con este objetivo...'
-                  : 'Describí en qué consiste tu desafío y cómo lo vas a llevar adelante...'
+                  : 'Describí en qué consiste tu objetivo asociado...'
               }
               value={statement}
               onChange={e => setStatement(e.target.value)}
             />
           </div>
+
+          {isObjective && (
+            <>
+              <div className="fig-edit-field-group">
+                <label htmlFor="input-edit-objective-criteria" className="fig-delete-reasons__label">
+                  Criterio de éxito (¿qué define que lo lograste?)
+                </label>
+                <textarea
+                  id="input-edit-objective-criteria"
+                  name="objective_success_criteria"
+                  rows={2}
+                  className="fig-edit-textarea"
+                  placeholder="Ej: Cruzar la meta y terminar las 3 etapas de la carrera."
+                  value={successCriteria}
+                  onChange={e => setSuccessCriteria(e.target.value)}
+                />
+              </div>
+
+              <div className="fig-edit-field-group">
+                <div className="fig-edit-inline-check-row">
+                  <span className="fig-delete-reasons__label">Fecha objetivo</span>
+                  <label className="fig-edit-tbd-toggle">
+                    <input
+                      type="checkbox"
+                      id="chk-edit-objective-tbd"
+                      checked={targetDateTbd}
+                      onChange={e => setTargetDateTbd(e.target.checked)}
+                    />
+                    <span>Fecha por confirmar</span>
+                  </label>
+                </div>
+
+                {!targetDateTbd ? (
+                  <input
+                    id="input-edit-objective-target-date"
+                    type="date"
+                    className="fig-underline-input"
+                    value={targetDate}
+                    onChange={e => setTargetDate(e.target.value)}
+                  />
+                ) : (
+                  <input
+                    id="input-edit-objective-period-label"
+                    type="text"
+                    className="fig-underline-input"
+                    placeholder="Período estimado opcional (ej: Diciembre 2027)"
+                    value={targetPeriodLabel}
+                    onChange={e => setTargetPeriodLabel(e.target.value)}
+                  />
+                )}
+              </div>
+
+              <div className="fig-edit-field-group">
+                <label className="fig-edit-tbd-toggle">
+                  <input
+                    type="checkbox"
+                    id="chk-edit-objective-measurable"
+                    checked={isMeasurable}
+                    onChange={e => setIsMeasurable(e.target.checked)}
+                  />
+                  <span>Objetivo cuantificable (métrica, punto de partida y valor meta)</span>
+                </label>
+
+                {isMeasurable && (
+                  <div className="fig-edit-dates-grid" style={{ marginTop: 8 }}>
+                    <input
+                      type="text"
+                      className="fig-underline-input"
+                      placeholder="Métrica (ej: Distancia, Ahorro)"
+                      value={metricName}
+                      onChange={e => setMetricName(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="fig-underline-input"
+                      placeholder="Unidad (ej: km, USD)"
+                      value={metricUnit}
+                      onChange={e => setMetricUnit(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="fig-underline-input"
+                      placeholder="Punto de partida (ej: 10)"
+                      value={baselineValueStr}
+                      onChange={e => setBaselineValueStr(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      className="fig-underline-input"
+                      placeholder="Valor objetivo (ej: 100)"
+                      value={targetValueStr}
+                      onChange={e => setTargetValueStr(e.target.value)}
+                    />
+                  </div>
+                )}
+              </div>
+            </>
+          )}
 
           <div className="fig-edit-field-group">
             <label
@@ -547,7 +797,7 @@ export function ConquoEditEntitySheet({
               }
               className="fig-delete-reasons__label"
             >
-              Motivación personal
+              Motivación personal (opcional)
             </label>
             <textarea
               id={
@@ -566,7 +816,7 @@ export function ConquoEditEntitySheet({
 
           <fieldset className="fig-edit-fieldset">
             <legend className="fig-delete-reasons__label">
-              {isObjective ? 'Área del objetivo' : 'Área del desafío'}
+              {isObjective ? 'Categoría del objetivo' : 'Categoría del desafío'}
             </legend>
             <div className="fig-edit-radio-pills">
               {areaChoices.map(opt => {
@@ -614,14 +864,14 @@ export function ConquoEditEntitySheet({
               htmlFor={isObjective ? 'input-edit-objective-topic' : 'input-edit-challenge-topic'}
               className="fig-delete-reasons__label"
             >
-              Tema o enfoque
+              Tema o subcategoría
             </label>
             <input
               id={isObjective ? 'input-edit-objective-topic' : 'input-edit-challenge-topic'}
               name="entity_topic"
               type="text"
               className="fig-underline-input"
-              placeholder="Ej: Movimiento consciente, Ahorro, Vínculos..."
+              placeholder="Ej: Trail running, Ahorro e inversión, Vínculos..."
               value={topic}
               onChange={e => setTopic(e.target.value)}
               onKeyDown={e => {
@@ -634,7 +884,7 @@ export function ConquoEditEntitySheet({
 
           {!isObjective && (
             <fieldset className="fig-edit-fieldset">
-              <legend className="fig-delete-reasons__label">Duración estimada</legend>
+              <legend className="fig-delete-reasons__label">Duración del bloque</legend>
               <div className="fig-edit-radio-pills">
                 {CONQUO_DURATION_WEEKS_OPTIONS.map(wks => {
                   const radioId = `edit-weeks-${wks}`;
