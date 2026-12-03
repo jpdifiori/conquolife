@@ -258,6 +258,20 @@
   color: #453666;
 }
 
+.conquo-task-card__unlinked-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #FFF4DC;
+  border: 1px solid #F3D08A;
+  color: #7A4B00;
+  font-family: var(--font-poppins);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
 .conquo-task-card__area-pill {
   font-family: var(--font-poppins);
   font-weight: 700;

@@ -16,6 +16,7 @@ import {
   formatMetricNumber,
   getOccurrenceStatusPresentation,
   resolveChallengeBlockTimeline,
+  UNLINKED_OBJECTIVE_FILTER,
   type AgendaSessionItem,
 } from '../../../lib/execution-engine';
 import { useHorizontalCarousel } from '../../../lib/motion';
@@ -67,7 +68,11 @@ interface InicioTabProps {
   onOpenChallengeDetail?: (challengeId: string) => void;
   onOpenActionExecution?: (item: AgendaSessionItem, initialTab?: ExecutionSheetInitialTab) => void;
   onOpenTasksTab?: () => void;
-  onQuickCreateTask?: (title: string) => Promise<void>;
+  onQuickCreateTask?: (
+    title: string,
+    objectiveId?: string | null,
+    area?: AreaSlug | null
+  ) => Promise<void>;
   onOpenTaskCreator?: (launch?: TaskCreatorLaunchConfig) => void;
   onToggleTask?: (task: ConquoTask) => void;
   onEditTask?: (task: ConquoTask) => void;
@@ -474,12 +479,11 @@ export function InicioTab({
     return () => flashRecRef.current?.stop();
   }, []);
 
-  // Reset objective filter if deleted
+  // Reset objective filter if deleted or unlinked tasks emptied
   useEffect(() => {
-    if (
-      weekObjectiveFilter !== 'all' &&
-      !visibleObjectives.some(o => o.id === weekObjectiveFilter)
-    ) {
+    if (weekObjectiveFilter === 'all') return;
+    if (weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) return;
+    if (!visibleObjectives.some(o => o.id === weekObjectiveFilter)) {
       setWeekObjectiveFilter('all');
     }
   }, [weekObjectiveFilter, visibleObjectives]);
@@ -1107,19 +1111,25 @@ export function InicioTab({
 
                     <h3 className="hoy-row__title">{t.title}</h3>
 
-                    {(item.objectiveTitle || item.frontLabel) && (
-                      <div className="hoy-row__lineage">
-                        {item.objectiveTitle && (
-                          <span className="hoy-row__obj-name">🎯 {item.objectiveTitle}</span>
-                        )}
-                        {item.frontLabel && (
-                          <>
-                            <span className="hoy-row__sep">·</span>
-                            <span className="hoy-row__front-name">{item.frontLabel}</span>
-                          </>
-                        )}
-                      </div>
-                    )}
+                    <div className="hoy-row__lineage">
+                      {item.objectiveTitle || item.frontLabel ? (
+                        <>
+                          {item.objectiveTitle && (
+                            <span className="hoy-row__obj-name">🎯 {item.objectiveTitle}</span>
+                          )}
+                          {item.frontLabel && (
+                            <>
+                              {item.objectiveTitle && <span className="hoy-row__sep">·</span>}
+                              <span className="hoy-row__front-name">{item.frontLabel}</span>
+                            </>
+                          )}
+                        </>
+                      ) : (
+                        <span className="conquo-task-card__unlinked-pill">
+                          Sin objetivo asociado
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="hoy-row__actions">
@@ -1174,19 +1184,34 @@ export function InicioTab({
       </section>
 
       {/* ====================================================================
-          2. ESTA SEMANA — Calendario compacto consolidado + Real vs. Previsto
+          2. ESTA SEMANA + TAREAS PUNTUALES (Unificadas, identificando tareas sin objetivo)
           ==================================================================== */}
       <section className="week-exec-card" id="inicio-semana-section">
         <div className="week-exec-card__head">
           <div>
-            <span className="hoy-agenda-card__eyebrow">¿CÓMO VOY ESTA SEMANA?</span>
+            <span className="hoy-agenda-card__eyebrow">
+              ¿CÓMO VOY ESTA SEMANA? · TAREAS PUNTUALES
+            </span>
             <h2 className="hoy-agenda-card__title">
               Esta semana · {formatShortDayMonth(mondayStr)} al {formatShortDayMonth(sundayStr)}
             </h2>
           </div>
+
+          {onOpenTasksTab && tasks.length > 0 && (
+            <button
+              type="button"
+              id="btn-open-tasks-from-inicio"
+              className="conquo-tasks-block__link"
+              onClick={onOpenTasksTab}
+            >
+              Ver tareas ({activeTasksCount}) →
+            </button>
+          )}
         </div>
 
-        {visibleObjectives.filter(o => o.status === 'active').length > 1 && (
+        {(visibleObjectives.filter(o => o.status === 'active').length > 1 ||
+          weeklyReport.unlinkedActiveCount > 0 ||
+          weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
           <div className="week-obj-filter-strip" role="tablist" aria-label="Filtrar semana por objetivo">
             <button
               type="button"
@@ -1195,7 +1220,7 @@ export function InicioTab({
               className={`week-obj-filter-pill ${weekObjectiveFilter === 'all' ? 'is-active' : ''}`}
               onClick={() => setWeekObjectiveFilter('all')}
             >
-              Todos ({visibleObjectives.filter(o => o.status === 'active').length})
+              Todos
             </button>
             {visibleObjectives
               .filter(o => o.status === 'active')
@@ -1217,6 +1242,21 @@ export function InicioTab({
                   </button>
                 );
               })}
+
+            {(weeklyReport.unlinkedActiveCount > 0 ||
+              weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER}
+                className={`week-obj-filter-pill week-obj-filter-pill--unlinked ${
+                  weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER ? 'is-active' : ''
+                }`}
+                onClick={() => setWeekObjectiveFilter(UNLINKED_OBJECTIVE_FILTER)}
+              >
+                Sin objetivo ({weeklyReport.unlinkedActiveCount})
+              </button>
+            )}
           </div>
         )}
 
@@ -1278,32 +1318,32 @@ export function InicioTab({
           })}
         </div>
 
-        {/* Real vs. Planned Metrics per Objective (visible directly, never hidden behind XP/%) */}
+        {/* Real vs. Planned Metrics per Objective + Integrated Undated Tasks */}
         <div className="week-metrics-by-objective" id="inicio-weekly-metrics">
-          {weeklyReport.byObjective.length > 0 ? (
-            weeklyReport.byObjective.map(summary => (
-              <div key={summary.objective.id} className="week-obj-metric-card">
-                <div className="week-obj-metric-card__top">
-                  <div className="week-obj-metric-card__titles">
-                    <span className="week-obj-metric-card__badge">
-                      OBJETIVO · {summary.areaLabel.toUpperCase()}
-                    </span>
-                    <h3 className="week-obj-metric-card__name">{summary.objectiveTitle}</h3>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="week-obj-metric-card__open"
-                    onClick={() =>
-                      onOpenObjectiveDetail
-                        ? onOpenObjectiveDetail(summary.objective.id)
-                        : onOpenObjectivesTab?.()
-                    }
-                  >
-                    Ver ficha →
-                  </button>
+          {weeklyReport.byObjective.map(summary => (
+            <div key={summary.objective.id} className="week-obj-metric-card">
+              <div className="week-obj-metric-card__top">
+                <div className="week-obj-metric-card__titles">
+                  <span className="week-obj-metric-card__badge">
+                    OBJETIVO · {summary.areaLabel.toUpperCase()}
+                  </span>
+                  <h3 className="week-obj-metric-card__name">{summary.objectiveTitle}</h3>
                 </div>
 
+                <button
+                  type="button"
+                  className="week-obj-metric-card__open"
+                  onClick={() =>
+                    onOpenObjectiveDetail
+                      ? onOpenObjectiveDetail(summary.objective.id)
+                      : onOpenObjectivesTab?.()
+                  }
+                >
+                  Ver ficha →
+                </button>
+              </div>
+
+              {summary.metrics.length > 0 && (
                 <div className="week-metric-pills">
                   {summary.metrics.map(m => (
                     <span key={m.metricKey} className="week-metric-pill">
@@ -1311,20 +1351,126 @@ export function InicioTab({
                     </span>
                   ))}
                 </div>
-              </div>
-            ))
-          ) : (
-            <p className="week-metrics-empty">
-              No hay bloques de 4 semanas activos en esta vista.
-            </p>
-          )}
-        </div>
-      </section>
+              )}
 
-      {/* ====================================================================
-          3. PENDIENTES SIN FECHA (Separado explícitamente de Hoy)
-          ==================================================================== */}
-      {undatedTasksSection}
+              {summary.undatedTasks.length > 0 && (
+                <div className="week-obj-inline-tasks">
+                  <span className="week-obj-inline-tasks__label">
+                    Tareas puntuales sin fecha ({summary.undatedTasks.length})
+                  </span>
+                  <div className="conquo-task-list">
+                    {summary.undatedTasks.map(task => (
+                      <TaskCardItem
+                        key={task.id}
+                        task={task}
+                        objectives={visibleObjectives}
+                        challenges={challenges}
+                        customCategories={customCategories}
+                        onToggleComplete={t => onToggleTask?.(t)}
+                        onEdit={t => onEditTask?.(t)}
+                        onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                        onDelete={t => onDeleteTask?.(t)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {(weeklyReport.unlinkedUndatedTasks.length > 0 ||
+            weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
+            <div
+              className="week-obj-metric-card week-obj-metric-card--unlinked"
+              id="inicio-unlinked-tasks-group"
+            >
+              <div className="week-obj-metric-card__top">
+                <div className="week-obj-metric-card__titles">
+                  <span className="week-obj-metric-card__badge week-obj-metric-card__badge--unlinked">
+                    SIN OBJETIVO ASOCIADO · TAREAS SUELTAS
+                  </span>
+                  <h3 className="week-obj-metric-card__name">
+                    Tareas puntuales sin objetivo ({weeklyReport.unlinkedUndatedTasks.length})
+                  </h3>
+                </div>
+              </div>
+
+              {weeklyReport.unlinkedUndatedTasks.length > 0 ? (
+                <div className="conquo-task-list">
+                  {weeklyReport.unlinkedUndatedTasks.map(task => (
+                    <TaskCardItem
+                      key={task.id}
+                      task={task}
+                      objectives={visibleObjectives}
+                      challenges={challenges}
+                      customCategories={customCategories}
+                      onToggleComplete={t => onToggleTask?.(t)}
+                      onEdit={t => onEditTask?.(t)}
+                      onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                      onDelete={t => onDeleteTask?.(t)}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <p className="week-metrics-empty">
+                  No tenés tareas sin fecha y sin objetivo asociado pendientes.
+                </p>
+              )}
+            </div>
+          )}
+
+          {weeklyReport.byObjective.length === 0 &&
+            weeklyReport.unlinkedUndatedTasks.length === 0 &&
+            weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER && (
+              <p className="week-metrics-empty">
+                No hay bloques de 4 semanas ni tareas puntuales activas en esta vista.
+              </p>
+            )}
+        </div>
+
+        {onQuickCreateTask && onOpenTaskCreator && (
+          <div className="week-unified-quick-task" id="inicio-undated-tasks-section">
+            <div className="week-unified-quick-task__head">
+              <span className="week-unified-quick-task__label">
+                {weekObjectiveFilter !== 'all' && weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
+                  ? 'Agregar tarea puntual a este objetivo'
+                  : 'Agregar tarea puntual sin fecha (sin objetivo o vinculada con + Opciones)'}
+              </span>
+            </div>
+            <TaskQuickAddBar
+              idPrefix="inicio"
+              placeholder={
+                weekObjectiveFilter !== 'all' && weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
+                  ? 'Nueva tarea para este objetivo...'
+                  : 'Agregar tarea rápida (queda sin objetivo o elegí + Opciones)...'
+              }
+              onQuickCreate={title => {
+                const activeObj =
+                  weekObjectiveFilter !== 'all' && weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
+                    ? visibleObjectives.find(o => o.id === weekObjectiveFilter)
+                    : undefined;
+                return onQuickCreateTask(title, activeObj?.id ?? null, activeObj?.area ?? null);
+              }}
+              onOpenFullModal={draftTitle => {
+                const activeObj =
+                  weekObjectiveFilter !== 'all' && weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
+                    ? visibleObjectives.find(o => o.id === weekObjectiveFilter)
+                    : undefined;
+                onOpenTaskCreator(
+                  activeObj
+                    ? {
+                        mode: 'objective',
+                        objectiveId: activeObj.id,
+                        initialArea: activeObj.area,
+                        initialTitle: draftTitle,
+                      }
+                    : { mode: 'free', initialTitle: draftTitle }
+                );
+              }}
+            />
+          </div>
+        )}
+      </section>
 
       {/* ====================================================================
           4. MI DIARIO, RECURSOS Y GAMIFICACIÓN (Después de la agenda)

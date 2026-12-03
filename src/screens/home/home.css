@@ -7517,6 +7517,26 @@ button.fig-act-week-check-col {
   gap: 5px;
 }
 
+.week-exec-card__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.week-obj-filter-pill--unlinked {
+  border-color: #F3D08A;
+  background: #FFF9EC;
+  color: #7A4B00;
+}
+
+.week-obj-filter-pill--unlinked.is-active {
+  background: #1A1A1A;
+  border-color: #1A1A1A;
+  color: #FFE099;
+}
+
 .week-compact-day {
   border: 1.5px solid #EAE4F5;
   background: #FCFBFF;
@@ -7528,6 +7548,11 @@ button.fig-act-week-check-col {
   gap: 3px;
   cursor: pointer;
   min-width: 0;
+  outline: none;
+}
+
+.week-compact-day:focus-visible {
+  box-shadow: 0 0 0 2.5px #9664F4;
 }
 
 .week-compact-day.is-today {
@@ -7686,6 +7711,55 @@ button.fig-act-week-check-col {
   font-family: var(--font-noto-sans);
   font-size: 13px;
   color: #5C5568;
+}
+
+.week-obj-inline-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px dashed #DFD4F2;
+}
+
+.week-obj-inline-tasks__label {
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: #655685;
+}
+
+.week-obj-metric-card--unlinked {
+  background: #FFFBF2;
+  border: 1.5px dashed #EDC97A;
+}
+
+.week-obj-metric-card__badge--unlinked {
+  color: #8A5200;
+}
+
+.week-unified-quick-task {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 12px;
+  border-top: 1px solid #ECE5F8;
+}
+
+.week-unified-quick-task__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.week-unified-quick-task__label {
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #5E5374;
 }
 
 /* Recursos semanales (después de agenda) */

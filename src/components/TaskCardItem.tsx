@@ -1,11 +1,11 @@
 import { useState, useRef } from 'react';
 import { Icon } from './Icon';
 import { ConquoActionMenu } from './ConquoEntityActions';
+import { resolveTaskLineage } from '../lib/execution-engine';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../lib/speech';
 import {
   formatShortDayMonth,
   getAreaLabel,
-  resolveObjectiveDisplayTitle,
   type AreaSlug,
   type Challenge,
   type ConquoTask,
@@ -134,21 +134,17 @@ export function TaskCardItem({
   const isCompleted = task.status === 'completed';
   const isPaused = task.status === 'paused';
 
-  const linkedChallenge = task.challenge_id
-    ? challenges.find(c => c.id === task.challenge_id)
-    : undefined;
-  const linkedObjective = task.objective_id
-    ? objectives.find(o => o.id === task.objective_id)
-    : undefined;
+  const lineage = resolveTaskLineage(task, objectives, challenges);
+  const linkedChallenge = lineage.challenge;
+  const linkedObjective = lineage.objective;
 
-  const linkLabel = linkedChallenge
-    ? `🚀 ${linkedChallenge.title}`
-    : linkedObjective
-      ? `🎯 ${resolveObjectiveDisplayTitle(
-          linkedObjective,
-          challenges.find(c => c.objective_id === linkedObjective.id)
-        )}`
-      : '⚡ Tarea puntual';
+  const linkLabel = lineage.hasObjective
+    ? lineage.objectiveTitle && lineage.frontLabel && lineage.frontLabel !== lineage.objectiveTitle
+      ? `🎯 ${lineage.objectiveTitle} · 🗓️ ${lineage.frontLabel}`
+      : lineage.objectiveTitle
+        ? `🎯 ${lineage.objectiveTitle}`
+        : `🚀 ${lineage.frontLabel}`
+    : null;
 
   const dateLabel = isPaused
     ? '⏸ Pausada'
@@ -192,7 +188,11 @@ export function TaskCardItem({
         {task.description && <span className="conquo-task-card__desc">{task.description}</span>}
 
         <div className="conquo-task-card__meta">
-          <span className="conquo-task-card__link-badge">{linkLabel}</span>
+          {linkLabel ? (
+            <span className="conquo-task-card__link-badge">{linkLabel}</span>
+          ) : (
+            <span className="conquo-task-card__unlinked-pill">Sin objetivo asociado</span>
+          )}
           <span>·</span>
           <span>{dateLabel}</span>
           {areaLabel && (

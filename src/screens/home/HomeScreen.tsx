@@ -990,9 +990,14 @@ export function HomeScreen({
   /* ---- Tareas Puntuales Handlers (Standalone + Linked to Objective/Challenge) ---- */
 
   const handleQuickCreateTask = useCallback(
-    async (title: string) => {
+    async (title: string, objectiveId?: string | null, area?: AreaSlug | null) => {
       if (!userId) return;
-      const created = await createTaskInDb(userId, { title, priority: 'medium' });
+      const created = await createTaskInDb(userId, {
+        title,
+        priority: 'medium',
+        objective_id: objectiveId ?? null,
+        area: area ?? null,
+      });
       if (created) {
         setTasks(prev => [created, ...prev]);
         pushToast('Tarea creada ⚡');

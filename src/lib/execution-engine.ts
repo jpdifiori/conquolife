@@ -527,6 +527,43 @@ export function resolveActivitySlotOnDate(params: {
   };
 }
 
+export const UNLINKED_OBJECTIVE_FILTER = '__unlinked__';
+
+export interface TaskLineageInfo {
+  objective?: Objective;
+  objectiveId: string | null;
+  objectiveTitle: string | null;
+  challenge?: Challenge;
+  frontLabel: string | null;
+  hasObjective: boolean;
+}
+
+export function resolveTaskLineage(
+  task: ConquoTask,
+  objectives: Objective[],
+  challenges: Challenge[]
+): TaskLineageInfo {
+  const challenge = task.challenge_id
+    ? challenges.find(c => c.id === task.challenge_id)
+    : undefined;
+  const resolvedObjId = task.objective_id || challenge?.objective_id || null;
+  const objective =
+    (resolvedObjId ? objectives.find(o => o.id === resolvedObjId) : undefined) ||
+    challenge?.objective;
+  const hasObjective = Boolean(objective || resolvedObjId);
+  const fallbackChallenge =
+    challenge || (objective ? challenges.find(c => c.objective_id === objective.id) : undefined);
+
+  return {
+    objective,
+    objectiveId: objective?.id || resolvedObjId,
+    objectiveTitle: objective ? resolveObjectiveDisplayTitle(objective, fallbackChallenge) : null,
+    challenge,
+    frontLabel: challenge ? challenge.front_label?.trim() || challenge.title : null,
+    hasObjective,
+  };
+}
+
 /**
  * Builds the complete structured Agenda for `dateStr` ("Hoy" or any selected calendar date),
  * strictly separating dated items from undated ("Sin fecha") tasks and sorting by `scheduled_time`.
@@ -549,10 +586,11 @@ export function buildDayAgenda(params: {
   for (const c of challenges) {
     if (c.objective && !objMap.has(c.objective.id)) objMap.set(c.objective.id, c.objective);
   }
-  const chMap = new Map<string, Challenge>(challenges.map(c => [c.id, c]));
+  const allObjsList = Array.from(objMap.values());
 
   const scopedChallenges = challenges.filter(c => {
     if (c.status !== 'active') return false;
+    if (objectiveFilterId === UNLINKED_OBJECTIVE_FILTER) return false;
     if (objectiveFilterId && c.objective_id !== objectiveFilterId) return false;
     const parentObj = objMap.get(c.objective_id);
     if (parentObj && (parentObj.status === 'paused' || parentObj.status === 'archived')) {
@@ -651,7 +689,12 @@ export function buildDayAgenda(params: {
 
   for (const task of tasks) {
     if (task.status === 'paused') continue;
-    if (objectiveFilterId && task.objective_id !== objectiveFilterId) continue;
+    const lineage = resolveTaskLineage(task, allObjsList, challenges);
+    if (objectiveFilterId === UNLINKED_OBJECTIVE_FILTER) {
+      if (lineage.hasObjective) continue;
+    } else if (objectiveFilterId) {
+      if (lineage.objectiveId !== objectiveFilterId) continue;
+    }
 
     if (!task.due_date) {
       if (isTaskVisibleInActiveList(task, todayStr)) {
@@ -671,19 +714,15 @@ export function buildDayAgenda(params: {
       continue;
     }
 
-    const ch = task.challenge_id ? chMap.get(task.challenge_id) : undefined;
-    const obj =
-      (task.objective_id ? objMap.get(task.objective_id) : undefined) || ch?.objective;
-
     datedTaskItems.push({
       kind: 'task',
       key: `task-${task.id}-${dateStr}`,
       dateStr,
       task,
-      objective: obj,
-      objectiveTitle: obj ? resolveObjectiveDisplayTitle(obj, ch) : null,
-      challenge: ch,
-      frontLabel: ch ? ch.front_label?.trim() || ch.title : null,
+      objective: lineage.objective,
+      objectiveTitle: lineage.objectiveTitle,
+      challenge: lineage.challenge,
+      frontLabel: lineage.frontLabel,
       status: task.status === 'completed' ? 'completed' : 'scheduled',
       scheduledTime: task.scheduled_time ? task.scheduled_time.slice(0, 5) : null,
     });
@@ -794,6 +833,7 @@ export interface ObjectiveWeeklySummary {
   areaLabel: string;
   challenges: Challenge[];
   metrics: WeeklyMetricSummary[];
+  undatedTasks: ConquoTask[];
   headlineText: string;
 }
 
@@ -803,6 +843,8 @@ export interface WeeklyExecutionReport {
   days: ConsolidatedDaySummary[];
   overallMetrics: WeeklyMetricSummary[];
   byObjective: ObjectiveWeeklySummary[];
+  unlinkedUndatedTasks: ConquoTask[];
+  unlinkedActiveCount: number;
 }
 
 function buildMetricListForChallenges(params: {
@@ -1052,9 +1094,32 @@ export function computeWeeklyExecutionReport(params: {
     }
   }
 
+  const allObjsList = Array.from(objMap.values());
+
+  const undatedTasksByObjId = new Map<string, ConquoTask[]>();
+  const unlinkedUndatedTasks: ConquoTask[] = [];
+  let unlinkedActiveCount = 0;
+
+  for (const task of tasks) {
+    if (task.status === 'paused') continue;
+    if (!isTaskVisibleInActiveList(task, todayStr)) continue;
+    const lineage = resolveTaskLineage(task, allObjsList, challenges);
+    if (!lineage.hasObjective) {
+      unlinkedActiveCount += 1;
+      if (!task.due_date) {
+        unlinkedUndatedTasks.push(task);
+      }
+    } else if (!task.due_date && lineage.objectiveId) {
+      const bucket = undatedTasksByObjId.get(lineage.objectiveId) || [];
+      bucket.push(task);
+      undatedTasksByObjId.set(lineage.objectiveId, bucket);
+    }
+  }
+
   const activeChallenges = challenges.filter(
     c =>
       c.status === 'active' &&
+      objectiveFilterId !== UNLINKED_OBJECTIVE_FILTER &&
       (!objectiveFilterId || c.objective_id === objectiveFilterId) &&
       objMap.get(c.objective_id)?.status !== 'paused'
   );
@@ -1068,29 +1133,33 @@ export function computeWeeklyExecutionReport(params: {
   });
 
   const byObjective: ObjectiveWeeklySummary[] = [];
-  for (const obj of objMap.values()) {
-    if (obj.status !== 'active') continue;
-    if (objectiveFilterId && obj.id !== objectiveFilterId) continue;
-    const objChallenges = activeChallenges.filter(c => c.objective_id === obj.id);
-    if (objChallenges.length === 0) continue;
+  if (objectiveFilterId !== UNLINKED_OBJECTIVE_FILTER) {
+    for (const obj of objMap.values()) {
+      if (obj.status !== 'active') continue;
+      if (objectiveFilterId && obj.id !== objectiveFilterId) continue;
+      const objChallenges = activeChallenges.filter(c => c.objective_id === obj.id);
+      const objUndatedTasks = undatedTasksByObjId.get(obj.id) || [];
+      if (objChallenges.length === 0 && objUndatedTasks.length === 0) continue;
 
-    const metrics = buildMetricListForChallenges({
-      scopedChallenges: objChallenges,
-      weekDays: weekSlots,
-      mondayStr,
-      sundayStr,
-      activityLogs,
-    });
+      const metrics = buildMetricListForChallenges({
+        scopedChallenges: objChallenges,
+        weekDays: weekSlots,
+        mondayStr,
+        sundayStr,
+        activityLogs,
+      });
 
-    byObjective.push({
-      objective: obj,
-      objectiveTitle: resolveObjectiveDisplayTitle(obj, objChallenges[0]),
-      areaLabel: getAreaLabel(obj.area, customCategories),
-      challenges: objChallenges,
-      metrics,
-      headlineText:
-        metrics.map(m => m.formattedSummary).join(' · ') || 'Sin sesiones programadas esta semana',
-    });
+      byObjective.push({
+        objective: obj,
+        objectiveTitle: resolveObjectiveDisplayTitle(obj, objChallenges[0]),
+        areaLabel: getAreaLabel(obj.area, customCategories),
+        challenges: objChallenges,
+        metrics,
+        undatedTasks: objUndatedTasks,
+        headlineText:
+          metrics.map(m => m.formattedSummary).join(' · ') || 'Sin sesiones programadas esta semana',
+      });
+    }
   }
 
   return {
@@ -1099,6 +1168,11 @@ export function computeWeeklyExecutionReport(params: {
     days,
     overallMetrics,
     byObjective,
+    unlinkedUndatedTasks:
+      objectiveFilterId && objectiveFilterId !== UNLINKED_OBJECTIVE_FILTER
+        ? []
+        : unlinkedUndatedTasks,
+    unlinkedActiveCount,
   };
 }
 
