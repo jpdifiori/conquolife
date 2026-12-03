@@ -15,7 +15,6 @@ import {
   computeWeeklyExecutionReport,
   formatMetricNumber,
   getOccurrenceStatusPresentation,
-  UNLINKED_OBJECTIVE_FILTER,
   type AgendaSessionItem,
 } from '../../../lib/execution-engine';
 import { useHorizontalCarousel } from '../../../lib/motion';
@@ -425,8 +424,6 @@ export function InicioTab({
   onResumeDraft,
   onDiscardDraft,
 }: InicioTabProps) {
-  const [weekObjectiveFilter, setWeekObjectiveFilter] = useState<string>('all');
-
   // Unified Objective Action Overlays
   const [editObjectiveTarget, setEditObjectiveTarget] = useState<Objective | null>(null);
   const [pauseObjectiveTarget, setPauseObjectiveTarget] = useState<Objective | null>(null);
@@ -459,15 +456,6 @@ export function InicioTab({
     [selectedDate]
   );
 
-  // Reset objective filter if deleted or unlinked tasks emptied
-  useEffect(() => {
-    if (weekObjectiveFilter === 'all') return;
-    if (weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) return;
-    if (!visibleObjectives.some(o => o.id === weekObjectiveFilter)) {
-      setWeekObjectiveFilter('all');
-    }
-  }, [weekObjectiveFilter, visibleObjectives]);
-
   // 1. CENTRALIZED "HOY" AGENDA (ordered by scheduled_time, strictly separated from undated tasks)
   const dayAgenda = useMemo(
     () =>
@@ -478,20 +466,11 @@ export function InicioTab({
         activityLogs,
         tasks,
         todayDateStr: todayStr,
-        objectiveFilterId: weekObjectiveFilter === 'all' ? null : weekObjectiveFilter,
       }),
-    [
-      selectedDate,
-      visibleObjectives,
-      challenges,
-      activityLogs,
-      tasks,
-      todayStr,
-      weekObjectiveFilter,
-    ]
+    [selectedDate, visibleObjectives, challenges, activityLogs, tasks, todayStr]
   );
 
-  // 2. CENTRALIZED "ESTA SEMANA" CONSOLIDATED CALENDAR & REAL VS. PLANNED METRICS
+  // 2. CENTRALIZED WEEKLY REPORT
   const weeklyReport = useMemo(
     () =>
       computeWeeklyExecutionReport({
@@ -502,7 +481,6 @@ export function InicioTab({
         tasks,
         customCategories,
         todayDateStr: todayStr,
-        objectiveFilterId: weekObjectiveFilter === 'all' ? null : weekObjectiveFilter,
       }),
     [
       selectedDate,
@@ -512,7 +490,6 @@ export function InicioTab({
       tasks,
       customCategories,
       todayStr,
-      weekObjectiveFilter,
     ]
   );
 
@@ -842,58 +819,6 @@ export function InicioTab({
           </div>
         </div>
 
-        {/* Objective Filter Strip */}
-        {(visibleObjectives.filter(o => o.status === 'active').length > 1 ||
-          weeklyReport.unlinkedActiveCount > 0 ||
-          weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
-          <div className="week-obj-filter-strip" role="tablist" aria-label="Filtrar por objetivo">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={weekObjectiveFilter === 'all'}
-              className={`week-obj-filter-pill ${weekObjectiveFilter === 'all' ? 'is-active' : ''}`}
-              onClick={() => setWeekObjectiveFilter('all')}
-            >
-              Todos
-            </button>
-            {visibleObjectives
-              .filter(o => o.status === 'active')
-              .map(obj => {
-                const linked = challenges.filter(c => c.objective_id === obj.id);
-                const label = resolveObjectiveDisplayTitle(obj, linked[0]);
-                return (
-                  <button
-                    key={obj.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={weekObjectiveFilter === obj.id}
-                    className={`week-obj-filter-pill ${
-                      weekObjectiveFilter === obj.id ? 'is-active' : ''
-                    }`}
-                    onClick={() => setWeekObjectiveFilter(obj.id)}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-
-            {(weeklyReport.unlinkedActiveCount > 0 ||
-              weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
-              <button
-                type="button"
-                role="tab"
-                aria-selected={weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER}
-                className={`week-obj-filter-pill ${
-                  weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER ? 'is-active' : ''
-                }`}
-                onClick={() => setWeekObjectiveFilter(UNLINKED_OBJECTIVE_FILTER)}
-              >
-                Tareas ({weeklyReport.unlinkedActiveCount})
-              </button>
-            )}
-          </div>
-        )}
-
         {/* Unified Objective Cards: Day's Actions + Linked Tasks (clean, zero redundant badges) */}
         {(() => {
           const renderAgendaItemRow = (item: (typeof dayAgenda.items)[number]) => {
@@ -1106,9 +1031,7 @@ export function InicioTab({
           const unlinkedUndatedToRender = isToday ? weeklyReport.unlinkedUndatedTasks : [];
 
           const showUnlinkedCard =
-            unlinkedDatedDayItems.length > 0 ||
-            unlinkedUndatedToRender.length > 0 ||
-            weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER;
+            unlinkedDatedDayItems.length > 0 || unlinkedUndatedToRender.length > 0;
 
           const hasAnyScheduledActionOnDay =
             dayAgenda.items.some(i => i.status !== 'rescheduled') ||
@@ -1235,12 +1158,7 @@ export function InicioTab({
             {onQuickCreateTask && onOpenTaskCreator && (
               <>
                 <div className="week-unified-quick-task__head">
-                  <span className="week-unified-quick-task__label">
-                    {weekObjectiveFilter !== 'all' &&
-                    weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
-                      ? 'Agregar tarea a este objetivo'
-                      : 'Agregar tarea rápida'}
-                  </span>
+                  <span className="week-unified-quick-task__label">Agregar tarea rápida</span>
                   <button
                     type="button"
                     className="hoy-add-dated-task-btn"
@@ -1253,37 +1171,11 @@ export function InicioTab({
                 </div>
                 <TaskQuickAddBar
                   idPrefix="inicio"
-                  placeholder={
-                    weekObjectiveFilter !== 'all' &&
-                    weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
-                      ? 'Nueva tarea para este objetivo...'
-                      : 'Agregar tarea rápida...'
+                  placeholder="Agregar tarea rápida..."
+                  onQuickCreate={title => onQuickCreateTask(title, null, null)}
+                  onOpenFullModal={draftTitle =>
+                    onOpenTaskCreator({ mode: 'free', initialTitle: draftTitle })
                   }
-                  onQuickCreate={title => {
-                    const activeObj =
-                      weekObjectiveFilter !== 'all' &&
-                      weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
-                        ? visibleObjectives.find(o => o.id === weekObjectiveFilter)
-                        : undefined;
-                    return onQuickCreateTask(title, activeObj?.id ?? null, activeObj?.area ?? null);
-                  }}
-                  onOpenFullModal={draftTitle => {
-                    const activeObj =
-                      weekObjectiveFilter !== 'all' &&
-                      weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
-                        ? visibleObjectives.find(o => o.id === weekObjectiveFilter)
-                        : undefined;
-                    onOpenTaskCreator(
-                      activeObj
-                        ? {
-                            mode: 'objective',
-                            objectiveId: activeObj.id,
-                            initialArea: activeObj.area,
-                            initialTitle: draftTitle,
-                          }
-                        : { mode: 'free', initialTitle: draftTitle }
-                    );
-                  }}
                 />
               </>
             )}
