@@ -887,7 +887,6 @@
   font-size: 13px;
 }
 
-.app-container[data-layout="desktop"] .fig-area-carousel-controls,
 .app-container[data-layout="desktop"] .fig-area-carousel-markers {
   display: none;
 }

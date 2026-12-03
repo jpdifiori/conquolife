@@ -6,6 +6,11 @@
   cursor: pointer;
 }
 
+.splash-scene-svg {
+  display: block;
+  user-select: none;
+}
+
 .splash-login-pill {
   position: absolute;
   top: calc(18px + var(--sat));

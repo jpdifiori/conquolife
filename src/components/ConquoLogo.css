@@ -1,0 +1,452 @@
+/* ==========================================================================
+   CONQUO OFFICIAL LOGO — Expressive Eye Choreography (`eyeAnimation="vivid"`)
+   Centralized motion module reused by SplashScreen and any animated brand surface.
+   ========================================================================== */
+
+.conquo-logo--vivid {
+  overflow: visible;
+}
+
+.conquo-logo__vivid-stage,
+.conquo-logo__pupil-twin,
+.conquo-logo__pupil-target,
+.conquo-logo__glint,
+.conquo-logo__lid-top,
+.conquo-logo__lid-bot,
+.conquo-logo__lid-target-top,
+.conquo-logo__lid-target-bot,
+.conquo-logo__blink-arc-twin,
+.conquo-logo__blink-arc-target,
+.conquo-logo__burst {
+  transform-box: fill-box;
+  transform-origin: center;
+  translate: 0px 0px;
+  scale: 1;
+}
+
+/* Base static resting states (also used when prefers-reduced-motion: reduce) */
+.conquo-logo__pupil-twin {
+  translate: 15.6px 0px;
+}
+
+.conquo-logo__pupil-target {
+  translate: 0px 0px;
+}
+
+.conquo-logo__glint {
+  opacity: 0;
+}
+
+.conquo-logo__lid-top,
+.conquo-logo__lid-target-top {
+  translate: 0px -46px;
+}
+
+.conquo-logo__lid-bot,
+.conquo-logo__lid-target-bot {
+  translate: 0px 46px;
+}
+
+.conquo-logo__blink-arc-twin,
+.conquo-logo__blink-arc-target {
+  opacity: 0;
+}
+
+.conquo-logo__burst {
+  opacity: 0;
+  scale: 0.45;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .conquo-logo--vivid .conquo-logo__vivid-stage {
+    animation: conquo-wordmark-pulse 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__pupil-twin {
+    animation: conquo-twin-eyes-gaze 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__pupil-target {
+    animation: conquo-target-eye-gaze 2.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__glint {
+    animation: conquo-eye-glint 2.8s ease-out infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__lid-top {
+    animation: conquo-lid-top-blink 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__lid-bot {
+    animation: conquo-lid-bot-blink 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__lid-target-top {
+    animation: conquo-lid-target-top-blink 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__lid-target-bot {
+    animation: conquo-lid-target-bot-blink 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__blink-arc-twin {
+    animation: conquo-blink-arc-twin 2.8s ease-out infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__blink-arc-target {
+    animation: conquo-blink-arc-target 2.8s ease-out infinite;
+  }
+
+  .conquo-logo--vivid .conquo-logo__burst {
+    animation: conquo-target-burst 2.8s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  }
+}
+
+/* Energetic micro-spring when waking up & locking onto "El Objetivo" */
+@keyframes conquo-wordmark-pulse {
+  0%,
+  100% {
+    scale: 1;
+  }
+  6% {
+    scale: 1.032;
+  }
+  13% {
+    scale: 1;
+  }
+  39% {
+    scale: 1;
+  }
+  44% {
+    scale: 1.045;
+  }
+  53% {
+    scale: 1;
+  }
+}
+
+/* Twin Lavender Eyes ("o" & "q"):
+   Snappy high-amplitude saccades across the full socket */
+@keyframes conquo-twin-eyes-gaze {
+  0% {
+    translate: 15.6px 0px;
+    scale: 1;
+  }
+  8% {
+    translate: 15.6px 0px;
+    scale: 0.94;
+  }
+  13%,
+  23% {
+    translate: -22px 1px;
+    scale: 0.9;
+  }
+  28%,
+  35% {
+    translate: -13px -15px;
+    scale: 0.88;
+  }
+  40%,
+  53% {
+    translate: 22px -1px;
+    scale: 0.92;
+  }
+  59%,
+  82% {
+    translate: 0px 1px;
+    scale: 0.84;
+  }
+  90%,
+  100% {
+    translate: 15.6px 0px;
+    scale: 1;
+  }
+}
+
+/* Final Electric Lime Eye ("o" — El Objetivo):
+   Tracks the curious glance, dilates on focus, winks, then stares straight at user */
+@keyframes conquo-target-eye-gaze {
+  0% {
+    translate: 0px 0px;
+    scale: 1;
+  }
+  13%,
+  23% {
+    translate: -15px 1px;
+    scale: 0.92;
+  }
+  28%,
+  35% {
+    translate: -9px -12px;
+    scale: 0.9;
+  }
+  40% {
+    translate: 0px 0px;
+    scale: 0.64;
+  }
+  44% {
+    translate: 0px 0px;
+    scale: 1.2;
+  }
+  53% {
+    translate: 0px 0px;
+    scale: 0.96;
+  }
+  59%,
+  82% {
+    translate: 0px 1px;
+    scale: 0.92;
+  }
+  90%,
+  100% {
+    translate: 0px 0px;
+    scale: 1;
+  }
+}
+
+/* Crisp white catchlights sparkle during target lock & front-facing gaze */
+@keyframes conquo-eye-glint {
+  0%,
+  37% {
+    opacity: 0;
+    scale: 0.5;
+  }
+  42%,
+  82% {
+    opacity: 1;
+    scale: 1;
+  }
+  89%,
+  100% {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+/* Twin Lavender Eyelids: Wake-Up Blink (3.5%) + Playful Double-Blink (64% & 73%) */
+@keyframes conquo-lid-top-blink {
+  0% {
+    translate: 0px -46px;
+  }
+  3.5% {
+    translate: 0px 0px;
+  }
+  8%,
+  60.5% {
+    translate: 0px -46px;
+  }
+  64% {
+    translate: 0px 0px;
+  }
+  68% {
+    translate: 0px -46px;
+  }
+  72.5% {
+    translate: 0px 0px;
+  }
+  77%,
+  100% {
+    translate: 0px -46px;
+  }
+}
+
+@keyframes conquo-lid-bot-blink {
+  0% {
+    translate: 0px 46px;
+  }
+  3.5% {
+    translate: 0px 0px;
+  }
+  8%,
+  60.5% {
+    translate: 0px 46px;
+  }
+  64% {
+    translate: 0px 0px;
+  }
+  68% {
+    translate: 0px 46px;
+  }
+  72.5% {
+    translate: 0px 0px;
+  }
+  77%,
+  100% {
+    translate: 0px 46px;
+  }
+}
+
+/* Target Lime Eyelids: Wake-Up Blink (3.5%) + Cheeky Target Wink (47%) + Double-Blink (64% & 73%) */
+@keyframes conquo-lid-target-top-blink {
+  0% {
+    translate: 0px -46px;
+  }
+  3.5% {
+    translate: 0px 0px;
+  }
+  8%,
+  44% {
+    translate: 0px -46px;
+  }
+  47%,
+  50.5% {
+    translate: 0px 0px;
+  }
+  54%,
+  60.5% {
+    translate: 0px -46px;
+  }
+  64% {
+    translate: 0px 0px;
+  }
+  68% {
+    translate: 0px -46px;
+  }
+  72.5% {
+    translate: 0px 0px;
+  }
+  77%,
+  100% {
+    translate: 0px -46px;
+  }
+}
+
+@keyframes conquo-lid-target-bot-blink {
+  0% {
+    translate: 0px 46px;
+  }
+  3.5% {
+    translate: 0px 0px;
+  }
+  8%,
+  44% {
+    translate: 0px 46px;
+  }
+  47%,
+  50.5% {
+    translate: 0px 0px;
+  }
+  54%,
+  60.5% {
+    translate: 0px 46px;
+  }
+  64% {
+    translate: 0px 0px;
+  }
+  68% {
+    translate: 0px 46px;
+  }
+  72.5% {
+    translate: 0px 0px;
+  }
+  77%,
+  100% {
+    translate: 0px 46px;
+  }
+}
+
+/* Bright Lavender & Electric Lime closed-eye smile arcs (`◡`) make every blink/wink pop! */
+@keyframes conquo-blink-arc-twin {
+  0%,
+  1.5% {
+    opacity: 0;
+  }
+  3%,
+  5.5% {
+    opacity: 1;
+  }
+  7.5%,
+  62% {
+    opacity: 0;
+  }
+  63.5%,
+  65.5% {
+    opacity: 1;
+  }
+  67.5%,
+  70.5% {
+    opacity: 0;
+  }
+  72%,
+  74.5% {
+    opacity: 1;
+  }
+  76.5%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes conquo-blink-arc-target {
+  0%,
+  1.5% {
+    opacity: 0;
+  }
+  3%,
+  5.5% {
+    opacity: 1;
+  }
+  7.5%,
+  45% {
+    opacity: 0;
+  }
+  46.5%,
+  51% {
+    opacity: 1;
+  }
+  53%,
+  62% {
+    opacity: 0;
+  }
+  63.5%,
+  65.5% {
+    opacity: 1;
+  }
+  67.5%,
+  70.5% {
+    opacity: 0;
+  }
+  72%,
+  74.5% {
+    opacity: 1;
+  }
+  76.5%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Brand-Manual Doodle Burst Sparks when eyes lock onto & wink at "El Objetivo" */
+@keyframes conquo-target-burst {
+  0%,
+  40% {
+    opacity: 0;
+    scale: 0.4;
+  }
+  44%,
+  53% {
+    opacity: 1;
+    scale: 1.12;
+  }
+  58%,
+  100% {
+    opacity: 0;
+    scale: 0.72;
+  }
+}
+
+/* Fallback for older engines without individual CSS transform properties */
+@supports not (translate: 0px) {
+  .conquo-logo__pupil-twin {
+    transform: translate(15.6px, 0px);
+  }
+  .conquo-logo__lid-top,
+  .conquo-logo__lid-target-top {
+    transform: translate(0px, -46px);
+  }
+  .conquo-logo__lid-bot,
+  .conquo-logo__lid-target-bot {
+    transform: translate(0px, 46px);
+  }
+}

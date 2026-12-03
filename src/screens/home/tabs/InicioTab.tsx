@@ -269,31 +269,11 @@ function AreaCategoryCarousel({
       </div>
 
       <div className="fig-area-carousel-stage">
-        <div className="fig-area-carousel-controls">
-          <button
-            type="button"
-            id="btn-area-prev"
-            className="fig-area-carousel-nav fig-area-carousel-nav--prev"
-            onClick={() => carousel.stepSlide(-1, setActiveIndex)}
-            aria-label="Categoría anterior"
-          >
-            <Icon name="arrow-left" size={18} />
-          </button>
-          <button
-            type="button"
-            id="btn-area-next"
-            className="fig-area-carousel-nav fig-area-carousel-nav--next"
-            onClick={() => carousel.stepSlide(1, setActiveIndex)}
-            aria-label="Siguiente categoría"
-          >
-            <Icon name="arrow-right" size={18} />
-          </button>
-        </div>
-
         <div
           ref={carousel.trackRef}
           className="fig-area-carousel"
           id="inicio-area-carousel"
+          tabIndex={0}
           role="group"
           aria-label="Categorías Conquo"
           onPointerDown={carousel.dragHandlers.onPointerDown}

@@ -5,7 +5,7 @@ import { LandingScreen } from './screens/landing/LandingScreen';
 import { LoginScreen } from './screens/login/LoginScreen';
 import { DesktopAuthShowcase } from './components/DesktopAuthShowcase';
 import { identifyClientDevice, isRunningStandalone } from './lib/pwa-install';
-import { useDesktopLayout } from './lib/viewport';
+import { isMobileOrTouchDevice, useDesktopLayout } from './lib/viewport';
 import { supabase } from './lib/supabase';
 import { runDirectionalViewTransition, type NavDirection } from './lib/motion';
 import {
@@ -130,8 +130,21 @@ function getExplicitScreenParam(): Screen | null {
   return new URLSearchParams(window.location.search).get('screen') as Screen | null;
 }
 
+const MOBILE_SPLASH_MIN_SHOWCASE_MS = 2350;
+
+function hasStoredConquoSessionHint(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean(window.localStorage.getItem('conquo_obj_auth'));
+  } catch {
+    return false;
+  }
+}
+
 function getDefaultEntryScreen(): Screen {
-  return isRunningStandalone() ? 'splash' : 'landing';
+  if (isRunningStandalone()) return 'splash';
+  if (isMobileOrTouchDevice() && hasStoredConquoSessionHint()) return 'splash';
+  return 'landing';
 }
 
 export function App() {
@@ -170,6 +183,11 @@ export function App() {
   useEffect(() => {
     let mounted = true;
     const explicitParam = getExplicitScreenParam();
+    const bootStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const startedOnSplash = (explicitParam || getDefaultEntryScreen()) === 'splash';
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
     (async () => {
       const oauthRes = await consumeGoogleOAuthCallbackIfPresent();
@@ -241,8 +259,19 @@ export function App() {
           return;
         }
 
-        const synced = await syncConquoUser(session.user);
+        const [synced] = await Promise.all([
+          syncConquoUser(session.user),
+          !explicitParam ? import('./screens/home/HomeScreen').catch(() => null) : Promise.resolve(null),
+        ]);
         if (mounted && synced) {
+          if (startedOnSplash && !explicitParam && !prefersReducedMotion) {
+            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            const remainingMs = MOBILE_SPLASH_MIN_SHOWCASE_MS - (now - bootStartedAt);
+            if (remainingMs > 0) {
+              await new Promise<void>(resolve => window.setTimeout(resolve, remainingMs));
+            }
+          }
+          if (!mounted) return;
           setConquoUser(synced);
           if (!explicitParam) {
             setScreen('home');
@@ -405,7 +434,9 @@ function AppStageShell({
         data-os={device.os}
       >
         <div className="app-screen-stage">
-          <SplashScreen onNext={() => {}} />
+          <Suspense fallback={<SplashScreen onNext={() => {}} />}>
+            <SplashScreen onNext={() => {}} />
+          </Suspense>
         </div>
       </div>
     );

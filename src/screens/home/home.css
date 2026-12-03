@@ -4813,44 +4813,7 @@ button.fig-act-week-check-col {
   width: 100%;
 }
 
-.fig-area-carousel-controls {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 8px;
-}
-
-.fig-area-carousel-nav {
-  pointer-events: auto;
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 1.5px solid #8D6BCA;
-  background: rgba(255, 255, 255, 0.94);
-  color: #1A1A1A;
-  box-shadow: 0 4px 12px rgba(26, 26, 26, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background 0.16s ease, scale 0.15s ease, box-shadow 0.16s ease;
-}
-
-.fig-area-carousel-nav:hover {
-  background: #F6F0FF;
-  box-shadow: 0 6px 14px rgba(150, 100, 244, 0.16);
-}
-
-.fig-area-carousel-nav:active {
-  scale: 0.92;
-}
-
-.fig-area-carousel-nav:focus-visible,
+.fig-area-carousel:focus-visible,
 .fig-area-carousel-marker:focus-visible,
 .area-card__circle-btn:focus-visible,
 .fig-day-card:focus-visible {
@@ -4867,7 +4830,7 @@ button.fig-act-week-check-col {
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   touch-action: manipulation;
-  padding: 12px 48px 18px;
+  padding: 12px max(20px, calc(50% - 148px)) 18px;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   cursor: grab;
