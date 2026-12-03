@@ -630,11 +630,11 @@ export function InicioTab({
   const ringsCardSection = (
     <section className="fig-rings-card" id="inicio-rings-card">
       <div className="inicio-gamification-head">
-        <h3 className="fig-rings-card__title">Constancia y gamificación</h3>
+        <h3 className="fig-rings-card__title">Así vienen tus desafíos hasta hoy</h3>
         {gamification && levelInfo && (
           <span className="inicio-gamification-pill">
-            Nv. {levelInfo.currentLevel.level} {levelInfo.currentLevel.name} · {gamification.xp} XP · 🔥{' '}
-            {gamification.current_streak}d
+            Nv. {levelInfo.currentLevel.level} · {gamification.xp} XP
+            {gamification.current_streak > 0 ? ` · 🔥 ${gamification.current_streak}d` : ''}
           </span>
         )}
       </div>
@@ -780,14 +780,17 @@ export function InicioTab({
           ==================================================================== */}
       <section className="hoy-agenda-card hoy-agenda-card--unified" id="inicio-hoy-section">
         <div className="hoy-agenda-card__head">
-          <div>
-            <span className="hoy-agenda-card__eyebrow">
-              {isToday ? 'HOY' : selectedShortLabel.toUpperCase()}
-            </span>
-            <h2 className="hoy-agenda-card__title">
-              {isToday ? '¿Qué te toca hoy?' : `Acciones del ${selectedShortLabel}`}
-            </h2>
-          </div>
+          <h2 className="inicio-loaded__heading inicio-loaded__heading--flush">
+            {isToday ? (
+              <>
+                <strong>Tus acciones</strong> de hoy
+              </>
+            ) : (
+              <>
+                <strong>Acciones</strong> del {selectedShortLabel}
+              </>
+            )}
+          </h2>
 
           <div className="hoy-agenda-card__head-right">
             {!isToday && onSelectDate && (
@@ -802,8 +805,7 @@ export function InicioTab({
             )}
             {dayAgenda.items.length > 0 && (
               <span className="hoy-counter-chip">
-                {completedTodayCount} hecha{completedTodayCount === 1 ? '' : 's'} ·{' '}
-                {pendingTodayCount} pendiente{pendingTodayCount === 1 ? '' : 's'}
+                {completedTodayCount}/{completedTodayCount + pendingTodayCount} listas
               </span>
             )}
             {onOpenTasksTab && tasks.length > 0 && (
@@ -1054,12 +1056,29 @@ export function InicioTab({
                 </div>
               )}
 
-              {unifiedObjectiveCards.map(({ summary, dayItems, tasksToShow }) => (
+              {unifiedObjectiveCards.map(({ summary, dayItems, tasksToShow }) => {
+                const customCat = customCategories.find(c => c.slug === summary.objective.area);
+                const areaDotColor =
+                  customCat?.color ||
+                  (summary.objective.area === 'bienestar'
+                    ? 'var(--sky-ripple, #73BEFF)'
+                    : summary.objective.area === 'relaciones'
+                      ? 'var(--orange-pulse, #FFB273)'
+                      : summary.objective.area === 'finanzas'
+                        ? 'var(--coral-kick, #FF7973)'
+                        : 'var(--lavender-flow, #D2B3FF)');
+
+                return (
                 <div key={summary.objective.id} className="week-obj-metric-card">
                   <div className="week-obj-metric-card__top">
                     <div className="week-obj-metric-card__titles">
                       <span className="week-obj-metric-card__badge">
-                        OBJETIVO · {summary.areaLabel.toUpperCase()}
+                        <span
+                          className="week-obj-metric-card__dot"
+                          style={{ backgroundColor: areaDotColor }}
+                          aria-hidden="true"
+                        />
+                        {summary.areaLabel}
                       </span>
                       <h3 className="week-obj-metric-card__name">{summary.objectiveTitle}</h3>
                     </div>
@@ -1105,7 +1124,8 @@ export function InicioTab({
                     </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
 
               {showUnlinkedCard && (
                 <div
@@ -1192,7 +1212,7 @@ export function InicioTab({
         <section className="inicio-objectives-section" id="inicio-objectives-section">
           <div className="inicio-objectives-header">
             <h3 className="inicio-loaded__heading inicio-loaded__heading--flush">
-              <strong>Tus objetivos</strong> (Destinos)
+              <strong>Tus objetivos</strong>
             </h3>
             {onOpenObjectivesTab && (
               <button
@@ -1237,9 +1257,6 @@ export function InicioTab({
                 >
                   <div className="fig-challenge-card__top">
                     <div className="fig-challenge-card__top-info">
-                      <span className="entity-level-badge entity-level-badge--objective">
-                        DESTINO · OBJETIVO
-                      </span>
                       <h4 className="fig-challenge-card__title">{objTitle}</h4>
                       <p className="fig-challenge-card__sub">
                         {isPaused && obj.pause_start

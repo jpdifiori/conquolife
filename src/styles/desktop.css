@@ -1062,10 +1062,24 @@
   width: 100%;
 }
 
-.app-container[data-layout="desktop"] .hoy-agenda-card,
+.app-container[data-layout="desktop"] .hoy-agenda-card:not(.hoy-agenda-card--unified),
 .app-container[data-layout="desktop"] .week-exec-card,
+.app-container[data-layout="desktop"] .week-obj-metric-card,
 .app-container[data-layout="desktop"] .inicio-resources-card {
   padding: 22px 24px;
+  border-radius: 26px;
+}
+
+.app-container[data-layout="desktop"] .hoy-agenda-card--unified {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.app-container[data-layout="desktop"] .week-unified-quick-task {
+  padding: 18px 24px;
   border-radius: 26px;
 }
 
