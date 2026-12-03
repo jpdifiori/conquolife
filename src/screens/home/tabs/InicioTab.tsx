@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { buildAllAreas, type Area } from '../../../data/areas';
 import { Icon } from '../../../components/Icon';
 import type { ExecutionSheetInitialTab } from '../../../components/ActionExecutionSheet';
@@ -460,36 +460,12 @@ export function InicioTab({
     [selectedDate]
   );
 
-  // Day filter inside "Esta semana": null = full week summary; YYYY-MM-DD = filter strictly by that date
-  const [weekDayFilter, setWeekDayFilter] = useState<string | null>(() =>
-    selectedDate !== todayStr ? selectedDate : null
-  );
-  const prevSelectedDateRef = useRef<string>(selectedDate);
+  // Driven by the single minimalist top WeekCalendar: by default shows what applies to `selectedDate`
+  const [showFullWeek, setShowFullWeek] = useState<boolean>(false);
 
   useEffect(() => {
-    if (prevSelectedDateRef.current !== selectedDate) {
-      prevSelectedDateRef.current = selectedDate;
-      setWeekDayFilter(selectedDate);
-    }
+    setShowFullWeek(false);
   }, [selectedDate]);
-
-  const handleWeekStripDayClick = (dateStr: string) => {
-    if (weekDayFilter === dateStr) {
-      prevSelectedDateRef.current = todayStr;
-      setWeekDayFilter(null);
-      onSelectDate?.(todayStr);
-      return;
-    }
-    prevSelectedDateRef.current = dateStr;
-    setWeekDayFilter(dateStr);
-    onSelectDate?.(dateStr);
-  };
-
-  const handleClearWeekDayFilter = () => {
-    prevSelectedDateRef.current = todayStr;
-    setWeekDayFilter(null);
-    onSelectDate?.(todayStr);
-  };
 
   // Reset objective filter if deleted or unlinked tasks emptied
   useEffect(() => {
@@ -845,7 +821,7 @@ export function InicioTab({
                 type="button"
                 className="hoy-jump-today-btn"
                 id="btn-jump-back-today"
-                onClick={handleClearWeekDayFilter}
+                onClick={() => onSelectDate(todayStr)}
               >
                 Ir a Hoy
               </button>
@@ -1193,72 +1169,10 @@ export function InicioTab({
           </div>
         )}
 
-        {/* Compact 7-day consolidated calendar (pressing a day filters the list below by that date) */}
-        <div className="week-compact-grid" id="inicio-consolidated-week-strip">
-          {weeklyReport.days.map(day => {
-            const isSelected = weekDayFilter === day.slot.dateStr;
-            const isDayToday = day.slot.dateStr === todayStr;
-
-            return (
-              <button
-                key={day.slot.dateStr}
-                type="button"
-                className={`week-compact-day ${isSelected ? 'is-selected' : ''} ${
-                  isDayToday ? 'is-today' : ''
-                }`}
-                onClick={() => handleWeekStripDayClick(day.slot.dateStr)}
-                aria-pressed={isSelected}
-                title={
-                  isSelected
-                    ? `Quitar filtro del ${day.slot.fullLabel}`
-                    : `Filtrar acciones del ${day.slot.fullLabel}`
-                }
-              >
-                <span className="week-compact-day__name">{day.slot.shortLabel}</span>
-                <strong className="week-compact-day__num">{day.slot.number}</strong>
-
-                <div className="week-compact-day__badges">
-                  {day.completedCount > 0 && (
-                    <span className="wday-mini wday-mini--done" title="Hechas">
-                      ✓{day.completedCount}
-                    </span>
-                  )}
-                  {day.scheduledPendingCount > 0 && (
-                    <span className="wday-mini wday-mini--sched" title="Programadas">
-                      ○{day.scheduledPendingCount}
-                    </span>
-                  )}
-                  {day.rescheduledOutCount > 0 &&
-                    day.completedCount === 0 &&
-                    day.scheduledPendingCount === 0 && (
-                      <span className="wday-mini wday-mini--moved" title="Reprogramada">
-                        ↪
-                      </span>
-                    )}
-                  {day.skippedCount > 0 &&
-                    day.completedCount === 0 &&
-                    day.scheduledPendingCount === 0 && (
-                      <span className="wday-mini wday-mini--skip" title="Omitida">
-                        —
-                      </span>
-                    )}
-                  {day.isPlannedRestDay &&
-                    day.rescheduledOutCount === 0 &&
-                    day.skippedCount === 0 && (
-                      <span className="wday-mini wday-mini--rest" title="Descanso planificado">
-                        Desc.
-                      </span>
-                    )}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Real vs. Planned Metrics per Objective + Day-filtered or Full-week view */}
+        {/* Driven by the single minimalist top WeekCalendar (`selectedDate`), with optional 1-tap full-week toggle */}
         {(() => {
-          const activeDaySummary = weekDayFilter
-            ? weeklyReport.days.find(d => d.slot.dateStr === weekDayFilter) || null
+          const activeDaySummary = !showFullWeek
+            ? weeklyReport.days.find(d => d.slot.dateStr === selectedDate) || null
             : null;
           const activeDayItems = activeDaySummary
             ? activeDaySummary.agenda.items.filter(i => i.status !== 'rescheduled')
@@ -1269,7 +1183,6 @@ export function InicioTab({
               if (!activeDaySummary) {
                 return {
                   summary,
-                  dayItems: [] as typeof activeDayItems,
                   metricsToShow: summary.metrics,
                   tasksToShow: summary.undatedTasks,
                 };
@@ -1292,51 +1205,54 @@ export function InicioTab({
               const metricsToShow =
                 activeMetricKeys.size > 0
                   ? summary.metrics.filter(m => activeMetricKeys.has(m.metricKey))
-                  : [];
+                  : summary.metrics;
 
               return {
                 summary,
-                dayItems: objDayItems,
                 metricsToShow,
-                tasksToShow: [] as ConquoTask[],
+                tasksToShow: isToday ? summary.undatedTasks : [],
               };
             })
             .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-          const unlinkedDatedTasksForDay = activeDaySummary
-            ? activeDayItems
-                .filter(item => item.kind === 'task' && !item.objective)
-                .map(item => (item as Extract<(typeof activeDayItems)[number], { kind: 'task' }>).task)
-            : [];
+          const hasHiddenWeekObjectives =
+            !showFullWeek && weeklyReport.byObjective.length > filteredObjectiveCards.length;
 
-          const unlinkedTasksToRender = activeDaySummary
-            ? unlinkedDatedTasksForDay
-            : weeklyReport.unlinkedUndatedTasks;
+          const unlinkedTasksToRender =
+            showFullWeek || isToday ? weeklyReport.unlinkedUndatedTasks : [];
 
-          const showUnlinkedCard = activeDaySummary
-            ? unlinkedTasksToRender.length > 0
-            : unlinkedTasksToRender.length > 0 || weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER;
+          const showUnlinkedCard =
+            unlinkedTasksToRender.length > 0 || weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER;
 
           return (
             <>
-              {activeDaySummary && (
+              {(hasHiddenWeekObjectives || showFullWeek) && (
                 <div className="week-day-filter-bar" id="week-day-filter-bar">
                   <span className="week-day-filter-bar__text">
-                    Filtrando por <strong>{activeDaySummary.slot.fullLabel}</strong>
+                    {showFullWeek ? (
+                      <>Mostrando <strong>toda la semana</strong></>
+                    ) : (
+                      <>
+                        Mostrando lo que aplica a{' '}
+                        <strong>{isToday ? 'Hoy' : selectedShortLabel}</strong>
+                      </>
+                    )}
                   </span>
                   <button
                     type="button"
-                    id="btn-clear-week-day-filter"
+                    id="btn-toggle-full-week"
                     className="week-day-filter-bar__clear"
-                    onClick={handleClearWeekDayFilter}
+                    onClick={() => setShowFullWeek(prev => !prev)}
                   >
-                    Ver toda la semana ✕
+                    {showFullWeek
+                      ? `Filtrar por ${isToday ? 'Hoy' : selectedShortLabel}`
+                      : `Ver toda la semana (${weeklyReport.byObjective.length})`}
                   </button>
                 </div>
               )}
 
               <div className="week-metrics-by-objective" id="inicio-weekly-metrics">
-                {filteredObjectiveCards.map(({ summary, dayItems, metricsToShow, tasksToShow }) => (
+                {filteredObjectiveCards.map(({ summary, metricsToShow, tasksToShow }) => (
                   <div key={summary.objective.id} className="week-obj-metric-card">
                     <div className="week-obj-metric-card__top">
                       <div className="week-obj-metric-card__titles">
@@ -1366,67 +1282,6 @@ export function InicioTab({
                             {m.formattedSummary}
                           </span>
                         ))}
-                      </div>
-                    )}
-
-                    {dayItems.length > 0 && (
-                      <div className="week-day-filtered-items">
-                        {dayItems.map(item => {
-                          const statusPres = getOccurrenceStatusPresentation(item.status);
-                          if (item.kind === 'session') {
-                            const unit = item.quantityUnit || item.discipline.quantityUnit;
-                            const qtyText =
-                              item.status === 'completed' && item.actualQuantity != null
-                                ? `${formatMetricNumber(item.actualQuantity)} ${unit || ''} reales`.trim()
-                                : item.plannedQuantity != null
-                                  ? `${formatMetricNumber(item.plannedQuantity)} ${unit || ''}`.trim()
-                                  : null;
-
-                            return (
-                              <div key={item.key} className="week-day-filtered-row">
-                                <div className="week-day-filtered-row__info">
-                                  <div className="week-day-filtered-row__tags">
-                                    <span
-                                      className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
-                                    >
-                                      <span aria-hidden="true">{statusPres.shortSymbol}</span>
-                                      <span>{statusPres.label}</span>
-                                    </span>
-                                    {item.scheduledTime && (
-                                      <span className="hoy-row__time">{item.scheduledTime} h</span>
-                                    )}
-                                    {qtyText && <span className="hoy-row__qty">{qtyText}</span>}
-                                  </div>
-                                  <strong className="week-day-filtered-row__title">
-                                    {item.activity.title}
-                                  </strong>
-                                </div>
-
-                                <button
-                                  type="button"
-                                  className="hoy-action-btn hoy-action-btn--primary"
-                                  onClick={() => onOpenActionExecution?.(item, 'log')}
-                                >
-                                  {item.status === 'completed' ? 'Editar' : 'Registrar'}
-                                </button>
-                              </div>
-                            );
-                          }
-
-                          return (
-                            <TaskCardItem
-                              key={item.key}
-                              task={item.task}
-                              objectives={visibleObjectives}
-                              challenges={challenges}
-                              customCategories={customCategories}
-                              onToggleComplete={t => onToggleTask?.(t)}
-                              onEdit={t => onEditTask?.(t)}
-                              onPauseOrResume={t => onPauseOrResumeTask?.(t)}
-                              onDelete={t => onDeleteTask?.(t)}
-                            />
-                          );
-                        })}
                       </div>
                     )}
 
@@ -1497,19 +1352,21 @@ export function InicioTab({
 
                 {activeDaySummary &&
                   filteredObjectiveCards.length === 0 &&
-                  unlinkedTasksToRender.length === 0 && (
+                  !showUnlinkedCard && (
                     <div className="week-day-filter-empty" id="week-day-filter-empty">
                       <span>
-                        🌿 El <strong>{activeDaySummary.slot.fullLabel}</strong> no tiene sesiones ni
-                        acciones programadas para este filtro.
+                        🌿 No hay bloques con sesiones programadas para{' '}
+                        <strong>{isToday ? 'hoy' : activeDaySummary.slot.fullLabel}</strong>.
                       </span>
-                      <button
-                        type="button"
-                        className="week-day-filter-bar__clear"
-                        onClick={handleClearWeekDayFilter}
-                      >
-                        Ver toda la semana
-                      </button>
+                      {weeklyReport.byObjective.length > 0 && (
+                        <button
+                          type="button"
+                          className="week-day-filter-bar__clear"
+                          onClick={() => setShowFullWeek(true)}
+                        >
+                          Ver toda la semana ({weeklyReport.byObjective.length})
+                        </button>
+                      )}
                     </div>
                   )}
 

@@ -15,7 +15,7 @@ import {
 import { Modal } from '../../components/Modal';
 import { ToastRegion, type ConquoToastItem } from '../../components/ToastRegion';
 import { downloadChallengesIcs } from '../../lib/calendar-ics';
-import type { AgendaSessionItem } from '../../lib/execution-engine';
+import { buildDayAgenda, type AgendaSessionItem } from '../../lib/execution-engine';
 import { ProfileScreen } from './ProfileScreen';
 import { InicioTab } from './tabs/InicioTab';
 import { DesafiosTab, type DesafiosViewMode } from './tabs/DesafiosTab';
@@ -293,22 +293,15 @@ export function HomeScreen({
   // Compute contextual lilac markers in WeekCalendar for the visible week based on activeTab
   const markedDates = useMemo(() => {
     const set = new Set<string>();
+    const todayStr = getLocalDateStr();
     const { days } = getWeekRangeForDate(selectedDate);
 
     for (const slot of days) {
       const dStr = slot.dateStr;
       const hasDiary = diaryNotes.some(n => getDiaryNoteDateStr(n) === dStr);
       const hasLogged = activityLogs.some(l => l.log_date === dStr && l.completed);
-      const hasTaskScheduled = tasks.some(
-        t => t.status !== 'paused' && t.due_date?.slice(0, 10) === dStr
-      );
       const hasTaskCompleted = tasks.some(
         t => t.status === 'completed' && t.completed_date?.slice(0, 10) === dStr
-      );
-      const hasScheduled = challenges.some(
-        c =>
-          c.status === 'active' &&
-          c.activities.some(a => a.status === 'active' && a.days_of_week.includes(slot.dayOfWeek))
       );
 
       if (activeTab === 'diario') {
@@ -316,13 +309,21 @@ export function HomeScreen({
       } else if (activeTab === 'progreso') {
         if (hasLogged || hasTaskCompleted || hasDiary) set.add(dStr);
       } else {
-        if (hasScheduled || hasTaskScheduled || hasLogged || hasTaskCompleted || hasDiary) {
+        const agenda = buildDayAgenda({
+          dateStr: dStr,
+          objectives,
+          challenges,
+          activityLogs,
+          tasks,
+          todayDateStr: todayStr,
+        });
+        if (agenda.items.some(i => i.status !== 'rescheduled')) {
           set.add(dStr);
         }
       }
     }
     return set;
-  }, [selectedDate, activeTab, challenges, activityLogs, tasks, diaryNotes]);
+  }, [selectedDate, activeTab, objectives, challenges, activityLogs, tasks, diaryNotes]);
 
   const switchTab = useCallback(
     (tab: TabId) => {
