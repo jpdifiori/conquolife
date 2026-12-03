@@ -411,7 +411,6 @@ export function InicioTab({
   onNavigateAreaFilter,
   onOpenObjectivesTab,
   onOpenObjectiveDetail,
-  onOpenChallengeDetail,
   onOpenActionExecution,
   onOpenTasksTab,
   onQuickCreateTask,
@@ -459,13 +458,6 @@ export function InicioTab({
     () => getWeekRangeForDate(selectedDate),
     [selectedDate]
   );
-
-  // Driven by the single minimalist top WeekCalendar: by default shows what applies to `selectedDate`
-  const [showFullWeek, setShowFullWeek] = useState<boolean>(false);
-
-  useEffect(() => {
-    setShowFullWeek(false);
-  }, [selectedDate]);
 
   // Reset objective filter if deleted or unlinked tasks emptied
   useEffect(() => {
@@ -806,23 +798,17 @@ export function InicioTab({
       {draftBanner}
 
       {/* ====================================================================
-          1. AGENDA UNIFICADA (Hoy / Día seleccionado + Avance semanal + Tareas puntuales)
+          1. AGENDA UNIFICADA (Hoy / Día seleccionado + Tareas puntuales)
           Controlada únicamente por el calendario minimalista superior (`selectedDate`)
           ==================================================================== */}
       <section className="hoy-agenda-card hoy-agenda-card--unified" id="inicio-hoy-section">
         <div className="hoy-agenda-card__head">
           <div>
             <span className="hoy-agenda-card__eyebrow">
-              {showFullWeek
-                ? `SEMANA DEL ${formatShortDayMonth(mondayStr).toUpperCase()} AL ${formatShortDayMonth(sundayStr).toUpperCase()}`
-                : `${isToday ? 'HOY' : selectedShortLabel.toUpperCase()} · SEMANA ${formatShortDayMonth(mondayStr).toUpperCase()}–${formatShortDayMonth(sundayStr).toUpperCase()}`}
+              {isToday ? 'HOY' : selectedShortLabel.toUpperCase()}
             </span>
             <h2 className="hoy-agenda-card__title">
-              {showFullWeek
-                ? 'Avance de esta semana'
-                : isToday
-                  ? '¿Qué te toca hoy?'
-                  : `Acciones del ${selectedShortLabel}`}
+              {isToday ? '¿Qué te toca hoy?' : `Acciones del ${selectedShortLabel}`}
             </h2>
           </div>
 
@@ -837,7 +823,7 @@ export function InicioTab({
                 Ir a Hoy
               </button>
             )}
-            {!showFullWeek && dayAgenda.items.length > 0 && (
+            {dayAgenda.items.length > 0 && (
               <span className="hoy-counter-chip">
                 {completedTodayCount} hecha{completedTodayCount === 1 ? '' : 's'} ·{' '}
                 {pendingTodayCount} pendiente{pendingTodayCount === 1 ? '' : 's'}
@@ -856,84 +842,63 @@ export function InicioTab({
           </div>
         </div>
 
-        {/* Scope & Objective Filter Strip */}
-        {(weeklyReport.byObjective.length > 0 ||
+        {/* Objective Filter Strip */}
+        {(visibleObjectives.filter(o => o.status === 'active').length > 1 ||
           weeklyReport.unlinkedActiveCount > 0 ||
           weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
-          <div className="week-obj-filter-strip" role="tablist" aria-label="Filtrar por alcance u objetivo">
-            {weeklyReport.byObjective.length > 0 && (
-              <button
-                type="button"
-                id="btn-toggle-full-week"
-                aria-pressed={showFullWeek}
-                className={`week-obj-filter-pill week-obj-filter-pill--scope ${
-                  showFullWeek ? 'is-active' : ''
-                }`}
-                onClick={() => setShowFullWeek(prev => !prev)}
-              >
-                {showFullWeek
-                  ? `← Volver a ${isToday ? 'Hoy' : selectedShortLabel}`
-                  : `Ver toda la semana (${weeklyReport.byObjective.length})`}
-              </button>
-            )}
-
-            {(visibleObjectives.filter(o => o.status === 'active').length > 1 ||
-              weeklyReport.unlinkedActiveCount > 0 ||
-              weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
-              <>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={weekObjectiveFilter === 'all'}
-                  className={`week-obj-filter-pill ${weekObjectiveFilter === 'all' ? 'is-active' : ''}`}
-                  onClick={() => setWeekObjectiveFilter('all')}
-                >
-                  Todos
-                </button>
-                {visibleObjectives
-                  .filter(o => o.status === 'active')
-                  .map(obj => {
-                    const linked = challenges.filter(c => c.objective_id === obj.id);
-                    const label = resolveObjectiveDisplayTitle(obj, linked[0]);
-                    return (
-                      <button
-                        key={obj.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={weekObjectiveFilter === obj.id}
-                        className={`week-obj-filter-pill ${
-                          weekObjectiveFilter === obj.id ? 'is-active' : ''
-                        }`}
-                        onClick={() => setWeekObjectiveFilter(obj.id)}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-
-                {(weeklyReport.unlinkedActiveCount > 0 ||
-                  weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
+          <div className="week-obj-filter-strip" role="tablist" aria-label="Filtrar por objetivo">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={weekObjectiveFilter === 'all'}
+              className={`week-obj-filter-pill ${weekObjectiveFilter === 'all' ? 'is-active' : ''}`}
+              onClick={() => setWeekObjectiveFilter('all')}
+            >
+              Todos
+            </button>
+            {visibleObjectives
+              .filter(o => o.status === 'active')
+              .map(obj => {
+                const linked = challenges.filter(c => c.objective_id === obj.id);
+                const label = resolveObjectiveDisplayTitle(obj, linked[0]);
+                return (
                   <button
+                    key={obj.id}
                     type="button"
                     role="tab"
-                    aria-selected={weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER}
+                    aria-selected={weekObjectiveFilter === obj.id}
                     className={`week-obj-filter-pill ${
-                      weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER ? 'is-active' : ''
+                      weekObjectiveFilter === obj.id ? 'is-active' : ''
                     }`}
-                    onClick={() => setWeekObjectiveFilter(UNLINKED_OBJECTIVE_FILTER)}
+                    onClick={() => setWeekObjectiveFilter(obj.id)}
                   >
-                    Tareas ({weeklyReport.unlinkedActiveCount})
+                    {label}
                   </button>
-                )}
-              </>
+                );
+              })}
+
+            {(weeklyReport.unlinkedActiveCount > 0 ||
+              weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER}
+                className={`week-obj-filter-pill ${
+                  weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER ? 'is-active' : ''
+                }`}
+                onClick={() => setWeekObjectiveFilter(UNLINKED_OBJECTIVE_FILTER)}
+              >
+                Tareas ({weeklyReport.unlinkedActiveCount})
+              </button>
             )}
           </div>
         )}
 
-        {/* Unified Objective Cards: Weekly Real vs. Planned Metrics + Day's Actions + Linked Undated Tasks */}
+        {/* Unified Objective Cards: Day's Actions + Linked Tasks (clean, zero redundant badges) */}
         {(() => {
           const renderAgendaItemRow = (item: (typeof dayAgenda.items)[number]) => {
             const statusPres = getOccurrenceStatusPresentation(item.status);
+            const showStatusPill = item.status !== 'scheduled';
 
             if (item.kind === 'session') {
               const unit = item.quantityUnit || item.discipline.quantityUnit;
@@ -946,9 +911,9 @@ export function InicioTab({
                       : null
                   : item.plannedQuantity != null
                     ? `${formatMetricNumber(item.plannedQuantity)} ${unit || ''}`.trim()
-                    : unit
-                      ? `${unit} por definir`
-                      : null;
+                    : null;
+
+              const hasTopTags = Boolean(showStatusPill || item.scheduledTime || qtyBadge);
 
               return (
                 <article
@@ -968,48 +933,36 @@ export function InicioTab({
                       }
                     }}
                   >
-                    <div className="hoy-row__top-tags">
-                      <span
-                        className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
-                      >
-                        <span aria-hidden="true">{statusPres.shortSymbol}</span>
-                        <span>{statusPres.label}</span>
-                      </span>
+                    {hasTopTags && (
+                      <div className="hoy-row__top-tags">
+                        {showStatusPill && (
+                          <span
+                            className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
+                          >
+                            <span aria-hidden="true">{statusPres.shortSymbol}</span>
+                            <span>{statusPres.label}</span>
+                          </span>
+                        )}
 
-                      <span className="hoy-row__kind-tag">SESIÓN</span>
+                        {item.scheduledTime && (
+                          <span className="hoy-row__time">{item.scheduledTime} h</span>
+                        )}
 
-                      {item.scheduledTime && (
-                        <span className="hoy-row__time">{item.scheduledTime} h</span>
-                      )}
-
-                      {qtyBadge && (
-                        <span
-                          className={`hoy-row__qty ${
-                            item.status === 'completed' && item.actualQuantity == null
-                              ? 'hoy-row__qty--unregistered'
-                              : ''
-                          }`}
-                        >
-                          {qtyBadge}
-                        </span>
-                      )}
-                    </div>
+                        {qtyBadge && (
+                          <span
+                            className={`hoy-row__qty ${
+                              item.status === 'completed' && item.actualQuantity == null
+                                ? 'hoy-row__qty--unregistered'
+                                : ''
+                            }`}
+                          >
+                            {qtyBadge}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
                     <h4 className="hoy-row__title">{item.activity.title}</h4>
-
-                    <div className="hoy-row__lineage">
-                      <span
-                        className="hoy-row__front-name"
-                        onClick={e => {
-                          if (onOpenChallengeDetail) {
-                            e.stopPropagation();
-                            onOpenChallengeDetail(item.challenge.id);
-                          }
-                        }}
-                      >
-                        🗓️ {item.frontLabel}
-                      </span>
-                    </div>
 
                     {item.isMovedIn && item.originalScheduledDate && (
                       <p className="hoy-row__trace">
@@ -1019,8 +972,7 @@ export function InicioTab({
 
                     {item.status === 'rescheduled' && item.rescheduledToDate && (
                       <p className="hoy-row__trace">
-                        ↪ Movida al {formatShortDayMonth(item.rescheduledToDate)} (fecha original
-                        conservada)
+                        ↪ Movida al {formatShortDayMonth(item.rescheduledToDate)}
                       </p>
                     )}
 
@@ -1078,6 +1030,8 @@ export function InicioTab({
 
             const t = item.task;
             const isTaskDone = t.status === 'completed';
+            const hasTaskTopTags = Boolean(showStatusPill || item.scheduledTime);
+
             return (
               <article
                 key={item.key}
@@ -1085,28 +1039,23 @@ export function InicioTab({
                 data-status={item.status}
               >
                 <div className="hoy-row__main" onClick={() => onEditTask?.(t)}>
-                  <div className="hoy-row__top-tags">
-                    <span
-                      className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
-                    >
-                      <span aria-hidden="true">{statusPres.shortSymbol}</span>
-                      <span>{statusPres.label}</span>
-                    </span>
-                    <span className="hoy-row__kind-tag hoy-row__kind-tag--task">
-                      TAREA PUNTUAL
-                    </span>
-                    {item.scheduledTime && (
-                      <span className="hoy-row__time">{item.scheduledTime} h</span>
-                    )}
-                  </div>
-
-                  <h4 className="hoy-row__title">{t.title}</h4>
-
-                  {item.frontLabel && (
-                    <div className="hoy-row__lineage">
-                      <span className="hoy-row__front-name">🗓️ {item.frontLabel}</span>
+                  {hasTaskTopTags && (
+                    <div className="hoy-row__top-tags">
+                      {showStatusPill && (
+                        <span
+                          className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
+                        >
+                          <span aria-hidden="true">{statusPres.shortSymbol}</span>
+                          <span>{statusPres.label}</span>
+                        </span>
+                      )}
+                      {item.scheduledTime && (
+                        <span className="hoy-row__time">{item.scheduledTime} h</span>
+                      )}
                     </div>
                   )}
+
+                  <h4 className="hoy-row__title">{t.title}</h4>
                 </div>
 
                 <div className="hoy-row__actions">
@@ -1133,50 +1082,28 @@ export function InicioTab({
 
           const unifiedObjectiveCards = weeklyReport.byObjective
             .map(summary => {
-              if (showFullWeek) {
-                return {
-                  summary,
-                  dayItems: [] as typeof dayAgenda.items,
-                  metricsToShow: summary.metrics,
-                  tasksToShow: summary.undatedTasks,
-                };
-              }
-
               const objDayItems = dayAgenda.items.filter(item =>
                 item.kind === 'session'
                   ? item.challenge.objective_id === summary.objective.id
                   : item.objective?.id === summary.objective.id
               );
 
-              const activeNonMovedOut = objDayItems.filter(i => i.status !== 'rescheduled');
-              if (objDayItems.length === 0) return null;
-
-              const activeMetricKeys = new Set(
-                (activeNonMovedOut.length > 0 ? activeNonMovedOut : objDayItems)
-                  .filter((i): i is AgendaSessionItem => i.kind === 'session')
-                  .map(i => i.discipline.metricKey)
-              );
-
-              const metricsToShow =
-                activeMetricKeys.size > 0
-                  ? summary.metrics.filter(m => activeMetricKeys.has(m.metricKey))
-                  : summary.metrics;
+              const tasksToShow = isToday ? summary.undatedTasks : [];
+              if (objDayItems.length === 0 && tasksToShow.length === 0) return null;
 
               return {
                 summary,
                 dayItems: objDayItems,
-                metricsToShow,
-                tasksToShow: isToday ? summary.undatedTasks : [],
+                tasksToShow,
               };
             })
             .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
-          const unlinkedDatedDayItems = !showFullWeek
-            ? dayAgenda.items.filter(item => item.kind === 'task' && !item.objective)
-            : [];
+          const unlinkedDatedDayItems = dayAgenda.items.filter(
+            item => item.kind === 'task' && !item.objective
+          );
 
-          const unlinkedUndatedToRender =
-            showFullWeek || isToday ? weeklyReport.unlinkedUndatedTasks : [];
+          const unlinkedUndatedToRender = isToday ? weeklyReport.unlinkedUndatedTasks : [];
 
           const showUnlinkedCard =
             unlinkedDatedDayItems.length > 0 ||
@@ -1189,7 +1116,7 @@ export function InicioTab({
 
           return (
             <div className="week-metrics-by-objective" id="inicio-weekly-metrics">
-              {!showFullWeek && !hasAnyScheduledActionOnDay && (
+              {!hasAnyScheduledActionOnDay && (
                 <div className="hoy-rest-banner" id="inicio-rest-day-banner">
                   <span className="hoy-rest-banner__badge">🌿 Día sin sesiones programadas</span>
                   <strong>
@@ -1201,20 +1128,10 @@ export function InicioTab({
                     Un día de descanso planificado es parte de tu sistema y no cuenta como
                     incumplimiento.
                   </p>
-                  {weeklyReport.byObjective.length > 0 && (
-                    <button
-                      type="button"
-                      className="week-day-filter-bar__clear"
-                      style={{ alignSelf: 'flex-start', marginTop: 4 }}
-                      onClick={() => setShowFullWeek(true)}
-                    >
-                      Ver avance de toda la semana ({weeklyReport.byObjective.length})
-                    </button>
-                  )}
                 </div>
               )}
 
-              {unifiedObjectiveCards.map(({ summary, dayItems, metricsToShow, tasksToShow }) => (
+              {unifiedObjectiveCards.map(({ summary, dayItems, tasksToShow }) => (
                 <div key={summary.objective.id} className="week-obj-metric-card">
                   <div className="week-obj-metric-card__top">
                     <div className="week-obj-metric-card__titles">
@@ -1236,16 +1153,6 @@ export function InicioTab({
                       Ver ficha →
                     </button>
                   </div>
-
-                  {metricsToShow.length > 0 && (
-                    <div className="week-metric-pills">
-                      {metricsToShow.map(m => (
-                        <span key={m.metricKey} className="week-metric-pill">
-                          Semana: {m.formattedSummary}
-                        </span>
-                      ))}
-                    </div>
-                  )}
 
                   {dayItems.length > 0 && (
                     <div className="hoy-rows-list">{dayItems.map(renderAgendaItemRow)}</div>
@@ -1318,12 +1225,6 @@ export function InicioTab({
                     )
                   )}
                 </div>
-              )}
-
-              {showFullWeek && unifiedObjectiveCards.length === 0 && !showUnlinkedCard && (
-                <p className="week-metrics-empty">
-                  No hay bloques de 4 semanas ni tareas puntuales activas en esta vista.
-                </p>
               )}
             </div>
           );

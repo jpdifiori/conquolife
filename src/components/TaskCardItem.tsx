@@ -140,17 +140,14 @@ export function TaskCardItem({
   const linkedChallenge = lineage.challenge;
   const linkedObjective = lineage.objective;
 
-  const linkLabel = lineage.hasObjective
-    ? hideObjectiveContext
-      ? lineage.frontLabel && lineage.frontLabel !== lineage.objectiveTitle
-        ? `🗓️ ${lineage.frontLabel}`
-        : null
-      : lineage.objectiveTitle && lineage.frontLabel && lineage.frontLabel !== lineage.objectiveTitle
-        ? `🎯 ${lineage.objectiveTitle} · 🗓️ ${lineage.frontLabel}`
-        : lineage.objectiveTitle
-          ? `🎯 ${lineage.objectiveTitle}`
-          : `🚀 ${lineage.frontLabel}`
-    : null;
+  const linkLabel =
+    lineage.hasObjective && !hideObjectiveContext
+      ? lineage.objectiveTitle
+        ? `🎯 ${lineage.objectiveTitle}`
+        : lineage.frontLabel
+          ? `🎯 ${lineage.frontLabel}`
+          : null
+      : null;
 
   const dateLabel = isPaused
     ? '⏸ Pausada'
