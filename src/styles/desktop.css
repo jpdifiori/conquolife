@@ -1130,11 +1130,11 @@
     grid-column: 7 / span 6;
   }
 
-  .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-diary-flash-card {
+  .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-weekly-resources-card {
     grid-column: 1 / span 6;
   }
 
-  .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-rings-card {
+  .app-container[data-layout="desktop"] .inicio-loaded-tab:has(> #inicio-weekly-resources-card) > #inicio-rings-card {
     grid-column: 7 / span 6;
   }
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { buildAllAreas, type Area } from '../../../data/areas';
 import { Icon } from '../../../components/Icon';
 import type { ExecutionSheetInitialTab } from '../../../components/ActionExecutionSheet';
@@ -20,15 +20,12 @@ import {
   type AgendaSessionItem,
 } from '../../../lib/execution-engine';
 import { useHorizontalCarousel } from '../../../lib/motion';
-import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../../../lib/speech';
 import {
   computeAreaWeeklyProgressPct,
-  formatDayMonthYear,
   formatShortDayMonth,
   formatSlashDate,
   getAreaIcon,
   getAreaLabel,
-  getDiaryNoteDateStr,
   getLocalDateStr,
   getWeekRangeForDate,
   isTaskVisibleInActiveList,
@@ -404,7 +401,6 @@ export function InicioTab({
   challenges,
   activityLogs,
   tasks = [],
-  diaryNotes = [],
   customCategories = [],
   gamification,
   selectedDate,
@@ -429,9 +425,6 @@ export function InicioTab({
   onToggleObjectiveStatus,
   onDeleteObjective,
   onToggleResourceCompleted,
-  onCreateFlashNote,
-  onOpenDiary,
-  onOpenLatestNote,
   onResumeDraft,
   onDiscardDraft,
 }: InicioTabProps) {
@@ -461,12 +454,6 @@ export function InicioTab({
     return Array.from(map.values());
   }, [objectives, challenges]);
 
-  // Inline Instant Flash Note state
-  const [flashText, setFlashText] = useState<string>('');
-  const [savingFlash, setSavingFlash] = useState<boolean>(false);
-  const [dictatingFlash, setDictatingFlash] = useState<boolean>(false);
-  const flashRecRef = useRef<SpeechSessionHandle | null>(null);
-
   const todayStr = todayDateStr || getLocalDateStr();
   const isToday = selectedDate === todayStr;
   const selectedShortLabel = useMemo(() => formatShortDayMonth(selectedDate), [selectedDate]);
@@ -474,10 +461,6 @@ export function InicioTab({
     () => getWeekRangeForDate(selectedDate),
     [selectedDate]
   );
-
-  useEffect(() => {
-    return () => flashRecRef.current?.stop();
-  }, []);
 
   // Reset objective filter if deleted or unlinked tasks emptied
   useEffect(() => {
@@ -526,25 +509,6 @@ export function InicioTab({
       weekObjectiveFilter,
     ]
   );
-
-  const notesForSelectedDay = useMemo(
-    () => diaryNotes.filter(n => getDiaryNoteDateStr(n) === selectedDate),
-    [diaryNotes, selectedDate]
-  );
-
-  const resumeNote = useMemo(() => {
-    if (!isToday && notesForSelectedDay.length > 0) {
-      return notesForSelectedDay[0];
-    }
-    return diaryNotes[0] || null;
-  }, [isToday, notesForSelectedDay, diaryNotes]);
-
-  const resumeDateLabel = useMemo(() => {
-    if (resumeNote) {
-      return formatDayMonthYear(resumeNote.note_date || resumeNote.created_at);
-    }
-    return formatDayMonthYear(selectedDate);
-  }, [resumeNote, selectedDate]);
 
   const allAreas = useMemo(() => buildAllAreas(customCategories), [customCategories]);
 
@@ -614,34 +578,6 @@ export function InicioTab({
     } else {
       onSelectArea(slug);
     }
-  };
-
-  const handleToggleFlashMic = () => {
-    if (dictatingFlash) {
-      flashRecRef.current?.stop();
-      setDictatingFlash(false);
-      return;
-    }
-    const session = startSpanishSpeechDictation({
-      onTranscript: txt => setFlashText(prev => (prev ? `${prev} ${txt}` : txt)),
-      onEnd: () => setDictatingFlash(false),
-    });
-    if (session) {
-      flashRecRef.current = session;
-      setDictatingFlash(true);
-    }
-  };
-
-  const handleFlashSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const cleaned = flashText.trim();
-    if (!cleaned || savingFlash || !onCreateFlashNote) return;
-    flashRecRef.current?.stop();
-    setDictatingFlash(false);
-    setSavingFlash(true);
-    await onCreateFlashNote(cleaned);
-    setFlashText('');
-    setSavingFlash(false);
   };
 
   const draftBanner = onboardingDraft && onResumeDraft && (
@@ -1473,72 +1409,8 @@ export function InicioTab({
       </section>
 
       {/* ====================================================================
-          4. MI DIARIO, RECURSOS Y GAMIFICACIÓN (Después de la agenda)
+          3. RECURSOS Y GAMIFICACIÓN (Después de la agenda)
           ==================================================================== */}
-      <section className="fig-home-diary-flash-card" id="inicio-diary-flash-card">
-        <button
-          type="button"
-          className="fig-home-diary-flash__top"
-          onClick={() =>
-            onOpenLatestNote ? onOpenLatestNote(resumeNote?.id) : onOpenDiary?.()
-          }
-        >
-          <div className="fig-home-diary-flash__meta">
-            <h3 className="fig-home-diary-flash__title">Mi Diario · Retomá tu última nota</h3>
-            <span className="fig-home-diary-flash__date">
-              {resumeNote ? resumeDateLabel : `Sin notas previas · ${resumeDateLabel}`}
-            </span>
-          </div>
-
-          <span className="fig-home-diary-flash__open-btn" aria-hidden="true">
-            <Icon name="arrow-forward" size={18} />
-          </span>
-        </button>
-
-        <div className="fig-home-diary-flash__bottom">
-          <h4 className="fig-home-diary-flash__subtitle">Ingresá una nota instantánea</h4>
-
-          <form className="fig-home-flash-form" onSubmit={handleFlashSubmit}>
-            <button
-              type="button"
-              className={`fig-home-flash-mic ${dictatingFlash ? 'fig-home-flash-mic--active' : ''}`}
-              onClick={handleToggleFlashMic}
-              aria-label={dictatingFlash ? 'Detener dictado' : 'Dictar nota instantánea'}
-            >
-              <Icon name="mic" size={18} />
-            </button>
-
-            <label htmlFor="input-home-flash-note" className="sr-only">
-              Nota Flash
-            </label>
-            <input
-              id="input-home-flash-note"
-              type="text"
-              className="fig-home-flash-input"
-              placeholder={dictatingFlash ? 'Escuchando...' : 'Nota Flash ...'}
-              value={flashText}
-              disabled={savingFlash}
-              onChange={e => setFlashText(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                }
-              }}
-            />
-
-            <button
-              type="submit"
-              id="btn-home-flash-send"
-              className="fig-home-flash-send"
-              disabled={!flashText.trim() || savingFlash}
-              aria-label="Guardar nota instantánea"
-            >
-              <Icon name="send" size={18} />
-            </button>
-          </form>
-        </div>
-      </section>
-
       {currentWeekResources.length > 0 && (
         <section className="inicio-resources-card" id="inicio-weekly-resources-card">
           <div className="inicio-resources-card__head">
