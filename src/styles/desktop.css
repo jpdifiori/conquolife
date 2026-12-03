@@ -1400,8 +1400,8 @@
   position: relative;
   inset: auto;
   top: auto;
-  width: min(580px, 92vw);
-  height: min(86dvh, 780px);
+  width: min(620px, 92vw);
+  height: min(88dvh, 800px);
   border-radius: 28px;
   padding-bottom: 24px;
   box-shadow: 0 28px 80px rgba(16, 10, 32, 0.28);

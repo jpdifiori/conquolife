@@ -1992,78 +1992,90 @@ export function ObjectiveCreatorSheet({
                           </div>
 
                           <div className="preview-act-meta-controls">
-                            <select
-                              className="creator-mini-select"
-                              aria-label="Disciplina o métrica"
-                              value={act.action_kind}
-                              onChange={e => {
-                                const nextKind = e.target.value as ActionKind;
-                                const found = DISCIPLINE_OPTIONS.find(d => d.kind === nextKind);
-                                setManualActivities(prev =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? {
-                                          ...item,
-                                          action_kind: nextKind,
-                                          quantity_unit:
-                                            item.quantity_unit || found?.defaultUnit || '',
-                                        }
-                                      : item
-                                  )
-                                );
-                              }}
-                            >
-                              {DISCIPLINE_OPTIONS.map(d => (
-                                <option key={d.kind} value={d.kind}>
-                                  {d.label}
-                                </option>
-                              ))}
-                            </select>
+                            <label className="preview-mini-field">
+                              <span>Disciplina</span>
+                              <select
+                                className="creator-mini-select"
+                                aria-label="Disciplina o métrica"
+                                value={act.action_kind}
+                                onChange={e => {
+                                  const nextKind = e.target.value as ActionKind;
+                                  const found = DISCIPLINE_OPTIONS.find(d => d.kind === nextKind);
+                                  setManualActivities(prev =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? {
+                                            ...item,
+                                            action_kind: nextKind,
+                                            quantity_unit:
+                                              item.quantity_unit || found?.defaultUnit || '',
+                                          }
+                                        : item
+                                    )
+                                  );
+                                }}
+                              >
+                                {DISCIPLINE_OPTIONS.map(d => (
+                                  <option key={d.kind} value={d.kind}>
+                                    {d.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
 
-                            <input
-                              type="time"
-                              className="creator-mini-time"
-                              value={act.scheduled_time}
-                              onChange={e => {
-                                const val = e.target.value;
-                                setManualActivities(prev =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, scheduled_time: val } : item
-                                  )
-                                );
-                              }}
-                            />
+                            <label className="preview-mini-field">
+                              <span>Horario</span>
+                              <input
+                                type="time"
+                                className="creator-mini-time"
+                                value={act.scheduled_time}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setManualActivities(prev =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, scheduled_time: val } : item
+                                    )
+                                  );
+                                }}
+                              />
+                            </label>
 
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              className="creator-mini-qty"
-                              placeholder="Cant. (o por definir)"
-                              value={act.planned_quantity_str}
-                              onChange={e => {
-                                const val = e.target.value;
-                                setManualActivities(prev =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, planned_quantity_str: val } : item
-                                  )
-                                );
-                              }}
-                            />
+                            <label className="preview-mini-field">
+                              <span>Cant. prevista</span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                className="creator-mini-qty"
+                                placeholder="Por definir"
+                                value={act.planned_quantity_str}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setManualActivities(prev =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, planned_quantity_str: val } : item
+                                    )
+                                  );
+                                }}
+                              />
+                            </label>
 
-                            <input
-                              type="text"
-                              className="creator-mini-unit"
-                              placeholder="Unidad"
-                              value={act.quantity_unit}
-                              onChange={e => {
-                                const val = e.target.value;
-                                setManualActivities(prev =>
-                                  prev.map((item, i) =>
-                                    i === idx ? { ...item, quantity_unit: val } : item
-                                  )
-                                );
-                              }}
-                            />
+                            <label className="preview-mini-field">
+                              <span>Unidad</span>
+                              <input
+                                type="text"
+                                className="creator-mini-unit"
+                                placeholder="ej: km"
+                                value={act.quantity_unit}
+                                onChange={e => {
+                                  const val = e.target.value;
+                                  setManualActivities(prev =>
+                                    prev.map((item, i) =>
+                                      i === idx ? { ...item, quantity_unit: val } : item
+                                    )
+                                  );
+                                }}
+                              />
+                            </label>
                           </div>
 
                           <div className="obj-ready-act-days">
@@ -2470,22 +2482,28 @@ export function ObjectiveCreatorSheet({
                 )}
 
                 <div className="creator-metrics-2x2" style={{ marginTop: 8 }}>
-                  <input
-                    type="text"
-                    className="creator-mini-input"
-                    placeholder="Frente (ej: Carrera)"
-                    value={draft.frontLabel || frontLabel}
-                    onChange={e => setDraft({ ...draft, frontLabel: e.target.value })}
-                  />
-                  <input
-                    type="date"
-                    className="creator-mini-input"
-                    value={draft.startDate || startDate}
-                    onChange={e => {
-                      setStartDate(e.target.value);
-                      setDraft({ ...draft, startDate: e.target.value });
-                    }}
-                  />
+                  <label className="preview-mini-field">
+                    <span>Frente</span>
+                    <input
+                      type="text"
+                      className="creator-mini-input"
+                      placeholder="Ej: Carrera"
+                      value={draft.frontLabel || frontLabel}
+                      onChange={e => setDraft({ ...draft, frontLabel: e.target.value })}
+                    />
+                  </label>
+                  <label className="preview-mini-field">
+                    <span>Inicio del bloque</span>
+                    <input
+                      type="date"
+                      className="creator-mini-input"
+                      value={draft.startDate || startDate}
+                      onChange={e => {
+                        setStartDate(e.target.value);
+                        setDraft({ ...draft, startDate: e.target.value });
+                      }}
+                    />
+                  </label>
                 </div>
               </div>
 
@@ -2522,79 +2540,91 @@ export function ObjectiveCreatorSheet({
                       </div>
 
                       <div className="preview-act-meta-controls">
-                        <select
-                          className="creator-mini-select"
-                          aria-label={`Disciplina de ${act.title}`}
-                          value={(act.action_kind as ActionKind) || 'session'}
-                          onChange={e => {
-                            const nextKind = e.target.value as ActionKind;
-                            const opt =
-                              DISCIPLINE_OPTIONS.find(d => d.kind === nextKind) ||
-                              DISCIPLINE_OPTIONS[7];
-                            const updated = [...draft.activities];
-                            updated[idx] = {
-                              ...updated[idx],
-                              action_kind: opt.kind,
-                              metric_key: opt.metricKey,
-                              metric_label: opt.metricLabel,
-                              quantity_unit:
-                                updated[idx].quantity_unit || opt.defaultUnit || null,
-                              log_mode: opt.logMode,
-                            };
-                            setDraft({ ...draft, activities: updated });
-                          }}
-                        >
-                          {DISCIPLINE_OPTIONS.map(d => (
-                            <option key={d.kind} value={d.kind}>
-                              {d.label}
-                            </option>
-                          ))}
-                        </select>
+                        <label className="preview-mini-field">
+                          <span>Disciplina</span>
+                          <select
+                            className="creator-mini-select"
+                            aria-label={`Disciplina de ${act.title}`}
+                            value={(act.action_kind as ActionKind) || 'session'}
+                            onChange={e => {
+                              const nextKind = e.target.value as ActionKind;
+                              const opt =
+                                DISCIPLINE_OPTIONS.find(d => d.kind === nextKind) ||
+                                DISCIPLINE_OPTIONS[7];
+                              const updated = [...draft.activities];
+                              updated[idx] = {
+                                ...updated[idx],
+                                action_kind: opt.kind,
+                                metric_key: opt.metricKey,
+                                metric_label: opt.metricLabel,
+                                quantity_unit:
+                                  updated[idx].quantity_unit || opt.defaultUnit || null,
+                                log_mode: opt.logMode,
+                              };
+                              setDraft({ ...draft, activities: updated });
+                            }}
+                          >
+                            {DISCIPLINE_OPTIONS.map(d => (
+                              <option key={d.kind} value={d.kind}>
+                                {d.label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
 
-                        <input
-                          type="time"
-                          className="creator-mini-time"
-                          aria-label={`Horario de ${act.title}`}
-                          value={(act.scheduled_time || '08:00').slice(0, 5)}
-                          onChange={e => {
-                            const updated = [...draft.activities];
-                            updated[idx] = { ...updated[idx], scheduled_time: e.target.value };
-                            setDraft({ ...draft, activities: updated });
-                          }}
-                        />
+                        <label className="preview-mini-field">
+                          <span>Horario</span>
+                          <input
+                            type="time"
+                            className="creator-mini-time"
+                            aria-label={`Horario de ${act.title}`}
+                            value={(act.scheduled_time || '08:00').slice(0, 5)}
+                            onChange={e => {
+                              const updated = [...draft.activities];
+                              updated[idx] = { ...updated[idx], scheduled_time: e.target.value };
+                              setDraft({ ...draft, activities: updated });
+                            }}
+                          />
+                        </label>
 
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          className="creator-mini-qty"
-                          aria-label={`Cantidad prevista de ${act.title}`}
-                          placeholder="Por definir"
-                          value={act.planned_quantity != null ? String(act.planned_quantity) : ''}
-                          onChange={e => {
-                            const updated = [...draft.activities];
-                            updated[idx] = {
-                              ...updated[idx],
-                              planned_quantity: parseOptionalNumeric(e.target.value),
-                            };
-                            setDraft({ ...draft, activities: updated });
-                          }}
-                        />
+                        <label className="preview-mini-field">
+                          <span>Cant. prevista</span>
+                          <input
+                            type="text"
+                            inputMode="decimal"
+                            className="creator-mini-qty"
+                            aria-label={`Cantidad prevista de ${act.title}`}
+                            placeholder="Por definir"
+                            value={act.planned_quantity != null ? String(act.planned_quantity) : ''}
+                            onChange={e => {
+                              const updated = [...draft.activities];
+                              updated[idx] = {
+                                ...updated[idx],
+                                planned_quantity: parseOptionalNumeric(e.target.value),
+                              };
+                              setDraft({ ...draft, activities: updated });
+                            }}
+                          />
+                        </label>
 
-                        <input
-                          type="text"
-                          className="creator-mini-unit"
-                          aria-label={`Unidad de ${act.title}`}
-                          placeholder="Unidad"
-                          value={act.quantity_unit || ''}
-                          onChange={e => {
-                            const updated = [...draft.activities];
-                            updated[idx] = {
-                              ...updated[idx],
-                              quantity_unit: e.target.value.trim() || null,
-                            };
-                            setDraft({ ...draft, activities: updated });
-                          }}
-                        />
+                        <label className="preview-mini-field">
+                          <span>Unidad</span>
+                          <input
+                            type="text"
+                            className="creator-mini-unit"
+                            aria-label={`Unidad de ${act.title}`}
+                            placeholder="Unidad"
+                            value={act.quantity_unit || ''}
+                            onChange={e => {
+                              const updated = [...draft.activities];
+                              updated[idx] = {
+                                ...updated[idx],
+                                quantity_unit: e.target.value.trim() || null,
+                              };
+                              setDraft({ ...draft, activities: updated });
+                            }}
+                          />
+                        </label>
                       </div>
 
                       <div className="obj-ready-act-days">
