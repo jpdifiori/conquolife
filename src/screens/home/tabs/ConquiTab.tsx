@@ -57,6 +57,8 @@ export function ConquiTab({
   const allAreas = useMemo(() => buildAllAreas(customCategories), [customCategories]);
   const [conversationId, setConversationId] = useState<string>('');
   const [messages, setMessages] = useState<ConquiMessage[]>([]);
+  const messagesRef = useRef<ConquiMessage[]>([]);
+  messagesRef.current = messages;
   const [inputText, setInputText] = useState<string>('');
   const [sending, setSending] = useState<boolean>(false);
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
@@ -108,6 +110,7 @@ export function ConquiTab({
     setInputText('');
     setSending(true);
 
+    const priorHistory = messagesRef.current;
     const optimisticUser: ConquiMessage = {
       id: `temp-${Date.now()}`,
       conversation_id: conversationId,
@@ -123,7 +126,7 @@ export function ConquiTab({
       firstName,
       conversationId,
       text,
-      history: messages,
+      history: priorHistory,
       challenges,
       gamification,
       recentDiarySummary,

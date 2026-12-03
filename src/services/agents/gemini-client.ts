@@ -38,35 +38,56 @@ function withBrandVoice(systemInstruction: string): string {
   return `${systemInstruction.trim()}\n\n${CONQUO_BRAND_VOICE_DIRECTIVE}`;
 }
 
+async function invokeConquiEdge(
+  payload: Record<string, unknown>
+): Promise<Record<string, unknown> | null> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { data, error } = await supabase.functions.invoke('conqui-ai', {
+        body: payload,
+      });
+
+      if (!error && data?.success) {
+        return data as Record<string, unknown>;
+      }
+
+      if (attempt === 0) {
+        await supabase.auth.refreshSession().catch(() => null);
+        continue;
+      }
+
+      if (error) {
+        console.warn('[Conqui Agent] Edge Function fallback:', error.message);
+      }
+      return null;
+    } catch (err) {
+      if (attempt === 0) {
+        await supabase.auth.refreshSession().catch(() => null);
+        continue;
+      }
+      console.warn('[Conqui Agent] Error invocando conqui-ai:', err);
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function callGeminiStructured<T>(params: {
   systemInstruction: string;
   contents: { role: 'user' | 'model'; parts: { text: string }[] }[];
   responseSchema: Record<string, unknown>;
   temperature?: number;
 }): Promise<T | null> {
-  try {
-    const { data, error } = await supabase.functions.invoke('conqui-ai', {
-      body: {
-        mode: 'structured',
-        systemInstruction: withBrandVoice(params.systemInstruction),
-        contents: params.contents,
-        responseSchema: params.responseSchema,
-        temperature: params.temperature ?? 0.55,
-      },
-    });
+  const res = await invokeConquiEdge({
+    mode: 'structured',
+    systemInstruction: withBrandVoice(params.systemInstruction),
+    contents: params.contents,
+    responseSchema: params.responseSchema,
+    temperature: params.temperature ?? 0.55,
+  });
 
-    if (error || !data?.success || !data?.data) {
-      if (error) {
-        console.warn('[Conqui Agent] Edge Function structured fallback:', error.message);
-      }
-      return null;
-    }
-
-    return data.data as T;
-  } catch (err) {
-    console.warn('[Conqui Agent] Error invocando conqui-ai (structured):', err);
-    return null;
-  }
+  if (!res?.data) return null;
+  return res.data as T;
 }
 
 export async function callGeminiText(params: {
@@ -74,28 +95,15 @@ export async function callGeminiText(params: {
   contents: { role: 'user' | 'model'; parts: { text: string }[] }[];
   temperature?: number;
 }): Promise<string | null> {
-  try {
-    const { data, error } = await supabase.functions.invoke('conqui-ai', {
-      body: {
-        mode: 'text',
-        systemInstruction: withBrandVoice(params.systemInstruction),
-        contents: params.contents,
-        temperature: params.temperature ?? 0.65,
-      },
-    });
+  const res = await invokeConquiEdge({
+    mode: 'text',
+    systemInstruction: withBrandVoice(params.systemInstruction),
+    contents: params.contents,
+    temperature: params.temperature ?? 0.65,
+  });
 
-    if (error || !data?.success || typeof data?.text !== 'string') {
-      if (error) {
-        console.warn('[Conqui Agent] Edge Function text fallback:', error.message);
-      }
-      return null;
-    }
-
-    return data.text.trim() || null;
-  } catch (err) {
-    console.warn('[Conqui Agent] Error invocando conqui-ai (text):', err);
-    return null;
-  }
+  if (typeof res?.text !== 'string') return null;
+  return res.text.trim() || null;
 }
 
 /**

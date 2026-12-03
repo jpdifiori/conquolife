@@ -677,6 +677,9 @@ Devolvé el plan completo actualizado aplicando ese pedido con criterio experto 
   return refined ? sanitizeChallengeDraft(refined) : null;
 }
 
+const LEGACY_STATIC_FALLBACK_SNIPPET =
+  'Contame si querés enfocar hoy en Relaciones, Bienestar o Finanzas y diseñamos juntos un objetivo claro y sostenible.';
+
 /**
  * Chat General (`ConquiTab`): Orquesta dinámicamente el/los agente(s) especialista(s)
  * relevante(s) según el tema que trae el usuario (Relaciones, Bienestar y/o Finanzas).
@@ -705,10 +708,18 @@ export async function generateConquiChatReply(params: {
     ? `REFLEXIONES RECIENTES EN MI DIARIO:\n${params.recentDiarySummary}`
     : '';
 
+  const cleanHistory = params.history
+    .filter(
+      m =>
+        Boolean(m.content?.trim()) &&
+        !(m.role === 'assistant' && m.content.includes(LEGACY_STATIC_FALLBACK_SNIPPET))
+    )
+    .slice(-10);
+
   const contents = [
-    ...params.history.slice(-10).map(m => ({
+    ...cleanHistory.map(m => ({
       role: (m.role === 'assistant' ? 'model' : 'user') as 'user' | 'model',
-      parts: [{ text: m.content }],
+      parts: [{ text: m.content.trim() }],
     })),
     { role: 'user' as const, parts: [{ text: params.text.trim() }] },
   ];
@@ -724,15 +735,17 @@ ${xpCtx}
 ${diaryCtx}
 
 INSTRUCCIONES DE CONVERSACIÓN:
-- Ayudá a ${params.firstName} a definir objetivos claros, destrabar frenos reales o aterrizar micro-acciones según la especialidad activa.
-- Si quiere armar un objetivo nuevo completo con seguimiento semanal, guialo y recordale que también puede tocar el botón de su área arriba ("Relaciones", "Bienestar" o "Finanzas") para abrir el creador guiado con lo que acaban de charlar ya pre-cargado.
-- Respondé en español rioplatense cálido, claro y concreto (2 a 4 bloques breves).`,
+- Respondé SIEMPRE de forma directa, empática y específica a lo que ${params.firstName} acaba de contar (por ejemplo, una nota de su diario, una complicación cotidiana, un vínculo o una duda concreta). NUNCA respondas con un menú genérico ignorando lo que escribió.
+- Ayudá a ${params.firstName} a separar qué está bajo su control consciente hoy y qué no, bajar el ruido mental y destrabar un próximo paso simple o hacerle 1 pregunta clara que lo ayude a profundizar.
+- Solo cuando surja naturalmente querer armar un objetivo nuevo con seguimiento semanal, recordale que puede tocar el botón del área arriba ("Relaciones", "Bienestar" o "Finanzas") para abrir el creador guiado con su idea pre-cargada.
+- Respondé en español rioplatense cálido, claro y concreto (2 a 3 párrafos breves).`,
     contents,
     temperature: 0.65,
   });
 
-  return (
-    reply ||
-    `¡Te escucho, ${params.firstName}! Contame si querés enfocar hoy en Relaciones, Bienestar o Finanzas y diseñamos juntos un objetivo claro y sostenible.`
-  );
+  if (reply) {
+    return reply;
+  }
+
+  return `Hola ${params.firstName}, tuve una demora momentánea de conexión para procesar tu mensaje. ¿Probás enviármelo de nuevo así seguimos charlando sobre esto?`;
 }

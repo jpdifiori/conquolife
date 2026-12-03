@@ -1233,6 +1233,20 @@ export async function sendMessageToConqui(params: {
     recentDiarySummary: params.recentDiarySummary,
   });
 
+  if (replyText.includes('demora momentánea de conexión')) {
+    return {
+      userMsg: (userMsg as ConquiMessage) || null,
+      assistantMsg: {
+        id: `transient-err-${Date.now()}`,
+        conversation_id: params.conversationId,
+        user_id: params.userId,
+        role: 'assistant',
+        content: replyText,
+        created_at: new Date().toISOString(),
+      },
+    };
+  }
+
   const { data: assistantMsg } = await db
     .from('conqui_messages')
     .insert({
