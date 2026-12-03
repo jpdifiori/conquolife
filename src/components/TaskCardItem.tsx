@@ -115,6 +115,7 @@ interface TaskCardItemProps {
   objectives: Objective[];
   challenges: Challenge[];
   customCategories?: UserCategory[];
+  hideObjectiveContext?: boolean;
   onToggleComplete: (task: ConquoTask) => void;
   onEdit: (task: ConquoTask) => void;
   onPauseOrResume: (task: ConquoTask) => void;
@@ -126,6 +127,7 @@ export function TaskCardItem({
   objectives,
   challenges,
   customCategories = [],
+  hideObjectiveContext = false,
   onToggleComplete,
   onEdit,
   onPauseOrResume,
@@ -139,11 +141,15 @@ export function TaskCardItem({
   const linkedObjective = lineage.objective;
 
   const linkLabel = lineage.hasObjective
-    ? lineage.objectiveTitle && lineage.frontLabel && lineage.frontLabel !== lineage.objectiveTitle
-      ? `🎯 ${lineage.objectiveTitle} · 🗓️ ${lineage.frontLabel}`
-      : lineage.objectiveTitle
-        ? `🎯 ${lineage.objectiveTitle}`
-        : `🚀 ${lineage.frontLabel}`
+    ? hideObjectiveContext
+      ? lineage.frontLabel && lineage.frontLabel !== lineage.objectiveTitle
+        ? `🗓️ ${lineage.frontLabel}`
+        : null
+      : lineage.objectiveTitle && lineage.frontLabel && lineage.frontLabel !== lineage.objectiveTitle
+        ? `🎯 ${lineage.objectiveTitle} · 🗓️ ${lineage.frontLabel}`
+        : lineage.objectiveTitle
+          ? `🎯 ${lineage.objectiveTitle}`
+          : `🚀 ${lineage.frontLabel}`
     : null;
 
   const dateLabel = isPaused
@@ -152,10 +158,11 @@ export function TaskCardItem({
       ? `${formatShortDayMonth(task.due_date)}${
           task.scheduled_time ? ` · ${task.scheduled_time}` : ''
         }`
-      : 'Sin fecha';
+      : null;
 
-  const effectiveArea: AreaSlug | null =
-    task.area || linkedChallenge?.area || linkedObjective?.area || null;
+  const effectiveArea: AreaSlug | null = hideObjectiveContext
+    ? null
+    : task.area || linkedChallenge?.area || linkedObjective?.area || null;
   const areaLabel = effectiveArea ? getAreaLabel(effectiveArea, customCategories) : null;
   const customCat = effectiveArea
     ? customCategories.find(c => c.slug === effectiveArea)
@@ -165,6 +172,8 @@ export function TaskCardItem({
     effectiveArea === 'bienestar' || effectiveArea === 'finanzas' || effectiveArea === 'relaciones'
       ? `conquo-task-card__area-pill--${effectiveArea}`
       : '';
+
+  const hasMeta = Boolean(linkLabel || dateLabel || areaLabel);
 
   return (
     <div
@@ -184,33 +193,39 @@ export function TaskCardItem({
       </button>
 
       <div className="conquo-task-card__body">
-        <span className="conquo-task-card__title">{task.title}</span>
-        {task.description && <span className="conquo-task-card__desc">{task.description}</span>}
-
-        <div className="conquo-task-card__meta">
-          {linkLabel ? (
-            <span className="conquo-task-card__link-badge">{linkLabel}</span>
-          ) : (
-            <span className="conquo-task-card__unlinked-pill">Sin objetivo asociado</span>
-          )}
-          <span>·</span>
-          <span>{dateLabel}</span>
-          {areaLabel && (
-            <span
-              className={`conquo-task-card__area-pill ${builtinAreaClass}`}
-              style={
-                customCat?.color
-                  ? {
-                      background: `${customCat.color}1F`,
-                      color: customCat.color,
-                    }
-                  : undefined
-              }
-            >
-              {areaLabel}
+        <div className="conquo-task-card__text">
+          <span className="conquo-task-card__title" title={task.title}>
+            {task.title}
+          </span>
+          {task.description && (
+            <span className="conquo-task-card__desc" title={task.description}>
+              {task.description}
             </span>
           )}
         </div>
+
+        {hasMeta && (
+          <div className="conquo-task-card__meta">
+            {linkLabel && <span className="conquo-task-card__link-badge">{linkLabel}</span>}
+            {linkLabel && dateLabel && <span aria-hidden="true">·</span>}
+            {dateLabel && <span>{dateLabel}</span>}
+            {areaLabel && (
+              <span
+                className={`conquo-task-card__area-pill ${builtinAreaClass}`}
+                style={
+                  customCat?.color
+                    ? {
+                        background: `${customCat.color}1F`,
+                        color: customCat.color,
+                      }
+                    : undefined
+                }
+              >
+                {areaLabel}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {isCompleted && <span className="conquo-task-card__xp">+25 XP</span>}

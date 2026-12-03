@@ -7824,12 +7824,8 @@ button.fig-act-week-check-col {
 }
 
 .week-obj-metric-card--unlinked {
-  background: #FFFBF2;
-  border: 1.5px dashed #EDC97A;
-}
-
-.week-obj-metric-card__badge--unlinked {
-  color: #8A5200;
+  background: #FAF8FE;
+  border: 1px solid #E5DDF5;
 }
 
 .week-unified-quick-task {

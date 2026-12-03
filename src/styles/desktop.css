@@ -1120,17 +1120,10 @@
 }
 
 /* Wide Workspace (>= 940px available width):
-   Unified Agenda spans all 12 cols, and multi-objective cards use a roomy 2-col grid when >= 2 cards */
+   Unified Agenda spans all 12 cols so every action and task row fits cleanly on a single line */
 @container workspace (min-width: 940px) {
   .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-hoy-section {
     grid-column: 1 / -1;
-  }
-
-  .app-container[data-layout="desktop"] #inicio-weekly-metrics:has(> .week-obj-metric-card + .week-obj-metric-card) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    align-items: start;
   }
 }
 

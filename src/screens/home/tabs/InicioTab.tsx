@@ -594,15 +594,12 @@ export function InicioTab({
     </div>
   );
 
-  // Undated tasks section (strictly separated from "Hoy")
+  // Undated tasks section (first-time empty state)
   const undatedTasksSection = onQuickCreateTask && onOpenTaskCreator && (
     <section className="conquo-tasks-block" id="inicio-undated-tasks-section">
       <div className="conquo-tasks-block__header">
         <div className="conquo-tasks-block__titles">
-          <h3 className="conquo-tasks-block__heading">Sin fecha · Tareas puntuales</h3>
-          <span className="conquo-tasks-block__sub">
-            Pendientes únicos separados de las sesiones de hoy (ej. buscar entrenador, chequeo, equipo)
-          </span>
+          <h3 className="conquo-tasks-block__heading">Tareas puntuales</h3>
         </div>
 
         {onOpenTasksTab && tasks.length > 0 && (
@@ -642,9 +639,7 @@ export function InicioTab({
           ))}
         </div>
       ) : (
-        <p className="conquo-tasks-empty">
-          No tenés tareas puntuales sin fecha pendientes.
-        </p>
+        <p className="conquo-tasks-empty">No tenés tareas puntuales pendientes.</p>
       )}
     </section>
   );
@@ -922,12 +917,12 @@ export function InicioTab({
                     type="button"
                     role="tab"
                     aria-selected={weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER}
-                    className={`week-obj-filter-pill week-obj-filter-pill--unlinked ${
+                    className={`week-obj-filter-pill ${
                       weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER ? 'is-active' : ''
                     }`}
                     onClick={() => setWeekObjectiveFilter(UNLINKED_OBJECTIVE_FILTER)}
                   >
-                    Sin objetivo ({weeklyReport.unlinkedActiveCount})
+                    Tareas ({weeklyReport.unlinkedActiveCount})
                   </button>
                 )}
               </>
@@ -1107,15 +1102,11 @@ export function InicioTab({
 
                   <h4 className="hoy-row__title">{t.title}</h4>
 
-                  <div className="hoy-row__lineage">
-                    {item.frontLabel ? (
+                  {item.frontLabel && (
+                    <div className="hoy-row__lineage">
                       <span className="hoy-row__front-name">🗓️ {item.frontLabel}</span>
-                    ) : !item.objectiveTitle ? (
-                      <span className="conquo-task-card__unlinked-pill">
-                        Sin objetivo asociado
-                      </span>
-                    ) : null}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="hoy-row__actions">
@@ -1263,7 +1254,7 @@ export function InicioTab({
                   {tasksToShow.length > 0 && (
                     <div className="week-obj-inline-tasks">
                       <span className="week-obj-inline-tasks__label">
-                        Tareas puntuales sin fecha ({tasksToShow.length})
+                        Tareas puntuales ({tasksToShow.length})
                       </span>
                       <div className="conquo-task-list">
                         {tasksToShow.map(task => (
@@ -1273,6 +1264,7 @@ export function InicioTab({
                             objectives={visibleObjectives}
                             challenges={challenges}
                             customCategories={customCategories}
+                            hideObjectiveContext
                             onToggleComplete={t => onToggleTask?.(t)}
                             onEdit={t => onEditTask?.(t)}
                             onPauseOrResume={t => onPauseOrResumeTask?.(t)}
@@ -1292,12 +1284,8 @@ export function InicioTab({
                 >
                   <div className="week-obj-metric-card__top">
                     <div className="week-obj-metric-card__titles">
-                      <span className="week-obj-metric-card__badge week-obj-metric-card__badge--unlinked">
-                        SIN OBJETIVO ASOCIADO · TAREAS SUELTAS
-                      </span>
                       <h3 className="week-obj-metric-card__name">
-                        Tareas puntuales sin objetivo (
-                        {unlinkedDatedDayItems.length + unlinkedUndatedToRender.length})
+                        Tareas puntuales ({unlinkedDatedDayItems.length + unlinkedUndatedToRender.length})
                       </h3>
                     </div>
                   </div>
@@ -1326,9 +1314,7 @@ export function InicioTab({
                     </div>
                   ) : (
                     unlinkedDatedDayItems.length === 0 && (
-                      <p className="week-metrics-empty">
-                        No tenés tareas sin objetivo asociado pendientes.
-                      </p>
+                      <p className="week-metrics-empty">No tenés tareas pendientes.</p>
                     )
                   )}
                 </div>
@@ -1351,8 +1337,8 @@ export function InicioTab({
                   <span className="week-unified-quick-task__label">
                     {weekObjectiveFilter !== 'all' &&
                     weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
-                      ? 'Agregar tarea puntual sin fecha a este objetivo'
-                      : 'Agregar tarea puntual sin fecha (sin objetivo o vinculada con + Opciones)'}
+                      ? 'Agregar tarea a este objetivo'
+                      : 'Agregar tarea rápida'}
                   </span>
                   <button
                     type="button"
@@ -1370,7 +1356,7 @@ export function InicioTab({
                     weekObjectiveFilter !== 'all' &&
                     weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER
                       ? 'Nueva tarea para este objetivo...'
-                      : 'Agregar tarea rápida (queda sin objetivo o elegí + Opciones)...'
+                      : 'Agregar tarea rápida...'
                   }
                   onQuickCreate={title => {
                     const activeObj =
