@@ -15,7 +15,6 @@ import {
   computeWeeklyExecutionReport,
   formatMetricNumber,
   getOccurrenceStatusPresentation,
-  resolveChallengeBlockTimeline,
   UNLINKED_OBJECTIVE_FILTER,
   type AgendaSessionItem,
 } from '../../../lib/execution-engine';
@@ -424,7 +423,6 @@ export function InicioTab({
   onUpdateObjective,
   onToggleObjectiveStatus,
   onDeleteObjective,
-  onToggleResourceCompleted,
   onResumeDraft,
   onDiscardDraft,
 }: InicioTabProps) {
@@ -569,38 +567,6 @@ export function InicioTab({
     }),
     [computeAreaPct]
   );
-
-  // Current week supporting resources (placed AFTER the agenda, clearly marked non-session)
-  const currentWeekResources = useMemo(() => {
-    const items: {
-      challenge: Challenge;
-      objectiveTitle: string;
-      weekNumber: number;
-      resourceId: string;
-      title: string;
-      content: string;
-      isCompleted: boolean;
-    }[] = [];
-
-    for (const ch of challenges) {
-      if (ch.status !== 'active' || ch.resources.length === 0) continue;
-      const timeline = resolveChallengeBlockTimeline(ch, todayStr);
-      const curRes =
-        ch.resources.find(r => r.week_number === timeline.currentWeekNumber) || ch.resources[0];
-      if (!curRes) continue;
-      const obj = visibleObjectives.find(o => o.id === ch.objective_id) || ch.objective;
-      items.push({
-        challenge: ch,
-        objectiveTitle: obj ? resolveObjectiveDisplayTitle(obj, ch) : ch.title,
-        weekNumber: curRes.week_number,
-        resourceId: curRes.id,
-        title: curRes.title,
-        content: curRes.content || '',
-        isCompleted: curRes.is_completed,
-      });
-    }
-    return items;
-  }, [challenges, visibleObjectives, todayStr]);
 
   const handleRingLegendClick = (slug: AreaSlug) => {
     const hasAreaChallenge = challenges.some(c => c.area === slug);
@@ -1604,47 +1570,8 @@ export function InicioTab({
       </section>
 
       {/* ====================================================================
-          3. RECURSOS Y GAMIFICACIÓN (Después de la agenda)
+          3. CONSTANCIA Y GAMIFICACIÓN (Después de la agenda)
           ==================================================================== */}
-      {currentWeekResources.length > 0 && (
-        <section className="inicio-resources-card" id="inicio-weekly-resources-card">
-          <div className="inicio-resources-card__head">
-            <h3>Recursos y consejos de la semana</h3>
-            <span>Acompañan tu plan · No cuentan como sesiones realizadas</span>
-          </div>
-          <div className="inicio-resources-card__list">
-            {currentWeekResources.map(res => (
-              <div key={res.resourceId} className="inicio-resource-row">
-                <div className="inicio-resource-row__top">
-                  <span className="inicio-resource-row__tag">
-                    Semana {res.weekNumber} · {res.objectiveTitle}
-                  </span>
-                  {onToggleResourceCompleted && (
-                    <button
-                      type="button"
-                      className={`inicio-resource-row__read-btn ${
-                        res.isCompleted ? 'is-read' : ''
-                      }`}
-                      onClick={() =>
-                        onToggleResourceCompleted(
-                          res.challenge.id,
-                          res.resourceId,
-                          !res.isCompleted
-                        )
-                      }
-                    >
-                      {res.isCompleted ? 'Leído' : 'Marcar leído'}
-                    </button>
-                  )}
-                </div>
-                <strong>{res.title}</strong>
-                <p>{res.content}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
       {ringsCardSection}
 
       {visibleObjectives.length > 0 && (
