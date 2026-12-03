@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { buildAllAreas, type Area } from '../../../data/areas';
 import { Icon } from '../../../components/Icon';
 import type { ExecutionSheetInitialTab } from '../../../components/ActionExecutionSheet';
@@ -462,6 +462,37 @@ export function InicioTab({
     [selectedDate]
   );
 
+  // Day filter inside "Esta semana": null = full week summary; YYYY-MM-DD = filter strictly by that date
+  const [weekDayFilter, setWeekDayFilter] = useState<string | null>(() =>
+    selectedDate !== todayStr ? selectedDate : null
+  );
+  const prevSelectedDateRef = useRef<string>(selectedDate);
+
+  useEffect(() => {
+    if (prevSelectedDateRef.current !== selectedDate) {
+      prevSelectedDateRef.current = selectedDate;
+      setWeekDayFilter(selectedDate);
+    }
+  }, [selectedDate]);
+
+  const handleWeekStripDayClick = (dateStr: string) => {
+    if (weekDayFilter === dateStr) {
+      prevSelectedDateRef.current = todayStr;
+      setWeekDayFilter(null);
+      onSelectDate?.(todayStr);
+      return;
+    }
+    prevSelectedDateRef.current = dateStr;
+    setWeekDayFilter(dateStr);
+    onSelectDate?.(dateStr);
+  };
+
+  const handleClearWeekDayFilter = () => {
+    prevSelectedDateRef.current = todayStr;
+    setWeekDayFilter(null);
+    onSelectDate?.(todayStr);
+  };
+
   // Reset objective filter if deleted or unlinked tasks emptied
   useEffect(() => {
     if (weekObjectiveFilter === 'all') return;
@@ -848,7 +879,7 @@ export function InicioTab({
                 type="button"
                 className="hoy-jump-today-btn"
                 id="btn-jump-back-today"
-                onClick={() => onSelectDate(todayStr)}
+                onClick={handleClearWeekDayFilter}
               >
                 Ir a Hoy
               </button>
@@ -1196,10 +1227,10 @@ export function InicioTab({
           </div>
         )}
 
-        {/* Compact 7-day consolidated calendar */}
+        {/* Compact 7-day consolidated calendar (pressing a day filters the list below by that date) */}
         <div className="week-compact-grid" id="inicio-consolidated-week-strip">
           {weeklyReport.days.map(day => {
-            const isSelected = day.slot.dateStr === selectedDate;
+            const isSelected = weekDayFilter === day.slot.dateStr;
             const isDayToday = day.slot.dateStr === todayStr;
 
             return (
@@ -1209,9 +1240,13 @@ export function InicioTab({
                 className={`week-compact-day ${isSelected ? 'is-selected' : ''} ${
                   isDayToday ? 'is-today' : ''
                 }`}
-                onClick={() => onSelectDate?.(day.slot.dateStr)}
+                onClick={() => handleWeekStripDayClick(day.slot.dateStr)}
                 aria-pressed={isSelected}
-                title={`Abrir acciones del ${day.slot.fullLabel}`}
+                title={
+                  isSelected
+                    ? `Quitar filtro del ${day.slot.fullLabel}`
+                    : `Filtrar acciones del ${day.slot.fullLabel}`
+                }
               >
                 <span className="week-compact-day__name">{day.slot.shortLabel}</span>
                 <strong className="week-compact-day__num">{day.slot.number}</strong>
@@ -1254,115 +1289,275 @@ export function InicioTab({
           })}
         </div>
 
-        {/* Real vs. Planned Metrics per Objective + Integrated Undated Tasks */}
-        <div className="week-metrics-by-objective" id="inicio-weekly-metrics">
-          {weeklyReport.byObjective.map(summary => (
-            <div key={summary.objective.id} className="week-obj-metric-card">
-              <div className="week-obj-metric-card__top">
-                <div className="week-obj-metric-card__titles">
-                  <span className="week-obj-metric-card__badge">
-                    OBJETIVO · {summary.areaLabel.toUpperCase()}
+        {/* Real vs. Planned Metrics per Objective + Day-filtered or Full-week view */}
+        {(() => {
+          const activeDaySummary = weekDayFilter
+            ? weeklyReport.days.find(d => d.slot.dateStr === weekDayFilter) || null
+            : null;
+          const activeDayItems = activeDaySummary
+            ? activeDaySummary.agenda.items.filter(i => i.status !== 'rescheduled')
+            : [];
+
+          const filteredObjectiveCards = weeklyReport.byObjective
+            .map(summary => {
+              if (!activeDaySummary) {
+                return {
+                  summary,
+                  dayItems: [] as typeof activeDayItems,
+                  metricsToShow: summary.metrics,
+                  tasksToShow: summary.undatedTasks,
+                };
+              }
+
+              const objDayItems = activeDayItems.filter(item =>
+                item.kind === 'session'
+                  ? item.challenge.objective_id === summary.objective.id
+                  : item.objective?.id === summary.objective.id
+              );
+
+              if (objDayItems.length === 0) return null;
+
+              const activeMetricKeys = new Set(
+                objDayItems
+                  .filter((i): i is AgendaSessionItem => i.kind === 'session')
+                  .map(i => i.discipline.metricKey)
+              );
+
+              const metricsToShow =
+                activeMetricKeys.size > 0
+                  ? summary.metrics.filter(m => activeMetricKeys.has(m.metricKey))
+                  : [];
+
+              return {
+                summary,
+                dayItems: objDayItems,
+                metricsToShow,
+                tasksToShow: [] as ConquoTask[],
+              };
+            })
+            .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+          const unlinkedDatedTasksForDay = activeDaySummary
+            ? activeDayItems
+                .filter(item => item.kind === 'task' && !item.objective)
+                .map(item => (item as Extract<(typeof activeDayItems)[number], { kind: 'task' }>).task)
+            : [];
+
+          const unlinkedTasksToRender = activeDaySummary
+            ? unlinkedDatedTasksForDay
+            : weeklyReport.unlinkedUndatedTasks;
+
+          const showUnlinkedCard = activeDaySummary
+            ? unlinkedTasksToRender.length > 0
+            : unlinkedTasksToRender.length > 0 || weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER;
+
+          return (
+            <>
+              {activeDaySummary && (
+                <div className="week-day-filter-bar" id="week-day-filter-bar">
+                  <span className="week-day-filter-bar__text">
+                    Filtrando por <strong>{activeDaySummary.slot.fullLabel}</strong>
                   </span>
-                  <h3 className="week-obj-metric-card__name">{summary.objectiveTitle}</h3>
-                </div>
-
-                <button
-                  type="button"
-                  className="week-obj-metric-card__open"
-                  onClick={() =>
-                    onOpenObjectiveDetail
-                      ? onOpenObjectiveDetail(summary.objective.id)
-                      : onOpenObjectivesTab?.()
-                  }
-                >
-                  Ver ficha →
-                </button>
-              </div>
-
-              {summary.metrics.length > 0 && (
-                <div className="week-metric-pills">
-                  {summary.metrics.map(m => (
-                    <span key={m.metricKey} className="week-metric-pill">
-                      {m.formattedSummary}
-                    </span>
-                  ))}
+                  <button
+                    type="button"
+                    id="btn-clear-week-day-filter"
+                    className="week-day-filter-bar__clear"
+                    onClick={handleClearWeekDayFilter}
+                  >
+                    Ver toda la semana ✕
+                  </button>
                 </div>
               )}
 
-              {summary.undatedTasks.length > 0 && (
-                <div className="week-obj-inline-tasks">
-                  <span className="week-obj-inline-tasks__label">
-                    Tareas puntuales sin fecha ({summary.undatedTasks.length})
-                  </span>
-                  <div className="conquo-task-list">
-                    {summary.undatedTasks.map(task => (
-                      <TaskCardItem
-                        key={task.id}
-                        task={task}
-                        objectives={visibleObjectives}
-                        challenges={challenges}
-                        customCategories={customCategories}
-                        onToggleComplete={t => onToggleTask?.(t)}
-                        onEdit={t => onEditTask?.(t)}
-                        onPauseOrResume={t => onPauseOrResumeTask?.(t)}
-                        onDelete={t => onDeleteTask?.(t)}
-                      />
-                    ))}
+              <div className="week-metrics-by-objective" id="inicio-weekly-metrics">
+                {filteredObjectiveCards.map(({ summary, dayItems, metricsToShow, tasksToShow }) => (
+                  <div key={summary.objective.id} className="week-obj-metric-card">
+                    <div className="week-obj-metric-card__top">
+                      <div className="week-obj-metric-card__titles">
+                        <span className="week-obj-metric-card__badge">
+                          OBJETIVO · {summary.areaLabel.toUpperCase()}
+                        </span>
+                        <h3 className="week-obj-metric-card__name">{summary.objectiveTitle}</h3>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="week-obj-metric-card__open"
+                        onClick={() =>
+                          onOpenObjectiveDetail
+                            ? onOpenObjectiveDetail(summary.objective.id)
+                            : onOpenObjectivesTab?.()
+                        }
+                      >
+                        Ver ficha →
+                      </button>
+                    </div>
+
+                    {metricsToShow.length > 0 && (
+                      <div className="week-metric-pills">
+                        {metricsToShow.map(m => (
+                          <span key={m.metricKey} className="week-metric-pill">
+                            {m.formattedSummary}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {dayItems.length > 0 && (
+                      <div className="week-day-filtered-items">
+                        {dayItems.map(item => {
+                          const statusPres = getOccurrenceStatusPresentation(item.status);
+                          if (item.kind === 'session') {
+                            const unit = item.quantityUnit || item.discipline.quantityUnit;
+                            const qtyText =
+                              item.status === 'completed' && item.actualQuantity != null
+                                ? `${formatMetricNumber(item.actualQuantity)} ${unit || ''} reales`.trim()
+                                : item.plannedQuantity != null
+                                  ? `${formatMetricNumber(item.plannedQuantity)} ${unit || ''}`.trim()
+                                  : null;
+
+                            return (
+                              <div key={item.key} className="week-day-filtered-row">
+                                <div className="week-day-filtered-row__info">
+                                  <div className="week-day-filtered-row__tags">
+                                    <span
+                                      className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
+                                    >
+                                      <span aria-hidden="true">{statusPres.shortSymbol}</span>
+                                      <span>{statusPres.label}</span>
+                                    </span>
+                                    {item.scheduledTime && (
+                                      <span className="hoy-row__time">{item.scheduledTime} h</span>
+                                    )}
+                                    {qtyText && <span className="hoy-row__qty">{qtyText}</span>}
+                                  </div>
+                                  <strong className="week-day-filtered-row__title">
+                                    {item.activity.title}
+                                  </strong>
+                                </div>
+
+                                <button
+                                  type="button"
+                                  className="hoy-action-btn hoy-action-btn--primary"
+                                  onClick={() => onOpenActionExecution?.(item, 'log')}
+                                >
+                                  {item.status === 'completed' ? 'Editar' : 'Registrar'}
+                                </button>
+                              </div>
+                            );
+                          }
+
+                          return (
+                            <TaskCardItem
+                              key={item.key}
+                              task={item.task}
+                              objectives={visibleObjectives}
+                              challenges={challenges}
+                              customCategories={customCategories}
+                              onToggleComplete={t => onToggleTask?.(t)}
+                              onEdit={t => onEditTask?.(t)}
+                              onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                              onDelete={t => onDeleteTask?.(t)}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {tasksToShow.length > 0 && (
+                      <div className="week-obj-inline-tasks">
+                        <span className="week-obj-inline-tasks__label">
+                          Tareas puntuales sin fecha ({tasksToShow.length})
+                        </span>
+                        <div className="conquo-task-list">
+                          {tasksToShow.map(task => (
+                            <TaskCardItem
+                              key={task.id}
+                              task={task}
+                              objectives={visibleObjectives}
+                              challenges={challenges}
+                              customCategories={customCategories}
+                              onToggleComplete={t => onToggleTask?.(t)}
+                              onEdit={t => onEditTask?.(t)}
+                              onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                              onDelete={t => onDeleteTask?.(t)}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
-            </div>
-          ))}
+                ))}
 
-          {(weeklyReport.unlinkedUndatedTasks.length > 0 ||
-            weekObjectiveFilter === UNLINKED_OBJECTIVE_FILTER) && (
-            <div
-              className="week-obj-metric-card week-obj-metric-card--unlinked"
-              id="inicio-unlinked-tasks-group"
-            >
-              <div className="week-obj-metric-card__top">
-                <div className="week-obj-metric-card__titles">
-                  <span className="week-obj-metric-card__badge week-obj-metric-card__badge--unlinked">
-                    SIN OBJETIVO ASOCIADO · TAREAS SUELTAS
-                  </span>
-                  <h3 className="week-obj-metric-card__name">
-                    Tareas puntuales sin objetivo ({weeklyReport.unlinkedUndatedTasks.length})
-                  </h3>
-                </div>
+                {showUnlinkedCard && (
+                  <div
+                    className="week-obj-metric-card week-obj-metric-card--unlinked"
+                    id="inicio-unlinked-tasks-group"
+                  >
+                    <div className="week-obj-metric-card__top">
+                      <div className="week-obj-metric-card__titles">
+                        <span className="week-obj-metric-card__badge week-obj-metric-card__badge--unlinked">
+                          SIN OBJETIVO ASOCIADO · TAREAS SUELTAS
+                        </span>
+                        <h3 className="week-obj-metric-card__name">
+                          Tareas puntuales sin objetivo ({unlinkedTasksToRender.length})
+                        </h3>
+                      </div>
+                    </div>
+
+                    {unlinkedTasksToRender.length > 0 ? (
+                      <div className="conquo-task-list">
+                        {unlinkedTasksToRender.map(task => (
+                          <TaskCardItem
+                            key={task.id}
+                            task={task}
+                            objectives={visibleObjectives}
+                            challenges={challenges}
+                            customCategories={customCategories}
+                            onToggleComplete={t => onToggleTask?.(t)}
+                            onEdit={t => onEditTask?.(t)}
+                            onPauseOrResume={t => onPauseOrResumeTask?.(t)}
+                            onDelete={t => onDeleteTask?.(t)}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="week-metrics-empty">
+                        No tenés tareas sin fecha y sin objetivo asociado pendientes.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {activeDaySummary &&
+                  filteredObjectiveCards.length === 0 &&
+                  unlinkedTasksToRender.length === 0 && (
+                    <div className="week-day-filter-empty" id="week-day-filter-empty">
+                      <span>
+                        🌿 El <strong>{activeDaySummary.slot.fullLabel}</strong> no tiene sesiones ni
+                        acciones programadas para este filtro.
+                      </span>
+                      <button
+                        type="button"
+                        className="week-day-filter-bar__clear"
+                        onClick={handleClearWeekDayFilter}
+                      >
+                        Ver toda la semana
+                      </button>
+                    </div>
+                  )}
+
+                {!activeDaySummary &&
+                  filteredObjectiveCards.length === 0 &&
+                  !showUnlinkedCard && (
+                    <p className="week-metrics-empty">
+                      No hay bloques de 4 semanas ni tareas puntuales activas en esta vista.
+                    </p>
+                  )}
               </div>
-
-              {weeklyReport.unlinkedUndatedTasks.length > 0 ? (
-                <div className="conquo-task-list">
-                  {weeklyReport.unlinkedUndatedTasks.map(task => (
-                    <TaskCardItem
-                      key={task.id}
-                      task={task}
-                      objectives={visibleObjectives}
-                      challenges={challenges}
-                      customCategories={customCategories}
-                      onToggleComplete={t => onToggleTask?.(t)}
-                      onEdit={t => onEditTask?.(t)}
-                      onPauseOrResume={t => onPauseOrResumeTask?.(t)}
-                      onDelete={t => onDeleteTask?.(t)}
-                    />
-                  ))}
-                </div>
-              ) : (
-                <p className="week-metrics-empty">
-                  No tenés tareas sin fecha y sin objetivo asociado pendientes.
-                </p>
-              )}
-            </div>
-          )}
-
-          {weeklyReport.byObjective.length === 0 &&
-            weeklyReport.unlinkedUndatedTasks.length === 0 &&
-            weekObjectiveFilter !== UNLINKED_OBJECTIVE_FILTER && (
-              <p className="week-metrics-empty">
-                No hay bloques de 4 semanas ni tareas puntuales activas en esta vista.
-              </p>
-            )}
-        </div>
+            </>
+          );
+        })()}
 
         {onQuickCreateTask && onOpenTaskCreator && (
           <div className="week-unified-quick-task" id="inicio-undated-tasks-section">
