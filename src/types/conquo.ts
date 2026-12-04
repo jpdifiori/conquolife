@@ -878,7 +878,13 @@ export function isTaskVisibleOnInicioDate(
   selectedDate: string,
   todayDateStr: string = getLocalDateStr()
 ): boolean {
-  if (task.status === 'paused') return false;
+  if (task.status === 'paused') {
+    const pactMeta = parseFutureSelfPactMeta(task.description);
+    if (pactMeta?.notUsefulDate) {
+      return pactMeta.notUsefulDate === todayDateStr && pactMeta.notUsefulDate === selectedDate;
+    }
+    return false;
+  }
   if (task.status === 'completed') {
     const completedDay = getTaskCompletedDateStr(task);
     return Boolean(completedDay && completedDay === todayDateStr && completedDay === selectedDate);
@@ -988,20 +994,26 @@ export function computeChallengeWeeklyStats(params: {
 export type FutureSelfSubtlety = 'sutil' | 'natural' | 'sabio';
 export type FutureSelfVisualMode = 'photo' | 'editorial_silhouette';
 export type FutureSelfFocusMode = 'encuentro' | 'reencuentro_mensual' | 'contraste_piloto';
+export type FutureSelfPactResolution = 'pending' | 'completed' | 'rescheduled' | 'not_useful';
 
 export interface FutureSelfTurn {
   id: string;
   role: 'user' | 'future_self';
   content: string;
+  focusMode?: FutureSelfFocusMode;
   created_at: string;
 }
 
 export interface FutureSelfPactDraft {
   title: string;
+  moment: string;
+  planB: string;
   area: AreaSlug | null;
   objectiveId: string | null;
   challengeId: string | null;
   dueDate: string;
+  linkedExistingTaskId?: string | null;
+  linkedExistingActivityId?: string | null;
 }
 
 export interface FutureSelfClosureBundle {
@@ -1011,13 +1023,35 @@ export interface FutureSelfClosureBundle {
   pactSuggestion: FutureSelfPactDraft;
 }
 
+export interface FutureSelfInProgressDraft {
+  encounterId: string;
+  startedAt: string;
+  visualMode: FutureSelfVisualMode;
+  baseAge: number | null;
+  horizonYears: number;
+  includeDiary: boolean;
+  nonNegotiableValue: string;
+  biggestDriftFear: string;
+  modeFocus: FutureSelfFocusMode;
+  syntheticBackstory: string;
+  turns: FutureSelfTurn[];
+  quickPrompts: string[];
+  dilemmaUnderstood?: boolean;
+  closureDraft?: FutureSelfClosureBundle | null;
+  savedDiaryNoteId?: string | null;
+  savedTaskId?: string | null;
+  linkedExistingActionLabel?: string | null;
+  savedSessionId?: string | null;
+}
+
 export interface FutureSelfProfile {
   id: string;
   user_id: string;
-  base_age: number;
+  base_age: number | null;
   horizon_years: number;
   visual_mode: FutureSelfVisualMode;
   subtlety: FutureSelfSubtlety;
+  include_diary?: boolean;
   source_photo_path: string | null;
   aged_photo_path: string | null;
   source_photo_data_url?: string | null;
@@ -1025,6 +1059,7 @@ export interface FutureSelfProfile {
   non_negotiable_value: string;
   biggest_drift_fear: string;
   synthetic_backstory: string;
+  in_progress_draft?: FutureSelfInProgressDraft | null;
   portraits_generated_count: number;
   encounters_completed_count: number;
   last_encounter_at: string | null;
@@ -1046,6 +1081,89 @@ export interface FutureSelfSessionRecord {
   saved_diary_note_id: string | null;
   created_task_id: string | null;
   created_at: string;
+}
+
+export interface FutureSelfMetricRecord {
+  encounterId: string;
+  visualMode: FutureSelfVisualMode;
+  diaryIncluded: boolean;
+  startedAt: string;
+  pactChosenAt: string | null;
+  pactTaskId: string | null;
+  pactResolution: FutureSelfPactResolution | null;
+  pactCompletedAt: string | null;
+  completedWithin7d: boolean;
+}
+
+export interface FutureSelfCohortMetrics {
+  starts: number;
+  pactsChosen: number;
+  pactsCompletedWithin7d: number;
+}
+
+export interface FutureSelfDescriptiveSummary {
+  withPhoto: FutureSelfCohortMetrics;
+  withoutPhoto: FutureSelfCohortMetrics;
+  total: FutureSelfCohortMetrics;
+}
+
+export interface ParsedFutureSelfPactMeta {
+  isFutureSelfPact: true;
+  moment: string | null;
+  planB: string | null;
+  notUsefulDate: string | null;
+  cleanSummary: string;
+}
+
+const PACT_MARKER = '[Pacto +10]';
+
+export function formatFutureSelfPactDescription(params: {
+  moment?: string | null;
+  planB?: string | null;
+  notUsefulDate?: string | null;
+}): string {
+  const parts: string[] = [];
+  if (params.moment?.trim()) {
+    parts.push(`Momento: ${params.moment.trim()}`);
+  }
+  if (params.planB?.trim()) {
+    parts.push(`Plan B: ${params.planB.trim()}`);
+  }
+  parts.push(PACT_MARKER);
+  if (params.notUsefulDate?.trim()) {
+    parts.push(`[No me sirvió:${params.notUsefulDate.trim().slice(0, 10)}]`);
+  }
+  return parts.join(' · ');
+}
+
+export function parseFutureSelfPactMeta(
+  description?: string | null
+): ParsedFutureSelfPactMeta | null {
+  if (!description || !description.includes(PACT_MARKER)) return null;
+  const notUsefulMatch = description.match(/\[No me sirvi[oó]:(\d{4}-\d{2}-\d{2})\]/i);
+  const withoutTags = description
+    .replace(PACT_MARKER, '')
+    .replace(/\[No me sirvi[oó]:\d{4}-\d{2}-\d{2}\]/gi, '')
+    .replace(/\s*·\s*$/, '')
+    .trim();
+
+  const momentMatch = withoutTags.match(/Momento:\s*([^·]+)/i);
+  const planBMatch = withoutTags.match(/Plan B:\s*([^·]+)/i);
+
+  const moment = momentMatch?.[1]?.trim() || null;
+  const planB = planBMatch?.[1]?.trim() || null;
+  const summaryParts = [
+    moment ? `Momento: ${moment}` : null,
+    planB ? `Plan B: ${planB}` : null,
+  ].filter(Boolean);
+
+  return {
+    isFutureSelfPact: true,
+    moment,
+    planB,
+    notUsefulDate: notUsefulMatch?.[1] || null,
+    cleanSummary: summaryParts.join(' · ') || withoutTags,
+  };
 }
 
 export interface FutureSelfAccessState {

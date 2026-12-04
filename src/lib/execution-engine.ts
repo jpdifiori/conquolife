@@ -9,12 +9,16 @@
    ========================================================================== */
 
 import {
+  computeChallengeWeeklyStats,
   formatShortDayMonth,
   getAreaLabel,
+  getDiaryNoteDateStr,
   getLocalDateStr,
   getTaskCompletedDateStr,
   getWeekRangeForDate,
+  isTaskInWeeklyWindow,
   isTaskVisibleInActiveList,
+  parseFutureSelfPactMeta,
   parseLocalDate,
   resolveObjectiveDisplayTitle,
   shiftDateByDays,
@@ -26,6 +30,7 @@ import {
   type Challenge,
   type ChallengeWeekPlanItem,
   type ConquoTask,
+  type DiaryNote,
   type Objective,
   type OccurrenceStatus,
   type UserCategory,
@@ -688,7 +693,11 @@ export function buildDayAgenda(params: {
   const undatedTasks: ConquoTask[] = [];
 
   for (const task of tasks) {
-    if (task.status === 'paused') continue;
+    const pactMeta = parseFutureSelfPactMeta(task.description);
+    const isNotUsefulToday =
+      task.status === 'paused' &&
+      Boolean(pactMeta?.notUsefulDate && pactMeta.notUsefulDate === dateStr && dateStr === todayStr);
+    if (task.status === 'paused' && !isNotUsefulToday) continue;
     const lineage = resolveTaskLineage(task, allObjsList, challenges);
     if (objectiveFilterId === UNLINKED_OBJECTIVE_FILTER) {
       if (lineage.hasObjective) continue;
@@ -723,7 +732,11 @@ export function buildDayAgenda(params: {
       objectiveTitle: lineage.objectiveTitle,
       challenge: lineage.challenge,
       frontLabel: lineage.frontLabel,
-      status: task.status === 'completed' ? 'completed' : 'scheduled',
+      status: isNotUsefulToday
+        ? 'skipped'
+        : task.status === 'completed'
+          ? 'completed'
+          : 'scheduled',
       scheduledTime: task.scheduled_time ? task.scheduled_time.slice(0, 5) : null,
     });
   }
@@ -1515,4 +1528,518 @@ export function buildLiveConquiExecutionContext(params: {
   }
 
   return lines.join('\n');
+}
+
+/* ==========================================================================
+   VERIFIED DATA SNAPSHOT FOR «TU YO DE +10 AÑOS»
+   Guarantees 100% parity with `Mi Progreso` (`computeChallengeWeeklyStats`),
+   separates acciones / salidas / caminatas / kilómetros without turning missing
+   km into 0, disambiguates similarly named challenges, and enforces Diary opt-in
+   & strict date attribution.
+   ========================================================================== */
+
+export interface VerifiedChallengeMetricBreakdown {
+  challengeId: string;
+  challengeTitle: string;
+  disambiguatedTitle: string;
+  objectiveId: string | null;
+  objectiveTitle: string;
+  areaLabel: string;
+  periodLabel: string;
+  mondayStr: string;
+  sundayStr: string;
+  /** Exact same numbers displayed in `Mi Progreso` (`ProgresoTab.tsx`) */
+  accionesCompleted: number;
+  accionesTarget: number;
+  accionesPct: number;
+  accionesText: string;
+  /** Explicit component breakdown so sessions vs. tasks never cause confusion */
+  habitosCompleted: number;
+  habitosTarget: number;
+  linkedTasksCompleted: number;
+  linkedTasksTarget: number;
+  accionesExplanation: string;
+  /** Strictly separated discipline counts */
+  salidasCarreraText: string | null;
+  caminatasText: string | null;
+  otrasDisciplinasText: string[];
+  /** Strictly separated km text ("No tengo kilómetros registrados" when missing, NEVER 0) */
+  kilometrosCarreraText: string | null;
+  kilometrosCaminataText: string | null;
+}
+
+export interface VerifiedFutureSelfSnapshot {
+  todayDateStr: string;
+  mondayStr: string;
+  sundayStr: string;
+  periodLabel: string;
+  challenges: VerifiedChallengeMetricBreakdown[];
+  todayItemsSummary: string[];
+  isPlannedRestDayToday: boolean;
+  diaryIncluded: boolean;
+  datedDiaryEntries: {
+    id: string;
+    noteDate: string;
+    isFromToday: boolean;
+    ageLabel: string;
+    title: string;
+    excerpt: string;
+  }[];
+  promptBlock: string;
+}
+
+function areChallengeNamesAmbiguous(a: string, b: string): boolean {
+  const sa = slugifyCategoryName(a);
+  const sb = slugifyCategoryName(b);
+  if (!sa || !sb) return false;
+  if (sa === sb) return true;
+  const shorter = sa.length <= sb.length ? sa : sb;
+  const longer = sa.length <= sb.length ? sb : sa;
+  return shorter.length >= 6 && longer.startsWith(shorter);
+}
+
+function buildKmLineForDiscipline(params: {
+  hasActivitiesInDiscipline: boolean;
+  completedLogs: ActivityLog[];
+  plannedKmSum: number | null;
+}): string | null {
+  if (!params.hasActivitiesInDiscipline && params.completedLogs.length === 0) {
+    return null;
+  }
+
+  let kmSum = 0;
+  let logsWithKm = 0;
+  let logsWithoutKm = 0;
+
+  for (const l of params.completedLogs) {
+    const unit = (l.quantity_unit || 'km').toLowerCase();
+    if (
+      l.actual_quantity != null &&
+      Number.isFinite(Number(l.actual_quantity)) &&
+      Number(l.actual_quantity) > 0 &&
+      unit === 'km'
+    ) {
+      kmSum += Number(l.actual_quantity);
+      logsWithKm += 1;
+    } else {
+      logsWithoutKm += 1;
+    }
+  }
+
+  if (logsWithKm === 0) {
+    return 'No tengo kilómetros registrados';
+  }
+
+  const realStr = `${formatMetricNumber(kmSum)} km registrados`;
+  const plannedPart =
+    params.plannedKmSum != null && params.plannedKmSum > 0
+      ? ` (de ${formatMetricNumber(params.plannedKmSum)} km previstos)`
+      : '';
+  const missingPart =
+    logsWithoutKm > 0
+      ? ` · ${logsWithoutKm} registro${logsWithoutKm === 1 ? '' : 's'} sin km cargados`
+      : '';
+
+  return `${realStr}${plannedPart}${missingPart}`;
+}
+
+export function buildVerifiedFutureSelfDataSnapshot(params: {
+  todayDateStr: string;
+  anchorDateStr?: string;
+  objectives: Objective[];
+  challenges: Challenge[];
+  activityLogs: ActivityLog[];
+  tasks: ConquoTask[];
+  diaryNotes: DiaryNote[];
+  includeDiary: boolean;
+  customCategories?: UserCategory[];
+}): VerifiedFutureSelfSnapshot {
+  const {
+    todayDateStr,
+    objectives,
+    challenges,
+    activityLogs,
+    tasks,
+    diaryNotes,
+    includeDiary,
+    customCategories,
+  } = params;
+  const anchor = params.anchorDateStr || todayDateStr;
+  const { mondayStr, sundayStr } = getWeekRangeForDate(anchor);
+  const periodLabel = `Semana · ${formatShortDayMonth(mondayStr)} al ${formatShortDayMonth(sundayStr)}`;
+
+  const objMap = new Map<string, Objective>();
+  for (const o of objectives) objMap.set(o.id, o);
+  for (const c of challenges) {
+    if (c.objective && !objMap.has(c.objective.id)) {
+      objMap.set(c.objective.id, c.objective);
+    }
+  }
+
+  const breakdowns: VerifiedChallengeMetricBreakdown[] = challenges.map((ch, idx) => {
+    // 1. Exact same calculation as `Mi Progreso` (`ProgresoTab.tsx`)
+    const progressStats = computeChallengeWeeklyStats({
+      challenge: ch,
+      activityLogs,
+      tasks,
+      mondayStr,
+      sundayStr,
+    });
+
+    const habitTarget = ch.activities.reduce(
+      (acc, a) => acc + (a.status === 'active' ? a.target_per_week || a.days_of_week.length || 1 : 0),
+      0
+    );
+    const habitCompleted = activityLogs.filter(
+      l =>
+        l.challenge_id === ch.id &&
+        l.completed &&
+        l.log_date >= mondayStr &&
+        l.log_date <= sundayStr
+    ).length;
+
+    const linkedWeekTasks = tasks.filter(
+      t => t.challenge_id === ch.id && isTaskInWeeklyWindow(t, mondayStr, sundayStr)
+    );
+    const linkedTasksCompleted = linkedWeekTasks.filter(t => t.status === 'completed').length;
+
+    const parentObj = objMap.get(ch.objective_id) || ch.objective || null;
+    const objectiveTitle = parentObj
+      ? resolveObjectiveDisplayTitle(parentObj, ch)
+      : ch.title;
+
+    // Disambiguate challenges with similar titles
+    const hasSimilarSibling = challenges.some(
+      (other, otherIdx) => otherIdx !== idx && areChallengeNamesAmbiguous(ch.title, other.title)
+    );
+    const disambiguatorParts: string[] = [];
+    if (hasSimilarSibling) {
+      if (ch.front_label?.trim()) disambiguatorParts.push(`Frente: ${ch.front_label.trim()}`);
+      if (parentObj) disambiguatorParts.push(`Objetivo: ${objectiveTitle}`);
+      if (ch.start_date) disambiguatorParts.push(`Inicio ${ch.start_date.slice(0, 10)}`);
+      if (disambiguatorParts.length === 0) disambiguatorParts.push(`#${idx + 1}`);
+    }
+    const disambiguatedTitle =
+      disambiguatorParts.length > 0
+        ? `${ch.title} (${disambiguatorParts.join(' · ')})`
+        : ch.title;
+
+    const accionesText = `${progressStats.completedUnits} de ${progressStats.targetUnits} acciones realizadas (${progressStats.pct}%)`;
+    const accionesExplanation =
+      linkedWeekTasks.length > 0
+        ? `${habitCompleted}/${habitTarget} sesiones de hábito + ${linkedTasksCompleted}/${linkedWeekTasks.length} tareas puntuales vinculadas`
+        : `${habitCompleted}/${habitTarget} sesiones de hábito`;
+
+    // 2. Separate salidas (run), caminatas (walk), other disciplines, and kilometers
+    let runTarget = 0;
+    let runCompleted = 0;
+    let runPlannedKm = 0;
+    let hasRunPlannedKm = false;
+    const runCompletedLogs: ActivityLog[] = [];
+
+    let walkTarget = 0;
+    let walkCompleted = 0;
+    let walkPlannedKm = 0;
+    let hasWalkPlannedKm = false;
+    const walkCompletedLogs: ActivityLog[] = [];
+
+    const otherMap = new Map<string, { label: string; completed: number; target: number }>();
+
+    for (const act of ch.activities) {
+      if (act.status !== 'active') continue;
+      const disc = inferActivityDiscipline(act, ch);
+      const actTarget = act.target_per_week || act.days_of_week.length || 1;
+      const actLogs = activityLogs.filter(
+        l =>
+          l.challenge_id === ch.id &&
+          l.activity_id === act.id &&
+          l.completed &&
+          l.log_date >= mondayStr &&
+          l.log_date <= sundayStr
+      );
+
+      if (disc.actionKind === 'run' || disc.metricKey === 'carrera') {
+        runTarget += actTarget;
+        runCompleted += actLogs.length;
+        runCompletedLogs.push(...actLogs);
+        if (act.planned_quantity != null && Number.isFinite(Number(act.planned_quantity))) {
+          runPlannedKm += Number(act.planned_quantity) * actTarget;
+          hasRunPlannedKm = true;
+        }
+      } else if (disc.actionKind === 'walk' || disc.metricKey === 'caminata') {
+        walkTarget += actTarget;
+        walkCompleted += actLogs.length;
+        walkCompletedLogs.push(...actLogs);
+        if (act.planned_quantity != null && Number.isFinite(Number(act.planned_quantity))) {
+          walkPlannedKm += Number(act.planned_quantity) * actTarget;
+          hasWalkPlannedKm = true;
+        }
+      } else {
+        const prev = otherMap.get(disc.metricKey) || {
+          label: disc.metricLabel,
+          completed: 0,
+          target: 0,
+        };
+        prev.target += actTarget;
+        prev.completed += actLogs.length;
+        otherMap.set(disc.metricKey, prev);
+      }
+    }
+
+    const salidasCarreraText =
+      runTarget > 0 || runCompleted > 0 ? `${runCompleted} de ${runTarget} salidas` : null;
+    const caminatasText =
+      walkTarget > 0 || walkCompleted > 0 ? `${walkCompleted} de ${walkTarget} caminatas` : null;
+    const otrasDisciplinasText = Array.from(otherMap.values()).map(
+      o => `${o.completed} de ${o.target} ${o.label}`
+    );
+
+    const kilometrosCarreraText = buildKmLineForDiscipline({
+      hasActivitiesInDiscipline: runTarget > 0,
+      completedLogs: runCompletedLogs,
+      plannedKmSum: hasRunPlannedKm ? runPlannedKm : null,
+    });
+
+    const kilometrosCaminataText = buildKmLineForDiscipline({
+      hasActivitiesInDiscipline: walkTarget > 0 && walkCompletedLogs.some(l => l.quantity_unit === 'km'),
+      completedLogs: walkCompletedLogs,
+      plannedKmSum: hasWalkPlannedKm ? walkPlannedKm : null,
+    });
+
+    return {
+      challengeId: ch.id,
+      challengeTitle: ch.title,
+      disambiguatedTitle,
+      objectiveId: parentObj?.id || ch.objective_id || null,
+      objectiveTitle,
+      areaLabel: getAreaLabel(ch.area, customCategories),
+      periodLabel,
+      mondayStr,
+      sundayStr,
+      accionesCompleted: progressStats.completedUnits,
+      accionesTarget: progressStats.targetUnits,
+      accionesPct: progressStats.pct,
+      accionesText,
+      habitosCompleted: habitCompleted,
+      habitosTarget: habitTarget,
+      linkedTasksCompleted,
+      linkedTasksTarget: linkedWeekTasks.length,
+      accionesExplanation,
+      salidasCarreraText,
+      caminatasText,
+      otrasDisciplinasText,
+      kilometrosCarreraText,
+      kilometrosCaminataText,
+    };
+  });
+
+  // Today's verified agenda
+  const todayAgenda = buildDayAgenda({
+    dateStr: todayDateStr,
+    objectives,
+    challenges,
+    activityLogs,
+    tasks,
+    todayDateStr,
+  });
+
+  const todayItemsSummary = todayAgenda.items.map(it => {
+    const st = getOccurrenceStatusPresentation(it.status).label;
+    if (it.kind === 'session') {
+      return `[${st}] ${it.scheduledTime ? `${it.scheduledTime} h · ` : ''}${it.activity.title} (Objetivo: ${it.objectiveTitle})`;
+    }
+    return `[${st} · Tarea] ${it.task.title}${it.objectiveTitle ? ` (Objetivo: ${it.objectiveTitle})` : ''}`;
+  });
+
+  // Diary entries (STRICT: empty if !includeDiary; explicit date & elapsed days so old notes are NEVER attributed to today)
+  const todayMs = parseLocalDate(todayDateStr).getTime();
+  const datedDiaryEntries = includeDiary
+    ? diaryNotes.slice(0, 4).map(n => {
+        const noteDate = getDiaryNoteDateStr(n);
+        const diffDays = Math.max(
+          0,
+          Math.round((todayMs - parseLocalDate(noteDate).getTime()) / 86_400_000)
+        );
+        const isFromToday = noteDate === todayDateStr;
+        const ageLabel = isFromToday
+          ? `Escrita HOY (${noteDate})`
+          : `Nota ANTERIOR del ${noteDate} (hace ${diffDays} día${diffDays === 1 ? '' : 's'} — NO ocurrió hoy)`;
+        return {
+          id: n.id,
+          noteDate,
+          isFromToday,
+          ageLabel,
+          title: n.title || 'Nota',
+          excerpt: (n.content || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        };
+      })
+    : [];
+
+  const promptLines: string[] = [];
+  promptLines.push(`=== LO QUE REGISTRASTE (DATOS PRECALCULADOS — MISMA FUENTE QUE MI PROGRESO) ===`);
+  promptLines.push(`Fecha de hoy: ${todayDateStr} | Período semanal evaluado: ${periodLabel} (${mondayStr} al ${sundayStr})`);
+  promptLines.push(
+    `REGLA ESTRICTA DE DATOS: Usá ÚNICAMENTE estos números ya calculados. PROHIBIDO calcular, sumar o deducir métricas a partir del Diario o del nombre de un hábito. Si dice "No tengo kilómetros registrados", repetí exactamente eso: NO lo conviertas en cero ni asumas que no entrenó.`
+  );
+
+  if (breakdowns.length === 0) {
+    promptLines.push(`- Desafíos semanales: Sin desafíos registrados en este período.`);
+  } else {
+    for (const b of breakdowns) {
+      const detailParts = [
+        `Mi Progreso: ${b.accionesText} [detalle: ${b.accionesExplanation}]`,
+        b.salidasCarreraText ? `Salidas de carrera: ${b.salidasCarreraText}` : null,
+        b.kilometrosCarreraText ? `Kilómetros de carrera: ${b.kilometrosCarreraText}` : null,
+        b.caminatasText ? `Caminatas: ${b.caminatasText}` : null,
+        b.kilometrosCaminataText ? `Kilómetros de caminata: ${b.kilometrosCaminataText}` : null,
+        ...b.otrasDisciplinasText.map(o => `Otras sesiones: ${o}`),
+      ].filter(Boolean);
+      promptLines.push(
+        `- Desafío "${b.disambiguatedTitle}" | Objetivo: "${b.objectiveTitle}" | ${b.periodLabel} -> ${detailParts.join(' | ')}`
+      );
+    }
+  }
+
+  if (todayItemsSummary.length === 0) {
+    promptLines.push(
+      todayAgenda.isPlannedRestDay
+        ? `- Agenda de Hoy (${todayDateStr}): Día de descanso planificado (0 sesiones hoy).`
+        : `- Agenda de Hoy (${todayDateStr}): Sin acciones programadas para hoy.`
+    );
+  } else {
+    promptLines.push(`- Agenda de Hoy (${todayDateStr}): ${todayItemsSummary.join(' ; ')}`);
+  }
+
+  if (!includeDiary) {
+    promptLines.push(`- Mi Diario: Excluido por elección del usuario en este encuentro.`);
+  } else if (datedDiaryEntries.length === 0) {
+    promptLines.push(`- Mi Diario: Sin notas cargadas.`);
+  } else {
+    promptLines.push(
+      `- Mi Diario (NO usar para deducir métricas ni atribuir notas antiguas a hoy; no traer detalles íntimos ajenos al dilema):`
+    );
+    for (const d of datedDiaryEntries) {
+      promptLines.push(`  • [${d.ageLabel}] "${d.title}": ${d.excerpt}`);
+    }
+  }
+
+  return {
+    todayDateStr,
+    mondayStr,
+    sundayStr,
+    periodLabel,
+    challenges: breakdowns,
+    todayItemsSummary,
+    isPlannedRestDayToday: todayAgenda.isPlannedRestDay,
+    diaryIncluded: includeDiary,
+    datedDiaryEntries,
+    promptBlock: promptLines.join('\n'),
+  };
+}
+
+export interface ExistingActionCandidate {
+  kind: 'task' | 'activity';
+  id: string;
+  title: string;
+  subtitle: string;
+  objectiveId: string | null;
+  challengeId: string | null;
+}
+
+function tokenizeActionText(raw: string): string[] {
+  const stop = new Set([
+    'de', 'la', 'el', 'los', 'las', 'un', 'una', 'para', 'con', 'por', 'en',
+    'al', 'del', 'mi', 'mis', 'hoy', 'manana', 'hacer', 'dia', 'otro', 'otra',
+  ]);
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(w => w.length >= 3 && !stop.has(w));
+}
+
+/**
+ * Detects if a proposed Pact action already exists among active Tasks or Challenge Activities
+ * so the UI can offer linking to the existing action instead of creating a duplicate.
+ */
+export function findMatchingExistingActionsForPact(params: {
+  proposedTitle: string;
+  dueDate: string;
+  objectiveId?: string | null;
+  tasks: ConquoTask[];
+  challenges: Challenge[];
+  objectives: Objective[];
+}): ExistingActionCandidate[] {
+  const clean = params.proposedTitle.trim();
+  if (clean.length < 4) return [];
+
+  const propTokens = tokenizeActionText(clean);
+  if (propTokens.length === 0) return [];
+  const normClean = clean
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+  const matches: ExistingActionCandidate[] = [];
+
+  const scoresMatch = (candidateTitle: string): boolean => {
+    const normCand = candidateTitle
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (normCand === normClean) return true;
+    if (normCand.length >= 6 && (normCand.includes(normClean) || normClean.includes(normCand))) {
+      return true;
+    }
+    const candTokens = tokenizeActionText(candidateTitle);
+    if (candTokens.length === 0) return false;
+    const shared = propTokens.filter(t => candTokens.includes(t)).length;
+    const minLen = Math.min(propTokens.length, candTokens.length);
+    return shared >= 2 || (minLen === 1 && shared === 1);
+  };
+
+  for (const t of params.tasks) {
+    if (t.status !== 'pending') continue;
+    if (scoresMatch(t.title)) {
+      const lineage = resolveTaskLineage(t, params.objectives, params.challenges);
+      matches.push({
+        kind: 'task',
+        id: t.id,
+        title: t.title,
+        subtitle: `Tarea pendiente${t.due_date ? ` · ${formatShortDayMonth(t.due_date)}` : ''}${
+          lineage.objectiveTitle ? ` · ${lineage.objectiveTitle}` : ''
+        }`,
+        objectiveId: lineage.objectiveId,
+        challengeId: t.challenge_id,
+      });
+    }
+  }
+
+  const targetDow = parseLocalDate(params.dueDate).getDay();
+  for (const ch of params.challenges) {
+    if (ch.status !== 'active') continue;
+    if (params.objectiveId && ch.objective_id !== params.objectiveId) continue;
+    const obj = params.objectives.find(o => o.id === ch.objective_id) || ch.objective;
+    const objTitle = obj ? resolveObjectiveDisplayTitle(obj, ch) : ch.title;
+
+    for (const act of ch.activities) {
+      if (act.status !== 'active') continue;
+      if (scoresMatch(act.title)) {
+        const onSameDay = act.days_of_week.includes(targetDow);
+        matches.push({
+          kind: 'activity',
+          id: act.id,
+          title: act.title,
+          subtitle: `Hábito del desafío «${ch.title}» (${objTitle})${
+            onSameDay ? ' · Programado ese día' : ''
+          }`,
+          objectiveId: ch.objective_id,
+          challengeId: ch.id,
+        });
+      }
+    }
+  }
+
+  return matches.slice(0, 3);
 }

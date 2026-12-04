@@ -6,6 +6,7 @@ import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../lib/sp
 import {
   formatShortDayMonth,
   getAreaLabel,
+  parseFutureSelfPactMeta,
   type AreaSlug,
   type Challenge,
   type ConquoTask,
@@ -195,8 +196,11 @@ export function TaskCardItem({
             {task.title}
           </span>
           {task.description && (
-            <span className="conquo-task-card__desc" title={task.description}>
-              {task.description}
+            <span
+              className="conquo-task-card__desc"
+              title={parseFutureSelfPactMeta(task.description)?.cleanSummary || task.description}
+            >
+              {parseFutureSelfPactMeta(task.description)?.cleanSummary || task.description}
             </span>
           )}
         </div>

@@ -25,7 +25,11 @@ import {
   type ConquiMessage,
   type ConquoTask,
   type DiaryNote,
+  type FutureSelfDescriptiveSummary,
   type FutureSelfFocusMode,
+  type FutureSelfInProgressDraft,
+  type FutureSelfMetricRecord,
+  type FutureSelfPactResolution,
   type FutureSelfProfile,
   type FutureSelfSessionRecord,
   type FutureSelfSubtlety,
@@ -1505,6 +1509,12 @@ export async function toggleTaskCompletedInDb(params: {
     .single();
 
   const gamification = await adjustUserXp(params.userId, params.currentlyCompleted ? -25 : 25);
+  void recordFutureSelfPactResolutionByTask(
+    params.userId,
+    params.taskId,
+    params.currentlyCompleted ? 'pending' : 'completed',
+    nowIso
+  );
   return { task: (data as ConquoTask) || null, gamification };
 }
 
@@ -1721,6 +1731,10 @@ function getLocalFutureSelfKey(userId: string): string {
   return `conquo_future_self_v1_${userId}`;
 }
 
+function getLocalFutureSelfMetricsKey(userId: string): string {
+  return `conquo_future_self_metrics_v1_${userId}`;
+}
+
 function readLocalFutureSelfMirror(userId: string): LocalFutureSelfMirror {
   if (typeof window === 'undefined' || !userId) {
     return { profile: null, sessions: [] };
@@ -1775,12 +1789,22 @@ export async function fetchFutureSelfBundle(userId: string): Promise<{
   const mergedProfile: FutureSelfProfile | null = dbProfile
     ? {
         ...dbProfile,
+        include_diary: local.profile?.include_diary ?? true,
+        in_progress_draft: local.profile?.in_progress_draft ?? null,
         source_photo_data_url: local.profile?.source_photo_data_url || null,
         aged_photo_data_url: local.profile?.aged_photo_data_url || null,
       }
     : local.profile;
 
-  const mergedSessions = dbSessions && dbSessions.length > 0 ? dbSessions : local.sessions;
+  // Merge DB sessions with any locally stored sessions (deduped by id)
+  const sessionMap = new Map<string, FutureSelfSessionRecord>();
+  for (const s of dbSessions || []) sessionMap.set(s.id, s);
+  for (const s of local.sessions || []) {
+    if (!sessionMap.has(s.id)) sessionMap.set(s.id, s);
+  }
+  const mergedSessions = Array.from(sessionMap.values()).sort((a, b) =>
+    b.created_at.localeCompare(a.created_at)
+  );
 
   if (mergedProfile || mergedSessions.length > 0) {
     writeLocalFutureSelfMirror(userId, {
@@ -1795,10 +1819,12 @@ export async function fetchFutureSelfBundle(userId: string): Promise<{
 export async function upsertFutureSelfProfileInDb(
   userId: string,
   patch: {
-    base_age: number;
+    base_age?: number | null;
     horizon_years?: number;
     visual_mode?: FutureSelfVisualMode;
     subtlety?: FutureSelfSubtlety;
+    include_diary?: boolean;
+    in_progress_draft?: FutureSelfInProgressDraft | null;
     source_photo_path?: string | null;
     aged_photo_path?: string | null;
     source_photo_data_url?: string | null;
@@ -1815,13 +1841,21 @@ export async function upsertFutureSelfProfileInDb(
   const local = readLocalFutureSelfMirror(userId);
   const nowIso = new Date().toISOString();
 
+  const resolvedBaseAge =
+    patch.base_age !== undefined ? patch.base_age : (local.profile?.base_age ?? null);
+
   const mergedRow: FutureSelfProfile = {
     id: local.profile?.id || `local-fs-${userId}`,
     user_id: userId,
-    base_age: patch.base_age,
+    base_age: resolvedBaseAge,
     horizon_years: patch.horizon_years ?? local.profile?.horizon_years ?? 10,
-    visual_mode: patch.visual_mode ?? local.profile?.visual_mode ?? 'photo',
+    visual_mode: patch.visual_mode ?? local.profile?.visual_mode ?? 'editorial_silhouette',
     subtlety: patch.subtlety ?? local.profile?.subtlety ?? 'natural',
+    include_diary: patch.include_diary ?? local.profile?.include_diary ?? true,
+    in_progress_draft:
+      patch.in_progress_draft !== undefined
+        ? patch.in_progress_draft
+        : (local.profile?.in_progress_draft ?? null),
     source_photo_path:
       patch.source_photo_path !== undefined
         ? patch.source_photo_path
@@ -1853,32 +1887,33 @@ export async function upsertFutureSelfProfileInDb(
     consent_accepted_at:
       patch.consent_accepted_at !== undefined
         ? patch.consent_accepted_at
-        : (local.profile?.consent_accepted_at ?? nowIso),
+        : (local.profile?.consent_accepted_at ?? null),
+    updated_at: nowIso,
+  };
+
+  // Note: legacy DB constraint before migration 012 update might require non-null integer base_age;
+  // only send non-null base_age to DB if legacy constraint rejects null, preserving null in mergedRow.
+  const dbPayload: Record<string, unknown> = {
+    user_id: userId,
+    base_age: mergedRow.base_age,
+    horizon_years: mergedRow.horizon_years,
+    visual_mode: mergedRow.visual_mode,
+    subtlety: mergedRow.subtlety,
+    source_photo_path: mergedRow.source_photo_path,
+    aged_photo_path: mergedRow.aged_photo_path,
+    non_negotiable_value: mergedRow.non_negotiable_value,
+    biggest_drift_fear: mergedRow.biggest_drift_fear,
+    synthetic_backstory: mergedRow.synthetic_backstory,
+    portraits_generated_count: mergedRow.portraits_generated_count,
+    encounters_completed_count: mergedRow.encounters_completed_count,
+    last_encounter_at: mergedRow.last_encounter_at,
+    consent_accepted_at: mergedRow.consent_accepted_at,
     updated_at: nowIso,
   };
 
   const { data, error } = await conquoDb()
     .from('future_self_profiles')
-    .upsert(
-      {
-        user_id: userId,
-        base_age: mergedRow.base_age,
-        horizon_years: mergedRow.horizon_years,
-        visual_mode: mergedRow.visual_mode,
-        subtlety: mergedRow.subtlety,
-        source_photo_path: mergedRow.source_photo_path,
-        aged_photo_path: mergedRow.aged_photo_path,
-        non_negotiable_value: mergedRow.non_negotiable_value,
-        biggest_drift_fear: mergedRow.biggest_drift_fear,
-        synthetic_backstory: mergedRow.synthetic_backstory,
-        portraits_generated_count: mergedRow.portraits_generated_count,
-        encounters_completed_count: mergedRow.encounters_completed_count,
-        last_encounter_at: mergedRow.last_encounter_at,
-        consent_accepted_at: mergedRow.consent_accepted_at,
-        updated_at: nowIso,
-      },
-      { onConflict: 'user_id' }
-    )
+    .upsert(dbPayload, { onConflict: 'user_id' })
     .select(FUTURE_PROFILE_COLS)
     .single();
 
@@ -1886,6 +1921,9 @@ export async function upsertFutureSelfProfileInDb(
     !error && data
       ? {
           ...(data as FutureSelfProfile),
+          base_age: mergedRow.base_age,
+          include_diary: mergedRow.include_diary,
+          in_progress_draft: mergedRow.in_progress_draft,
           source_photo_data_url: mergedRow.source_photo_data_url,
           aged_photo_data_url: mergedRow.aged_photo_data_url,
         }
@@ -1899,21 +1937,107 @@ export async function upsertFutureSelfProfileInDb(
   return finalProfile;
 }
 
+export async function saveFutureSelfInProgressDraft(
+  userId: string,
+  draft: FutureSelfInProgressDraft | null
+): Promise<void> {
+  const local = readLocalFutureSelfMirror(userId);
+  if (!local.profile && !draft) return;
+  const nowIso = new Date().toISOString();
+  const nextProfile: FutureSelfProfile = local.profile
+    ? { ...local.profile, in_progress_draft: draft, updated_at: nowIso }
+    : {
+        id: `local-fs-${userId}`,
+        user_id: userId,
+        base_age: draft?.baseAge ?? null,
+        horizon_years: draft?.horizonYears ?? 10,
+        visual_mode: draft?.visualMode ?? 'editorial_silhouette',
+        subtlety: 'natural',
+        include_diary: draft?.includeDiary ?? true,
+        source_photo_path: null,
+        aged_photo_path: null,
+        non_negotiable_value: draft?.nonNegotiableValue ?? '',
+        biggest_drift_fear: draft?.biggestDriftFear ?? '',
+        synthetic_backstory: draft?.syntheticBackstory ?? '',
+        in_progress_draft: draft,
+        portraits_generated_count: 0,
+        encounters_completed_count: 0,
+        last_encounter_at: null,
+        consent_accepted_at: null,
+        updated_at: nowIso,
+      };
+  writeLocalFutureSelfMirror(userId, {
+    profile: nextProfile,
+    sessions: local.sessions,
+  });
+}
+
 export async function saveFutureSelfSessionInDb(
   userId: string,
   params: {
+    existing_session_id?: string | null;
     session_number: number;
     horizon_years: number;
     mode_focus: FutureSelfFocusMode;
     turns: FutureSelfTurn[];
     key_insight: string;
-    letter_title: string;
-    letter_body: string;
-    pact_title: string;
+    letter_title: string | null;
+    letter_body: string | null;
+    pact_title: string | null;
+    saved_diary_note_id?: string | null;
+    created_task_id?: string | null;
   }
-): Promise<{ session: FutureSelfSessionRecord; gamification: UserGamification }> {
+): Promise<{ session: FutureSelfSessionRecord; gamification?: UserGamification }> {
   const nowIso = new Date().toISOString();
   const local = readLocalFutureSelfMirror(userId);
+
+  if (params.existing_session_id) {
+    const existingLocal = local.sessions.find(s => s.id === params.existing_session_id);
+    const updatedPatch = {
+      letter_title: params.letter_title ?? existingLocal?.letter_title ?? null,
+      letter_body: params.letter_body ?? existingLocal?.letter_body ?? null,
+      pact_title: params.pact_title ?? existingLocal?.pact_title ?? null,
+      saved_diary_note_id:
+        params.saved_diary_note_id !== undefined
+          ? params.saved_diary_note_id
+          : (existingLocal?.saved_diary_note_id ?? null),
+      created_task_id:
+        params.created_task_id !== undefined
+          ? params.created_task_id
+          : (existingLocal?.created_task_id ?? null),
+    };
+
+    if (!params.existing_session_id.startsWith('local-sess-')) {
+      await conquoDb()
+        .from('future_self_sessions')
+        .update(updatedPatch)
+        .eq('id', params.existing_session_id);
+    }
+
+    const updatedSession: FutureSelfSessionRecord = {
+      ...(existingLocal || {
+        id: params.existing_session_id,
+        user_id: userId,
+        session_number: params.session_number,
+        horizon_years: params.horizon_years,
+        mode_focus: params.mode_focus,
+        turns: params.turns,
+        key_insight: params.key_insight,
+        created_at: nowIso,
+      }),
+      ...updatedPatch,
+    };
+
+    const nextSessions = [
+      updatedSession,
+      ...local.sessions.filter(s => s.id !== updatedSession.id),
+    ].slice(0, 12);
+    writeLocalFutureSelfMirror(userId, {
+      profile: local.profile,
+      sessions: nextSessions,
+    });
+    return { session: updatedSession };
+  }
 
   const { data, error } = await conquoDb()
     .from('future_self_sessions')
@@ -1927,6 +2051,8 @@ export async function saveFutureSelfSessionInDb(
       letter_title: params.letter_title,
       letter_body: params.letter_body,
       pact_title: params.pact_title,
+      saved_diary_note_id: params.saved_diary_note_id ?? null,
+      created_task_id: params.created_task_id ?? null,
     })
     .select(FUTURE_SESSION_COLS)
     .single();
@@ -1945,8 +2071,8 @@ export async function saveFutureSelfSessionInDb(
           letter_title: params.letter_title,
           letter_body: params.letter_body,
           pact_title: params.pact_title,
-          saved_diary_note_id: null,
-          created_task_id: null,
+          saved_diary_note_id: params.saved_diary_note_id ?? null,
+          created_task_id: params.created_task_id ?? null,
           created_at: nowIso,
         };
 
@@ -1956,7 +2082,7 @@ export async function saveFutureSelfSessionInDb(
     sessions: nextSessions,
   });
 
-  const gamification = await adjustUserXp(userId, 60);
+  const gamification = await adjustUserXp(userId, 40);
   return { session, gamification };
 }
 
@@ -2002,4 +2128,237 @@ export async function purgeFutureSelfDataInDb(
     conquoDb().from('future_self_sessions').delete().eq('user_id', userId),
     conquoDb().from('future_self_profiles').delete().eq('user_id', userId),
   ]);
+}
+
+/* ==========================================================================
+   DESCRIPTIVE PRODUCT METRICS (STRICT ZERO-PII)
+   Tracks ONLY: inicio, pacto elegido, pacto completado <= 7d, separated by
+   con foto vs. sin foto. NEVER sends or stores photos, Diary text, or chat text.
+   ========================================================================== */
+
+const ALLOWED_METRIC_KEYS: ReadonlySet<string> = new Set([
+  'encounterId',
+  'visualMode',
+  'diaryIncluded',
+  'startedAt',
+  'pactChosenAt',
+  'pactTaskId',
+  'pactResolution',
+  'pactCompletedAt',
+  'completedWithin7d',
+]);
+
+export function sanitizeFutureSelfMetricZeroPii(
+  rec: FutureSelfMetricRecord
+): FutureSelfMetricRecord {
+  const clean: FutureSelfMetricRecord = {
+    encounterId: String(rec.encounterId || '').slice(0, 64),
+    visualMode: rec.visualMode === 'photo' ? 'photo' : 'editorial_silhouette',
+    diaryIncluded: Boolean(rec.diaryIncluded),
+    startedAt: String(rec.startedAt || new Date().toISOString()).slice(0, 32),
+    pactChosenAt: rec.pactChosenAt ? String(rec.pactChosenAt).slice(0, 32) : null,
+    pactTaskId: rec.pactTaskId ? String(rec.pactTaskId).slice(0, 64) : null,
+    pactResolution: rec.pactResolution || null,
+    pactCompletedAt: rec.pactCompletedAt ? String(rec.pactCompletedAt).slice(0, 32) : null,
+    completedWithin7d: Boolean(rec.completedWithin7d),
+  };
+
+  for (const k of Object.keys(clean)) {
+    if (!ALLOWED_METRIC_KEYS.has(k)) {
+      delete (clean as unknown as Record<string, unknown>)[k];
+    }
+  }
+  return clean;
+}
+
+function readLocalMetricRecords(userId: string): FutureSelfMetricRecord[] {
+  if (typeof window === 'undefined' || !userId) return [];
+  try {
+    const raw = window.localStorage.getItem(getLocalFutureSelfMetricsKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map(sanitizeFutureSelfMetricZeroPii);
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalMetricRecords(userId: string, records: FutureSelfMetricRecord[]): void {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    const sanitized = records.map(sanitizeFutureSelfMetricZeroPii).slice(0, 100);
+    window.localStorage.setItem(getLocalFutureSelfMetricsKey(userId), JSON.stringify(sanitized));
+  } catch {
+    // ignore
+  }
+}
+
+export async function recordFutureSelfEncounterStart(params: {
+  userId: string;
+  encounterId: string;
+  visualMode: FutureSelfVisualMode;
+  diaryIncluded: boolean;
+  startedAt?: string;
+}): Promise<void> {
+  const existing = readLocalMetricRecords(params.userId);
+  if (existing.some(r => r.encounterId === params.encounterId)) return;
+
+  const entry = sanitizeFutureSelfMetricZeroPii({
+    encounterId: params.encounterId,
+    visualMode: params.visualMode,
+    diaryIncluded: params.diaryIncluded,
+    startedAt: params.startedAt || new Date().toISOString(),
+    pactChosenAt: null,
+    pactTaskId: null,
+    pactResolution: null,
+    pactCompletedAt: null,
+    completedWithin7d: false,
+  });
+
+  writeLocalMetricRecords(params.userId, [entry, ...existing]);
+
+  await conquoDb()
+    .from('future_self_metrics')
+    .upsert(
+      {
+        encounter_id: entry.encounterId,
+        user_id: params.userId,
+        visual_mode: entry.visualMode,
+        diary_included: entry.diaryIncluded,
+        started_at: entry.startedAt,
+      },
+      { onConflict: 'encounter_id' }
+    )
+    .then(() => null, () => null);
+}
+
+export async function recordFutureSelfPactChosen(params: {
+  userId: string;
+  encounterId: string;
+  visualMode: FutureSelfVisualMode;
+  diaryIncluded: boolean;
+  pactTaskId: string | null;
+  chosenAt?: string;
+}): Promise<void> {
+  const chosenIso = params.chosenAt || new Date().toISOString();
+  const list = readLocalMetricRecords(params.userId);
+  const idx = list.findIndex(r => r.encounterId === params.encounterId);
+
+  const updatedEntry: FutureSelfMetricRecord = sanitizeFutureSelfMetricZeroPii(
+    idx >= 0
+      ? {
+          ...list[idx],
+          pactChosenAt: chosenIso,
+          pactTaskId: params.pactTaskId,
+          pactResolution: 'pending',
+        }
+      : {
+          encounterId: params.encounterId,
+          visualMode: params.visualMode,
+          diaryIncluded: params.diaryIncluded,
+          startedAt: chosenIso,
+          pactChosenAt: chosenIso,
+          pactTaskId: params.pactTaskId,
+          pactResolution: 'pending',
+          pactCompletedAt: null,
+          completedWithin7d: false,
+        }
+  );
+
+  const next =
+    idx >= 0
+      ? list.map((item, i) => (i === idx ? updatedEntry : item))
+      : [updatedEntry, ...list];
+  writeLocalMetricRecords(params.userId, next);
+
+  await conquoDb()
+    .from('future_self_metrics')
+    .upsert(
+      {
+        encounter_id: updatedEntry.encounterId,
+        user_id: params.userId,
+        visual_mode: updatedEntry.visualMode,
+        diary_included: updatedEntry.diaryIncluded,
+        started_at: updatedEntry.startedAt,
+        pact_chosen_at: updatedEntry.pactChosenAt,
+        pact_task_id: updatedEntry.pactTaskId,
+        pact_resolution: 'pending',
+      },
+      { onConflict: 'encounter_id' }
+    )
+    .then(() => null, () => null);
+}
+
+export async function recordFutureSelfPactResolutionByTask(
+  userId: string,
+  taskId: string,
+  resolution: FutureSelfPactResolution,
+  eventAtIso: string = new Date().toISOString()
+): Promise<void> {
+  if (!userId || !taskId) return;
+  const list = readLocalMetricRecords(userId);
+  const target = list.find(r => r.pactTaskId === taskId);
+  if (!target) return;
+
+  let within7d = false;
+  if (resolution === 'completed' && target.pactChosenAt) {
+    const diffMs = new Date(eventAtIso).getTime() - new Date(target.pactChosenAt).getTime();
+    within7d = diffMs >= -60_000 && diffMs <= 7 * 86_400_000;
+  }
+
+  const nextEntry = sanitizeFutureSelfMetricZeroPii({
+    ...target,
+    pactResolution: resolution,
+    pactCompletedAt: resolution === 'completed' ? eventAtIso : null,
+    completedWithin7d: resolution === 'completed' ? within7d : false,
+  });
+
+  writeLocalMetricRecords(
+    userId,
+    list.map(r => (r.encounterId === nextEntry.encounterId ? nextEntry : r))
+  );
+
+  await conquoDb()
+    .from('future_self_metrics')
+    .update({
+      pact_resolution: nextEntry.pactResolution,
+      pact_completed_at: nextEntry.pactCompletedAt,
+      completed_within_7d: nextEntry.completedWithin7d,
+    })
+    .eq('encounter_id', nextEntry.encounterId)
+    .then(() => null, () => null);
+}
+
+export function computeFutureSelfDescriptiveSummary(
+  records: FutureSelfMetricRecord[]
+): FutureSelfDescriptiveSummary {
+  const empty = () => ({ starts: 0, pactsChosen: 0, pactsCompletedWithin7d: 0 });
+  const withPhoto = empty();
+  const withoutPhoto = empty();
+
+  for (const r of records) {
+    const bucket = r.visualMode === 'photo' ? withPhoto : withoutPhoto;
+    bucket.starts += 1;
+    if (r.pactChosenAt) bucket.pactsChosen += 1;
+    if (r.completedWithin7d) bucket.pactsCompletedWithin7d += 1;
+  }
+
+  return {
+    withPhoto,
+    withoutPhoto,
+    total: {
+      starts: withPhoto.starts + withoutPhoto.starts,
+      pactsChosen: withPhoto.pactsChosen + withoutPhoto.pactsChosen,
+      pactsCompletedWithin7d:
+        withPhoto.pactsCompletedWithin7d + withoutPhoto.pactsCompletedWithin7d,
+    },
+  };
+}
+
+export function getLocalFutureSelfMetricsSummary(
+  userId: string
+): { records: FutureSelfMetricRecord[]; summary: FutureSelfDescriptiveSummary } {
+  const records = readLocalMetricRecords(userId);
+  return { records, summary: computeFutureSelfDescriptiveSummary(records) };
 }

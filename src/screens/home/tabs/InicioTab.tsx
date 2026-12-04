@@ -27,6 +27,7 @@ import {
   getLocalDateStr,
   getWeekRangeForDate,
   isTaskVisibleInActiveList,
+  parseFutureSelfPactMeta,
   resolveNextLevelProgress,
   resolveObjectiveDisplayTitle,
   type ActivityLog,
@@ -72,6 +73,7 @@ interface InicioTabProps {
   onToggleTask?: (task: ConquoTask) => void;
   onEditTask?: (task: ConquoTask) => void;
   onPauseOrResumeTask?: (task: ConquoTask) => void;
+  onMarkPactNotUseful?: (task: ConquoTask) => void;
   onDeleteTask?: (task: ConquoTask) => void;
   onUpdateObjective?: (objective: Objective, patch: ObjectiveEditPatch) => Promise<void>;
   onToggleObjectiveStatus?: (
@@ -417,6 +419,7 @@ export function InicioTab({
   onToggleTask,
   onEditTask,
   onPauseOrResumeTask,
+  onMarkPactNotUseful,
   onDeleteTask,
   onUpdateObjective,
   onToggleObjectiveStatus,
@@ -957,7 +960,11 @@ export function InicioTab({
 
             const t = item.task;
             const isTaskDone = t.status === 'completed';
-            const hasTaskTopTags = Boolean(showStatusPill || item.scheduledTime);
+            const pactMeta = parseFutureSelfPactMeta(t.description);
+            const isPactNotUseful = Boolean(pactMeta?.notUsefulDate);
+            const hasTaskTopTags = Boolean(
+              showStatusPill || item.scheduledTime || pactMeta
+            );
 
             return (
               <article
@@ -973,8 +980,11 @@ export function InicioTab({
                           className={`exec-status-pill exec-status-pill--${statusPres.cssModifier}`}
                         >
                           <span aria-hidden="true">{statusPres.shortSymbol}</span>
-                          <span>{statusPres.label}</span>
+                          <span>{isPactNotUseful ? 'No me sirvió' : statusPres.label}</span>
                         </span>
+                      )}
+                      {pactMeta && (
+                        <span className="hoy-row__qty">Tu próximo paso</span>
                       )}
                       {item.scheduledTime && (
                         <span className="hoy-row__time">{item.scheduledTime} h</span>
@@ -983,25 +993,62 @@ export function InicioTab({
                   )}
 
                   <h4 className="hoy-row__title">{t.title}</h4>
+                  {pactMeta?.cleanSummary && (
+                    <p className="hoy-row__note">{pactMeta.cleanSummary}</p>
+                  )}
                 </div>
 
                 <div className="hoy-row__actions">
-                  <button
-                    type="button"
-                    className={`hoy-action-btn ${
-                      isTaskDone ? 'hoy-action-btn--ghost' : 'hoy-action-btn--primary'
-                    }`}
-                    onClick={() => onToggleTask?.(t)}
-                  >
-                    {isTaskDone ? 'Desmarcar' : 'Marcar hecha'}
-                  </button>
-                  <button
-                    type="button"
-                    className="hoy-action-btn hoy-action-btn--ghost"
-                    onClick={() => onEditTask?.(t)}
-                  >
-                    Editar / Fecha
-                  </button>
+                  {pactMeta ? (
+                    <>
+                      {!isPactNotUseful && (
+                        <button
+                          type="button"
+                          className={`hoy-action-btn ${
+                            isTaskDone ? 'hoy-action-btn--ghost' : 'hoy-action-btn--primary'
+                          }`}
+                          onClick={() => onToggleTask?.(t)}
+                        >
+                          {isTaskDone ? 'Desmarcar' : 'Hecho'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="hoy-action-btn hoy-action-btn--ghost"
+                        onClick={() => onEditTask?.(t)}
+                      >
+                        Reprogramar
+                      </button>
+                      {!isTaskDone && !isPactNotUseful && onMarkPactNotUseful && (
+                        <button
+                          type="button"
+                          className="hoy-action-btn hoy-action-btn--ghost"
+                          onClick={() => onMarkPactNotUseful(t)}
+                        >
+                          No me sirvió
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className={`hoy-action-btn ${
+                          isTaskDone ? 'hoy-action-btn--ghost' : 'hoy-action-btn--primary'
+                        }`}
+                        onClick={() => onToggleTask?.(t)}
+                      >
+                        {isTaskDone ? 'Desmarcar' : 'Marcar hecha'}
+                      </button>
+                      <button
+                        type="button"
+                        className="hoy-action-btn hoy-action-btn--ghost"
+                        onClick={() => onEditTask?.(t)}
+                      >
+                        Editar / Fecha
+                      </button>
+                    </>
+                  )}
                 </div>
               </article>
             );

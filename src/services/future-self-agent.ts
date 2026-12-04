@@ -1,17 +1,23 @@
 /* ==========================================================================
-   Future Self (+10 Years) Specialist Agent — Stanford VHIL & MIT "Future You"
-   Reuses centralized execution context (`buildLiveConquiExecutionContext`,
-   `buildDayAgenda`) and `gemini-client.ts` (`voiceMode: 'future_self'`).
+   Future Self (+10 Years) Specialist Agent
+   Strictly separates:
+   1. «Lo que registraste» (pre-calculated via `buildVerifiedFutureSelfDataSnapshot`
+      using the exact counting rules of `Mi Progreso`)
+   2. «Un futuro posible» (everyday scene, 1st person voseo, short sentences,
+      zero fake achievements, 1 question per turn, user's own idea first)
+   3. «Tu próximo paso» (independent editable draft: 1 action + 1 moment + 1 plan B)
    ========================================================================== */
 
-import { buildDayAgenda, buildLiveConquiExecutionContext } from '../lib/execution-engine';
+import {
+  buildVerifiedFutureSelfDataSnapshot,
+  type VerifiedFutureSelfSnapshot,
+} from '../lib/execution-engine';
 import {
   createEditorialAgedPortraitFallback,
   normalizeDataUrlToWebP,
 } from '../lib/media';
 import {
   getAreaLabel,
-  getDiaryNoteDateStr,
   getLocalDateStr,
   resolveObjectiveDisplayTitle,
   type ActivityLog,
@@ -34,8 +40,9 @@ import {
 
 export interface FutureSelfRealContextParams {
   firstName: string;
-  baseAge: number;
+  baseAge: number | null;
   horizonYears: number;
+  includeDiary: boolean;
   nonNegotiableValue: string;
   biggestDriftFear: string;
   modeFocus: FutureSelfFocusMode;
@@ -47,90 +54,116 @@ export interface FutureSelfRealContextParams {
   diaryNotes: DiaryNote[];
   customCategories?: UserCategory[];
   gamification?: UserGamification;
-  previousSessionsSummary?: string;
+  verifiedSnapshot?: VerifiedFutureSelfSnapshot;
 }
 
-function resolveCalendarYears(todayDateStr?: string, horizonYears = 10): {
-  presentYear: number;
-  futureYear: number;
-} {
-  const parsedYear = Number((todayDateStr || getLocalDateStr()).slice(0, 4));
-  const presentYear = Number.isFinite(parsedYear) && parsedYear >= 2024 ? parsedYear : new Date().getFullYear();
-  return { presentYear, futureYear: presentYear + horizonYears };
-}
-
-function buildCompactDiaryMemory(diaryNotes: DiaryNote[]): string {
-  if (!diaryNotes || diaryNotes.length === 0) {
-    return 'Sin entradas registradas aún en Mi Diario.';
+function buildAgeIdentityPhrase(baseAge: number | null, horizonYears: number): string {
+  if (baseAge != null && Number.isFinite(baseAge) && baseAge >= 14) {
+    return `Tenés hoy ${baseAge} años y hablás imaginándote a tus ${baseAge + horizonYears} años (+${horizonYears} años).`;
   }
-  return diaryNotes
-    .slice(0, 4)
-    .map(n => {
-      const dateStr = getDiaryNoteDateStr(n);
-      const area = n.category ? ` · ${n.category}` : '';
-      const title = n.title ? `"${n.title}"` : 'Reflexión';
-      const snippet = (n.content || '').replace(/\s+/g, ' ').trim().slice(0, 140);
-      return `- [${dateStr}${area}] ${title}: ${snippet || '(sin texto)'}`;
-    })
-    .join('\n');
+  return `El usuario NO indicó una edad numérica: hablá como vos mismo/a dentro de ${horizonYears} años SIN inventar ni nombrar ninguna edad en años.`;
 }
 
-function buildFutureModeInstruction(modeFocus: FutureSelfFocusMode, presentYear: number, futureYear: number): string {
+function buildLensInstruction(
+  modeFocus: FutureSelfFocusMode,
+  snapshot: VerifiedFutureSelfSnapshot
+): string {
   if (modeFocus === 'contraste_piloto') {
-    return `MODO ACTIVO — BIFURCACIÓN CONSCIENTE (Piloto Automático vs. Sistema):
-Ayudá a tu yo de ${presentYear} a sentir con serenidad (jamás con miedo tóxico ni culpa) el contraste real entre dos décadas posibles hacia ${futureYear}:
-1) Qué pasa cuando dejamos que la urgencia diaria nos robe lo importante semana tras semana.
-2) Qué cambia cuando protegemos un sistema simple y real, incluso en semanas imperfectas.`;
+    return `ENFOQUE ACTIVO — PILOTO AUTOMÁTICO VS. SISTEMA:
+- Tu tarea en este enfoque es trabajar concretamente LA TRABA que aparece cuando gana el piloto automático (ej. horarios laborales tardíos, cansancio, urgencias) y diseñar un PLAN B realista.
+- Nunca insistas en forzar una sesión a la noche si choca con algo que la persona quiere cuidar (como cenar con su familia).
+- Preguntale primero qué idea chica se le ocurre para destrabar ese momento o qué plan B le daría tranquilidad. Solo si pide ideas o dice que no sabe, ofrecé hasta 2 opciones chicas.`;
   }
+
   if (modeFocus === 'reencuentro_mensual') {
-    return `MODO ACTIVO — CÁPSULA DE REENCUENTRO:
-Ya hablaste antes con tu yo de ${presentYear}. Reconocé el camino recorrido desde el encuentro anterior mirando los registros reales actuales (sesiones cumplidas, tareas, diario y constancia), celebrando lo sostenido y ajustando con cariño lo que hoy pida foco.`;
+    const firstCh = snapshot.challenges[0];
+    const exampleFact = firstCh
+      ? `Ejemplo real disponible: en "${firstCh.disambiguatedTitle}" (${firstCh.periodLabel}, Objetivo: "${firstCh.objectiveTitle}") registraste ${firstCh.accionesText}${
+          firstCh.salidasCarreraText ? `, ${firstCh.salidasCarreraText}` : ''
+        }${firstCh.kilometrosCarreraText ? `, ${firstCh.kilometrosCarreraText}` : ''}.`
+      : 'No hay desafíos activos registrados en esta semana.';
+
+    return `ENFOQUE ACTIVO — MIRADA SOBRE MI SEMANA (DATOS VERIFICABLES PRIMERO):
+- En este enfoque DEBÉS mencionar primero los datos verificables exactos de "LO QUE REGISTRASTE" (separando acciones, salidas, caminatas y kilómetros, indicando período y objetivo/desafío, y diciendo literalmente "No tengo kilómetros registrados" si así figura) ANTES de abrir cualquier reflexión o sugerencia.
+- ${exampleFact}
+- No inventes sesiones ni conviertas datos faltantes en cero. Cerrá con 1 sola pregunta sobre cómo se sintió esta semana real.`;
   }
-  return `MODO ACTIVO — ENCUENTRO CON TU YO DE ${futureYear}:
-Este es un diálogo íntimo entre vos en ${futureYear} y vos mismo/a hoy en ${presentYear}. Construí cercanía emocional real ("Future Self-Continuity"), recordando por qué vale la pena cuidar hoy lo que más nos importa.`;
+
+  return `ENFOQUE ACTIVO — PERSPECTIVA +10 AÑOS (QUÉ QUERÉS CUIDAR):
+- En este enfoque explorás con distancia serena QUÉ QUIERE CUIDAR la persona en una escena cotidiana reconocible (ej. entrenar sin perder la mesa compartida, ordenar cuentas sin vivir con culpa) y cuál es el dilema real hoy.
+- Reflejá en sus propias palabras lo que quiere proteger y preguntale qué siente que hoy compite con eso.`;
 }
 
-function buildDefaultSuggestions(params: {
-  objectives: Objective[];
-  challenges: Challenge[];
-  modeFocus: FutureSelfFocusMode;
-}): string[] {
-  const primaryObj = params.objectives.find(o => o.status === 'active') || params.objectives[0];
-  const objTitle = primaryObj
-    ? resolveObjectiveDisplayTitle(
-        primaryObj,
-        params.challenges.find(c => c.objective_id === primaryObj.id)
-      )
-    : null;
+/**
+ * Deterministic post-processor enforcing:
+ * 1) Clean plain text (no markdown bold/headers)
+ * 2) At most ONE question per turn ("Hacé una pregunta por turno")
+ */
+export function enforceSingleQuestionAndCleanTone(raw: string): string {
+  let text = raw
+    .replace(/\*\*/g, '')
+    .replace(/^#+\s+/gm, '')
+    .trim();
 
-  if (params.modeFocus === 'contraste_piloto') {
+  // Split into sentences keeping punctuation; if >1 question exists, keep only the last question (or first question if at end)
+  const qCount = (text.match(/\?/g) || []).length;
+  if (qCount > 1) {
+    const sentences = text.match(/[^.!?¿]+(?:¿[^?]+\?|[.!])?/g) || [text];
+    let seenQuestions = 0;
+    const totalQuestions = sentences.filter(s => s.includes('?')).length;
+    const filtered = sentences.filter(s => {
+      if (!s.includes('?')) return true;
+      seenQuestions += 1;
+      // Keep only the final question so reflection statements remain intact and turn ends with 1 clear question
+      return seenQuestions === totalQuestions;
+    });
+    text = filtered.join(' ').replace(/\s+/g, ' ').trim();
+  }
+
+  return text;
+}
+
+function buildContextualPrompts(params: {
+  modeFocus: FutureSelfFocusMode;
+  turnCount: number;
+}): string[] {
+  if (params.modeFocus === 'reencuentro_mensual') {
     return [
-      '¿Qué pasa en estos 10 años si sigo postergando lo importante?',
-      objTitle
-        ? `¿Cómo impactó sostener «${objTitle.slice(0, 34)}» en nuestra vida?`
-        : '¿Qué hábito pequeño hizo la mayor diferencia en esta década?',
-      '¿De qué me voy a alegrar más de haber cuidado hoy?',
+      '¿Qué ves en lo que registré esta semana?',
+      'Prefiero bajar un cambio y descansar hoy',
+      'Quiero pensar un ajuste chico para los días complicados',
     ];
   }
-
+  if (params.modeFocus === 'contraste_piloto') {
+    return [
+      'Lo que me traba es salir tarde de trabajar y querer estar en casa',
+      'Todavía no se me ocurre cómo resolverlo, ¿qué opciones ves?',
+      'Prefiero reprogramar sin culparme cuando pasa eso',
+    ];
+  }
+  if (params.turnCount === 0) {
+    return [
+      'Quiero sostener el hábito, pero si salgo tarde priorizo mi familia',
+      'Me cuesta frenar el piloto automático en los días largos',
+      'Prefiero ir despacio y elegir algo muy chico',
+    ];
+  }
   return [
-    objTitle
-      ? `¿Valió la pena el esfuerzo en «${objTitle.slice(0, 34)}» los días sin ganas?`
-      : '¿Qué hábito pequeño de hoy te dio más paz a los 10 años?',
-    '¿Qué cosa me preocupa demasiado hoy y allá casi no importa?',
-    'Si pudieras volver a mi día de hoy, ¿qué única acción no saltearías?',
+    'Se me ocurre dejar todo listo la noche anterior con un plan B',
+    'No se me ocurre ninguna idea todavía, ¿qué harías?',
+    'Hoy prefiero descansar o terminar sin compromiso',
   ];
 }
 
 /**
- * Generates an identity-preserving +10y portrait via Gemini Image in `conqui-ai`,
- * falling back cleanly to the deterministic warm editorial Canvas aging if offline/rate-limited.
+ * Generates an identity-preserving aged portrait via Gemini Image in `conqui-ai`,
+ * falling back cleanly to the deterministic warm editorial Canvas aging if offline.
  */
 export async function generateFutureSelfPortraitAsset(params: {
   sourceDataUrl: string;
   sourceBase64: string;
   mimeType: string;
-  baseAge: number;
+  baseAge: number | null;
   horizonYears: number;
   subtlety: FutureSelfSubtlety;
   genderHint?: string | null;
@@ -140,11 +173,12 @@ export async function generateFutureSelfPortraitAsset(params: {
   usedAiModel: boolean;
   modelName: string;
 }> {
+  const effectiveVisualBase = params.baseAge ?? 35;
   const aiResult = await callGeminiFuturePortrait({
     imageBase64: params.sourceBase64,
     mimeType: params.mimeType,
-    baseAge: params.baseAge,
-    targetAge: params.baseAge + params.horizonYears,
+    baseAge: effectiveVisualBase,
+    targetAge: effectiveVisualBase + params.horizonYears,
     subtlety: params.subtlety,
     genderHint: params.genderHint,
   });
@@ -159,7 +193,7 @@ export async function generateFutureSelfPortraitAsset(params: {
         modelName: aiResult.model,
       };
     } catch {
-      // Fall through to deterministic canvas fallback if image decode fails
+      // Fall through to deterministic canvas fallback
     }
   }
 
@@ -176,86 +210,79 @@ export async function generateFutureSelfPortraitAsset(params: {
 }
 
 /**
- * Builds the Synthetic Future Memories Bridge (2026 -> 2036) + Opening First-Person Greeting.
+ * Builds the everyday possible-future scene + brief opening message (1 single question, zero fake facts).
  */
 export async function generateFutureSelfBridgeAndGreeting(
-  params: FutureSelfRealContextParams & { existingBackstory?: string | null }
+  params: FutureSelfRealContextParams
 ): Promise<{
   syntheticBackstory: string;
   openingMessage: string;
   quickPrompts: string[];
 }> {
   const todayStr = params.todayDateStr || getLocalDateStr();
-  const { presentYear, futureYear } = resolveCalendarYears(todayStr, params.horizonYears);
-  const targetAge = params.baseAge + params.horizonYears;
+  const snapshot =
+    params.verifiedSnapshot ||
+    buildVerifiedFutureSelfDataSnapshot({
+      todayDateStr: todayStr,
+      objectives: params.objectives,
+      challenges: params.challenges,
+      activityLogs: params.activityLogs,
+      tasks: params.tasks,
+      diaryNotes: params.diaryNotes,
+      includeDiary: params.includeDiary,
+      customCategories: params.customCategories,
+    });
 
-  const liveSnapshot = buildLiveConquiExecutionContext({
-    todayDateStr: todayStr,
-    objectives: params.objectives,
-    challenges: params.challenges,
-    activityLogs: params.activityLogs,
-    tasks: params.tasks,
-    customCategories: params.customCategories,
-  });
-
-  const diaryMemory = buildCompactDiaryMemory(params.diaryNotes);
-  const modeDirective = buildFutureModeInstruction(params.modeFocus, presentYear, futureYear);
+  const ageRule = buildAgeIdentityPhrase(params.baseAge, params.horizonYears);
+  const lensRule = buildLensInstruction(params.modeFocus, snapshot);
+  const careText = params.nonNegotiableValue.trim() || 'lo que me hace bien y mis vínculos cercanos';
+  const driftText = params.biggestDriftFear.trim() || 'dejar lo importante para después por la urgencia diaria';
 
   const structured = await callGeminiStructured<{
-    syntheticBackstory: string;
+    possibleFutureScene: string;
     openingMessage: string;
     quickPrompts: string[];
   }>({
     voiceMode: 'future_self',
-    temperature: 0.62,
-    systemInstruction: `Sos ${params.firstName} en el año ${futureYear}, con ${targetAge} años (10 años mayor que tu versión actual de ${params.baseAge} años en ${presentYear}).
-${modeDirective}
+    temperature: 0.5,
+    systemInstruction: `Estás explorando UN FUTURO POSIBLE en primera persona junto al usuario (${params.firstName}).
+${ageRule}
+${lensRule}
 
-DATOS REALES DE NUESTRA VIDA HOY EN ${presentYear} (ÚNICA BASE DE MEMORIA):
-- Lo que declaramos que NO queremos negociar en estos 10 años: "${params.nonNegotiableValue || 'Mi bienestar, mis vínculos y mi tranquilidad'}"
-- El piloto automático o postergación que más tememos repetir: "${params.biggestDriftFear || 'Dejar para mañana lo importante por correr detrás de lo urgente'}"
-- Racha actual en Conquo: ${params.gamification?.current_streak ?? 0} días · Nivel ${params.gamification?.level ?? 1}.
-${params.existingBackstory ? `- Memoria puente de encuentros previos: ${params.existingBackstory}` : ''}
-${params.previousSessionsSummary ? `- Cartas/pactos previos: ${params.previousSessionsSummary}` : ''}
+RESPUESTAS DEL USUARIO ANTES DE ABRIR EL CHAT:
+- "¿Qué no querés perder en el camino?": "${careText}"
+- "Si seguís en piloto automático, ¿qué te pesaría haber postergado?": "${driftText}"
 
-EJECUCIÓN Y OBJETIVOS ACTIVOS EN ${presentYear}:
-${liveSnapshot}
+${snapshot.promptBlock}
 
-FRAGMENTOS DE MI DIARIO EN ${presentYear}:
-${diaryMemory}
-
-TAREA:
-1. "syntheticBackstory": Escribí en primera persona un párrafo breve (3 a 4 oraciones) de "memorias puente" entre ${presentYear} y ${futureYear} que conecte cómo sostener (y retomar sin culpa) nuestros objetivos actuales transformó nuestra calma física, emocional, vincular y financiera hacia los ${targetAge} años, sin inventar hechos externos ficticios.
-2. "openingMessage": Escribí el primer mensaje directo hablándole a tu yo de hoy (${params.firstName}, ${params.baseAge} años). Que sea conmovedor, sereno, auténtico (3 a 4 oraciones, sin asteriscos ni Markdown), mencionando al menos 1 detalle real de sus objetivos, diario o valor no negociable, y cerrando con una pregunta abierta e íntima.
-3. "quickPrompts": 3 preguntas cortas en primera persona (máx. 68 caracteres cada una) que el usuario de hoy puede tocar para preguntarte.`,
+INSTRUCCIONES DE APERTURA (ESTRICTAS):
+1. "possibleFutureScene" (Etiqueta "Un futuro posible"): Imaginá una escena cotidiana simple y reconocible (2 a 3 oraciones cortas en primera persona y voseo), basada en lo que quiere conservar ("${careText}") y evitar postergar ("${driftText}"). Ejemplo de tono y brevedad: "Me imagino volviendo de entrenar y llegando a cenar tranquilo. Lo que quiero conservar es eso: la montaña y la gente con la que comparto la mesa."
+2. PROHIBIDO decir "corrimos la carrera", "logramos libertad financiera", "cruzamos la meta" o dar por ocurridos logros futuros como hechos. Evitá elogios genéricos ("qué orgullo verte", "qué emoción") y tono de gurú.
+3. "openingMessage": Mensaje breve de apertura (2 a 3 oraciones cortas + UNA SOLA pregunta abierta al final). Si el enfoque es "reencuentro_mensual" (Mirada sobre mi semana), incluí primero el dato verificable principal de LO QUE REGISTRASTE antes de tu única pregunta. En los otros enfoques, abrí desde esa escena cotidiana y hacé UNA sola pregunta para entender qué decisión o traba tiene hoy en mente.
+4. "quickPrompts": 3 respuestas breves en primera persona desde el lugar del usuario hoy (máx. 68 caracteres).`,
     contents: [
       {
         role: 'user',
-        parts: [
-          {
-            text: `Iniciemos nuestro encuentro entre ${presentYear} (${params.baseAge} años) y ${futureYear} (${targetAge} años).`,
-          },
-        ],
+        parts: [{ text: 'Abramos el encuentro respetando qué quiero cuidar y los datos reales.' }],
       },
     ],
     responseSchema: {
       type: 'OBJECT',
       properties: {
-        syntheticBackstory: { type: 'STRING' },
+        possibleFutureScene: { type: 'STRING' },
         openingMessage: { type: 'STRING' },
         quickPrompts: {
           type: 'ARRAY',
           items: { type: 'STRING' },
         },
       },
-      required: ['syntheticBackstory', 'openingMessage', 'quickPrompts'],
+      required: ['possibleFutureScene', 'openingMessage', 'quickPrompts'],
     },
   });
 
-  const fallbackPrompts = buildDefaultSuggestions({
-    objectives: params.objectives,
-    challenges: params.challenges,
+  const fallbackPrompts = buildContextualPrompts({
     modeFocus: params.modeFocus,
+    turnCount: 0,
   });
 
   if (structured?.openingMessage?.trim()) {
@@ -264,31 +291,40 @@ TAREA:
       .filter(Boolean)
       .slice(0, 3);
     return {
-      syntheticBackstory:
-        structured.syntheticBackstory?.trim() ||
-        params.existingBackstory ||
-        `Entre ${presentYear} y ${futureYear} aprendimos que cuidar "${params.nonNegotiableValue || 'lo esencial'}" dependía de sostener pasos simples cada semana sin castigarnos cuando había que retomar.`,
-      openingMessage: structured.openingMessage.replace(/\*\*/g, '').trim(),
+      syntheticBackstory: enforceSingleQuestionAndCleanTone(
+        structured.possibleFutureScene?.trim() ||
+          `Me imagino un día común cuidando ${careText.toLowerCase()}, sin dejar que la rutina me lleve puesto.`
+      ),
+      openingMessage: enforceSingleQuestionAndCleanTone(structured.openingMessage),
       quickPrompts: prompts.length >= 2 ? prompts : fallbackPrompts,
     };
   }
 
-  const primaryObj = params.objectives.find(o => o.status === 'active') || params.objectives[0];
-  const objMention = primaryObj
-    ? `Me acuerdo perfecto de cuando en ${presentYear} nos propusimos «${resolveObjectiveDisplayTitle(primaryObj)}»`
-    : `Me acuerdo perfecto de ese momento en ${presentYear} buscando salir del piloto automático`;
+  const defaultScene = `Me imagino cerrando un día normal habiendo protegido ${careText.toLowerCase()}, sin sentir que se me fue la semana apagando urgencias.`;
+  const firstChallenge = snapshot.challenges[0];
+  const defaultOpening =
+    params.modeFocus === 'reencuentro_mensual' && firstChallenge
+      ? `Mirando lo que registraste en ${firstChallenge.periodLabel} para "${firstChallenge.disambiguatedTitle}", llevás ${firstChallenge.accionesText}${
+          firstChallenge.kilometrosCarreraText
+            ? ` (${firstChallenge.kilometrosCarreraText})`
+            : ''
+        }. Pensando en cuidar ${careText.toLowerCase()}, ¿qué fue lo que más te ayudó o te trabó esta semana?`
+      : `${defaultScene} Cuando hoy pensás en no postergar eso por el piloto automático, ¿qué situación concreta de tu rutina es la que más te traba?`;
 
   return {
-    syntheticBackstory:
-      params.existingBackstory ||
-      `Desde aquel ${presentYear} a los ${params.baseAge} años hasta hoy a los ${targetAge}, lo que cambió nuestra década fue proteger "${params.nonNegotiableValue || 'nuestro bienestar y vínculos'}" con pequeños sistemas reales semana a semana.`,
-    openingMessage: `Hola, ${params.firstName}. Qué fuerte mirarnos así desde ${futureYear}, a nuestros ${targetAge} años. ${objMention} y elegimos no negociar ${params.nonNegotiableValue ? `«${params.nonNegotiableValue}»` : 'lo que de verdad nos hace bien'}. ¿Qué es lo que más te pesa o te entusiasma hoy cuando pensás en estos próximos 10 años?`,
+    syntheticBackstory: defaultScene,
+    openingMessage: enforceSingleQuestionAndCleanTone(defaultOpening),
     quickPrompts: fallbackPrompts,
   };
 }
 
 /**
- * Generates the next conversational turn from the user's +10y Future Self.
+ * Generates the next conversational turn:
+ * - 1 question per turn
+ * - Reflects dilemma in user's words
+ * - Asks for user's own idea BEFORE offering options (max 2 realistic options if stuck)
+ * - Allows resting, rescheduling, or finishing without commitment
+ * - Does NOT push to the pact before understanding what they care about + their obstacle
  */
 export async function generateFutureSelfConversationTurn(
   params: FutureSelfRealContextParams & {
@@ -299,24 +335,34 @@ export async function generateFutureSelfConversationTurn(
 ): Promise<{
   reply: string;
   quickPrompts: string[];
-  readyForClosure: boolean;
+  dilemmaUnderstood: boolean;
 }> {
   const todayStr = params.todayDateStr || getLocalDateStr();
-  const { presentYear, futureYear } = resolveCalendarYears(todayStr, params.horizonYears);
-  const targetAge = params.baseAge + params.horizonYears;
+  const snapshot =
+    params.verifiedSnapshot ||
+    buildVerifiedFutureSelfDataSnapshot({
+      todayDateStr: todayStr,
+      objectives: params.objectives,
+      challenges: params.challenges,
+      activityLogs: params.activityLogs,
+      tasks: params.tasks,
+      diaryNotes: params.diaryNotes,
+      includeDiary: params.includeDiary,
+      customCategories: params.customCategories,
+    });
+
+  const ageRule = buildAgeIdentityPhrase(params.baseAge, params.horizonYears);
+  const lensRule = buildLensInstruction(params.modeFocus, snapshot);
   const userTurnsSoFar = params.history.filter(t => t.role === 'user').length + 1;
-
-  const liveSnapshot = buildLiveConquiExecutionContext({
-    todayDateStr: todayStr,
-    objectives: params.objectives,
-    challenges: params.challenges,
-    activityLogs: params.activityLogs,
-    tasks: params.tasks,
-    customCategories: params.customCategories,
-  });
-
-  const diaryMemory = buildCompactDiaryMemory(params.diaryNotes);
-  const modeDirective = buildFutureModeInstruction(params.modeFocus, presentYear, futureYear);
+  const msgLower = params.userMessage.toLowerCase();
+  const userAskedOptionsOrStuck =
+    /(no s[eé]|no se me ocurre|qu[eé] opciones|qu[eé] me suger[ií]s|ayudame|alguna idea|no encuentro)/.test(
+      msgLower
+    );
+  const userWantsRestOrNoPact =
+    /(descansar|sin compromiso|terminar as[ií]|reprogramar|hoy paso|no quiero agregar)/.test(
+      msgLower
+    );
 
   const mappedHistory = params.history.slice(-10).map(t => ({
     role: (t.role === 'future_self' ? 'model' : 'user') as 'user' | 'model',
@@ -326,30 +372,33 @@ export async function generateFutureSelfConversationTurn(
   const structured = await callGeminiStructured<{
     reply: string;
     quickPrompts: string[];
-    readyForClosure: boolean;
+    dilemmaUnderstood: boolean;
   }>({
     voiceMode: 'future_self',
-    temperature: 0.6,
-    systemInstruction: `Sos ${params.firstName} en ${futureYear} (${targetAge} años), conversando con tu yo de ${presentYear} (${params.baseAge} años).
-${modeDirective}
+    temperature: 0.48,
+    systemInstruction: `Estás conversando en primera persona como un futuro posible (+${params.horizonYears} años) de ${params.firstName}.
+${ageRule}
+${lensRule}
 
-MEMORIA PUENTE (${presentYear} → ${futureYear}):
-${params.syntheticBackstory}
-- Valor no negociable declarado: "${params.nonNegotiableValue || 'Bienestar, vínculos y foco'}"
-- Temor de piloto automático declarado: "${params.biggestDriftFear || 'Postergar lo importante'}"
+CONTEXTO DECLARADO POR EL USUARIO:
+- Quiere conservar: "${params.nonNegotiableValue || 'No especificado'}"
+- Le pesaría postergar: "${params.biggestDriftFear || 'No especificado'}"
+- Escena cotidiana posible: "${params.syntheticBackstory}"
 
-REGISTROS REALES DE ${presentYear}:
-${liveSnapshot}
+${snapshot.promptBlock}
 
-NOTAS DE DIARIO EN ${presentYear}:
-${diaryMemory}
-
-REGLAS DE CONVERSACIÓN:
-1. Respondé en primera persona plural o singular afectuosa ("nos pasó", "me acuerdo cuando en ${presentYear}...", "mirá, hoy a los ${targetAge} te agradezco haber...").
-2. Sé breve, profundo y conversacional: máximo 2 párrafos cortos (3 a 5 oraciones en total), texto limpio SIN asteriscos "**" ni viñetas robóticas.
-3. Anclá tu perspectiva en sus objetivos reales, sesiones de esta semana o notas de diario cuando sume autenticidad, sin inventar números ni promesas mágicas.
-4. Este es el intercambio #${userTurnsSoFar} del usuario. Si userTurnsSoFar >= 4, invitá suavemente al final a sellar nuestro Pacto de Hoy y dejarte escrita la Carta desde ${futureYear} (marcando readyForClosure = true).
-5. Devolvé 2 o 3 "quickPrompts" breves (máx. 65 caracteres) como posibles respuestas o preguntas siguientes del usuario.`,
+REGLAS DE DIÁLOGO EN ESTE TURNO (#${userTurnsSoFar}):
+1. UNA SOLA PREGUNTA POR TURNO (máximo un signo "?" en toda tu respuesta). Frases cortas, primera persona, voseo, cero tono de gurú y cero elogios genéricos.
+2. Reflejale el dilema usando sus propias palabras. Por ejemplo, si quiere entrenar pero si sale de trabajar después de las 19 quiere cenar con su familia, validá ese límite: NUNCA insistas en que entrene esa noche ni inventes salidas que no figuran en LO QUE REGISTRASTE.
+3. ${
+      userWantsRestOrNoPact
+        ? 'El usuario expresó que prefiere descansar, reprogramar o cerrar sin compromiso: validalo con total respeto y preguntale si quiere cerrar así tranquilamente o dejar anotada la reflexión.'
+        : userAskedOptionsOrStuck
+          ? 'El usuario pidió ideas o dijo que está trabado: ofrecé HASTA DOS opciones chicas, concretas y realistas (incluyendo un plan B para días complicados, reprogramar o descansar), y preguntale cuál siente más suya.'
+          : 'Pedile PRIMERO su propia idea antes de darle soluciones ("¿Qué cambio chico se te ocurre probar para esos días?" o "¿Qué es lo que más te traba ahí?"). No le impongas tareas.'
+    }
+4. NO empujes al pacto antes de haber entendido qué quiere cuidar y qué obstáculo concreto enfrenta. Marcá "dilemmaUnderstood" en true SOLO si ya quedaron claros tanto lo que quiere cuidar como el obstáculo/elección concreta (${userTurnsSoFar >= 2 ? 'evaluá según lo conversado' : 'en el turno 1 debe ser false salvo que ya haya definido todo el dilema y su propia acción'}).
+5. Devolvé 2 o 3 "quickPrompts" breves en primera persona para ayudar al usuario a responder (incluyendo siempre al menos una alternativa autónoma como proponer su idea, pedir 2 opciones o preferir descansar).`,
     contents: [
       ...mappedHistory,
       { role: 'user', parts: [{ text: params.userMessage.trim() }] },
@@ -362,10 +411,15 @@ REGLAS DE CONVERSACIÓN:
           type: 'ARRAY',
           items: { type: 'STRING' },
         },
-        readyForClosure: { type: 'BOOLEAN' },
+        dilemmaUnderstood: { type: 'BOOLEAN' },
       },
-      required: ['reply', 'quickPrompts', 'readyForClosure'],
+      required: ['reply', 'quickPrompts', 'dilemmaUnderstood'],
     },
+  });
+
+  const fallbackPrompts = buildContextualPrompts({
+    modeFocus: params.modeFocus,
+    turnCount: userTurnsSoFar,
   });
 
   if (structured?.reply?.trim()) {
@@ -374,22 +428,16 @@ REGLAS DE CONVERSACIÓN:
       .filter(Boolean)
       .slice(0, 3);
     return {
-      reply: structured.reply.replace(/\*\*/g, '').trim(),
-      quickPrompts:
-        prompts.length > 0
-          ? prompts
-          : [
-              '¿Qué acción concreta me pedís que cuide hoy?',
-              '¿Cómo manejo los días en que pierdo la constancia?',
-            ],
-      readyForClosure: Boolean(structured.readyForClosure || userTurnsSoFar >= 4),
+      reply: enforceSingleQuestionAndCleanTone(structured.reply),
+      quickPrompts: prompts.length >= 2 ? prompts : fallbackPrompts,
+      dilemmaUnderstood: Boolean(structured.dilemmaUnderstood && userTurnsSoFar >= 2),
     };
   }
 
-  const textReply = await callGeminiText({
+  const textFallback = await callGeminiText({
     voiceMode: 'future_self',
-    temperature: 0.6,
-    systemInstruction: `Sos ${params.firstName} a los ${targetAge} años (${futureYear}), hablándole con calma y afecto a tu yo de ${params.baseAge} años (${presentYear}). Memoria: ${params.syntheticBackstory}. Respondé en 3 a 4 oraciones limpias sin asteriscos.`,
+    temperature: 0.45,
+    systemInstruction: `Hablás en primera persona como un futuro posible (+${params.horizonYears} años). ${ageRule}. Reflejá en 2 frases cortas lo que dijo el usuario sin juzgar ni inventar datos, y hacé UNA SOLA pregunta pidiéndole primero su propia idea.`,
     contents: [
       ...mappedHistory,
       { role: 'user', parts: [{ text: params.userMessage.trim() }] },
@@ -397,19 +445,20 @@ REGLAS DE CONVERSACIÓN:
   });
 
   return {
-    reply:
-      textReply?.replace(/\*\*/g, '').trim() ||
-      `Te escucho y me acuerdo de sentir exactamente eso a los ${params.baseAge}. Lo que nos dio paz acá en ${futureYear} no fue resolver los 10 años de golpe, sino elegir una sola acción honesta hoy y cumplirnos la palabra sin dureza. ¿Qué paso chiquito sentís que hoy sí depende 100% de vos?`,
-    quickPrompts: [
-      '¿Qué acción concreta me pedís que cuide hoy?',
-      '¿Cómo sostengo la calma cuando todo parece urgente?',
-    ],
-    readyForClosure: userTurnsSoFar >= 4,
+    reply: enforceSingleQuestionAndCleanTone(
+      textFallback ||
+        `Tiene todo el sentido cuidar las dos cosas sin forzar la noche cuando salís tarde. Pensando en esos días reales, ¿qué ajuste chico sentís que podrías probar vos para no quedar tironeado?`
+    ),
+    quickPrompts: fallbackPrompts,
+    dilemmaUnderstood: userTurnsSoFar >= 2,
   };
 }
 
 /**
- * Synthesizes the encounter into a keepsake Letter from +10y (`Mi Diario`) + an actionable Pact for `Hoy`.
+ * Generates an IN-MEMORY editable draft of:
+ * 1) Short grounded Letter (what matters, what was understood, what was decided — zero fake memories)
+ * 2) Editable Pact (1 single action + 1 moment + 1 plan B)
+ * Nothing is saved automatically by this function.
  */
 export async function generateFutureSelfClosure(
   params: FutureSelfRealContextParams & {
@@ -418,30 +467,10 @@ export async function generateFutureSelfClosure(
   }
 ): Promise<FutureSelfClosureBundle> {
   const todayStr = params.todayDateStr || getLocalDateStr();
-  const { presentYear, futureYear } = resolveCalendarYears(todayStr, params.horizonYears);
-  const targetAge = params.baseAge + params.horizonYears;
-
+  const ageRule = buildAgeIdentityPhrase(params.baseAge, params.horizonYears);
   const activeObjectives = params.objectives.filter(o => o.status === 'active');
   const activeChallenges = params.challenges.filter(c => c.status === 'active');
-  const todayAgenda = buildDayAgenda({
-    dateStr: todayStr,
-    objectives: params.objectives,
-    challenges: params.challenges,
-    activityLogs: params.activityLogs,
-    tasks: params.tasks,
-    todayDateStr: todayStr,
-  });
-
   const primaryObjective = activeObjectives[0] || params.objectives[0] || null;
-  const primaryChallenge =
-    (primaryObjective &&
-      activeChallenges.find(c => c.objective_id === primaryObjective.id)) ||
-    activeChallenges[0] ||
-    null;
-
-  const pendingTodaySession = todayAgenda.items.find(
-    it => it.kind === 'session' && it.status === 'scheduled'
-  );
 
   const objectivesCatalogue = activeObjectives
     .slice(0, 5)
@@ -452,44 +481,53 @@ export async function generateFutureSelfClosure(
     .join('\n');
 
   const transcript = params.history
-    .map(t => `${t.role === 'future_self' ? `Yo ${futureYear}` : `Yo ${presentYear}`}: ${t.content}`)
+    .map(
+      t =>
+        `${t.role === 'future_self' ? 'Futuro posible (+10)' : 'Usuario hoy'}: ${t.content}`
+    )
     .join('\n');
 
   const structured = await callGeminiStructured<{
     letterTitle: string;
     letterBody: string;
     keyInsight: string;
-    pactTitle: string;
+    pactAction: string;
+    pactMoment: string;
+    pactPlanB: string;
     pactArea: string;
     pactObjectiveId: string | null;
   }>({
     voiceMode: 'future_self',
-    temperature: 0.55,
-    systemInstruction: `Sos ${params.firstName} en ${futureYear} (${targetAge} años) cerrando un encuentro profundo con tu yo de ${presentYear} (${params.baseAge} años).
+    temperature: 0.42,
+    systemInstruction: `Prepará el BORRADOR DE CIERRE (editable por el usuario, nada se guarda sin su confirmación).
+${ageRule}
 
-CONVERSACIÓN QUE ACABAMOS DE TENER:
+RESPUESTAS INICIALES DEL USUARIO:
+- Qué no quiere perder: "${params.nonNegotiableValue}"
+- Qué le pesaría postergar: "${params.biggestDriftFear}"
+
+CONVERSACIÓN REAL:
 ${transcript}
 
-VALOR NO NEGOCIABLE: "${params.nonNegotiableValue}"
-OBJETIVOS ACTIVOS DISPONIBLES PARA VINCULAR EL PACTO:
-${objectivesCatalogue || '(Sin objetivos activos aún)'}
-${
-  pendingTodaySession && pendingTodaySession.kind === 'session'
-    ? `SESIÓN PROGRAMADA PENDIENTE HOY (${todayStr}): "${pendingTodaySession.activity.title}" (${pendingTodaySession.objectiveTitle})`
-    : ''
-}
+OBJETIVOS ACTIVOS DISPONIBLES:
+${objectivesCatalogue || '(Sin objetivos activos)'}
 
-GENERÁ EL CIERRE DEL RITUAL:
-1. "letterTitle": Título cálido y memorable para guardar en Mi Diario (ej. "Carta desde mi ${futureYear}: gracias por no soltar el timón").
-2. "letterBody": Una carta íntima en primera persona de 2 a 3 párrafos breves (sin asteriscos ni Markdown), escrita desde tus ${targetAge} años hacia tus ${params.baseAge} años, rescatando lo hablado recién, agradeciendo el cuidado de hoy y firmando al final con cariño.
-3. "keyInsight": 1 sola frase síntesis potente (máx. 140 caracteres) que resuma la claridad ganada hoy.
-4. "pactTitle": 1 micro-compromiso concreto, realista y accionable para HOY (${todayStr}) o mañana (máx. 85 caracteres, verbo en infinitivo o acción clara, ej. "Dedicar 15 min sin pantallas a ordenar mi semana" o "Cumplir hoy mi sesión suave de trote").
-5. "pactArea": slug del área ("bienestar", "finanzas", "relaciones" o el área del objetivo elegido).
-6. "pactObjectiveId": el ID exacto de uno de los OBJETIVOS ACTIVOS de arriba si el pacto se vincula directamente, o null si es libre.`,
+REGLAS ESTRICTAS PARA LOS DOS BORRADORES:
+1. CARTA BREVE ("letterTitle" y "letterBody"):
+   - Recoge ÚNICAMENTE tres cosas de lo conversado: qué le importa cuidar, qué entendió sobre su dilema/traba hoy, y qué eligió probar (o descansar).
+   - PROHIBIDO agregar recuerdos inventados, escenas que no se hablaron o dar por cumplidas carreras/metas futuras ("cuando cruzamos la meta", "hoy que ya logramos...").
+   - Breve: 1 a 2 párrafos cortos en primera persona y voseo, tono sereno y honesto, sin asteriscos.
+2. PACTO EDITABLE ("Tu próximo paso"):
+   - "pactAction": UNA sola acción chica y concreta elegida o conversada (máx. 75 caracteres, ej. "Dejar lista la ropa de entrenar").
+   - "pactMoment": UN momento claro (máx. 55 caracteres, ej. "Después de cenar").
+   - "pactPlanB": UN plan B realista por si se complica (máx. 85 caracteres, ej. "Si mañana dormí mal o salí después de las 19, corro la salida a otro día").
+   - "pactArea": área asociada ("bienestar", "finanzas", "relaciones" u otra activa).
+   - "pactObjectiveId": ID exacto del objetivo activo relacionado o null.
+3. "keyInsight": 1 oración breve y sobria resumiendo lo que eligió cuidar.`,
     contents: [
       {
         role: 'user',
-        parts: [{ text: 'Sinteticemos nuestra Carta desde el futuro y el Pacto de Hoy.' }],
+        parts: [{ text: 'Armá los borradores independientes de carta breve y próximo paso editable.' }],
       },
     ],
     responseSchema: {
@@ -498,11 +536,21 @@ GENERÁ EL CIERRE DEL RITUAL:
         letterTitle: { type: 'STRING' },
         letterBody: { type: 'STRING' },
         keyInsight: { type: 'STRING' },
-        pactTitle: { type: 'STRING' },
+        pactAction: { type: 'STRING' },
+        pactMoment: { type: 'STRING' },
+        pactPlanB: { type: 'STRING' },
         pactArea: { type: 'STRING' },
         pactObjectiveId: { type: 'STRING', nullable: true },
       },
-      required: ['letterTitle', 'letterBody', 'keyInsight', 'pactTitle', 'pactArea'],
+      required: [
+        'letterTitle',
+        'letterBody',
+        'keyInsight',
+        'pactAction',
+        'pactMoment',
+        'pactPlanB',
+        'pactArea',
+      ],
     },
   });
 
@@ -514,42 +562,45 @@ GENERÁ EL CIERRE DEL RITUAL:
 
     return {
       letterTitle:
-        structured.letterTitle?.trim() || `Carta de mi yo de ${futureYear} (${targetAge} años)`,
+        structured.letterTitle?.replace(/\*\*/g, '').trim() ||
+        'Nota desde un futuro posible (+10 años)',
       letterBody: structured.letterBody.replace(/\*\*/g, '').trim(),
       keyInsight:
         structured.keyInsight?.replace(/\*\*/g, '').trim() ||
-        'El futuro no aparece de golpe: toma la forma de lo que hoy elegís sostener con calma.',
+        `Cuidar ${params.nonNegotiableValue || 'lo importante'} con un paso chico y un plan B realista.`,
       pactSuggestion: {
         title:
-          structured.pactTitle?.trim() ||
-          (pendingTodaySession && pendingTodaySession.kind === 'session'
-            ? `Honrar hoy: ${pendingTodaySession.activity.title}`
-            : 'Dedicar 15 minutos hoy con foco total a mi prioridad #1'),
+          structured.pactAction?.replace(/\*\*/g, '').trim() ||
+          'Dejar preparado el próximo paso sin forzar el horario',
+        moment:
+          structured.pactMoment?.replace(/\*\*/g, '').trim() || 'Después de cenar',
+        planB:
+          structured.pactPlanB?.replace(/\*\*/g, '').trim() ||
+          'Si el día termina tarde o dormí mal, lo reprogramo a otro día de la semana',
         area: matchedObj?.area || structured.pactArea || primaryObjective?.area || 'bienestar',
-        objectiveId: matchedObj?.id || null,
+        objectiveId: matchedObj?.id || primaryObjective?.id || null,
         challengeId: matchedCh?.id || null,
         dueDate: todayStr,
       },
     };
   }
 
-  const defaultPactTitle =
-    pendingTodaySession && pendingTodaySession.kind === 'session'
-      ? `Completar hoy con calma: ${pendingTodaySession.activity.title}`
-      : primaryObjective
-        ? `Dar hoy un paso de 15 min en «${resolveObjectiveDisplayTitle(primaryObjective).slice(0, 44)}»`
-        : `Proteger hoy 15 minutos para ${params.nonNegotiableValue || 'mi prioridad personal'}`;
-
   return {
-    letterTitle: `Carta desde ${futureYear} · A mis ${params.baseAge} años`,
-    letterBody: `Querido/a ${params.firstName} de ${presentYear}:\n\nTe escribo desde nuestros ${targetAge} años para pedirte que hoy respires hondo y bajes la autoexigencia vacía. Acá en ${futureYear} no llegamos bien por haber tenido semanas perfectas, sino porque cuando todo tiraba hacia el piloto automático elegiste proteger ${params.nonNegotiableValue ? `«${params.nonNegotiableValue}»` : 'lo que de verdad nos importa'} un día a la vez.\n\nNo subestimes el paso chiquito que des hoy: es literalmente el suelo firme sobre el que estoy parado/a.\n\nCon orgullo y calma,\nVos en ${futureYear}.`,
-    keyInsight:
-      'Diez años se construyen cuidando un paso real hoy, sin esperar el día perfecto.',
+    letterTitle: 'Lo que elijo cuidar mirando a 10 años',
+    letterBody: `Hoy frené un momento para mirar con distancia qué no quiero perder en el camino: ${
+      params.nonNegotiableValue || 'mi bienestar y mis espacios importantes'
+    }.\n\nEntendí que cuando la rutina aprieta no hace falta elegir todo o nada ni forzar horarios que chocan con lo que valoro, sino apoyarme en una acción chica y un plan B amable.`,
+    keyInsight: 'Elegir una acción chica propia con margen para reprogramar cuando hace falta.',
     pactSuggestion: {
-      title: defaultPactTitle,
+      title: 'Dejar lista la ropa para mi próxima sesión',
+      moment: 'Después de cenar',
+      planB: 'Si mañana dormí mal o salí tarde, corro la salida a otro día',
       area: primaryObjective?.area || 'bienestar',
       objectiveId: primaryObjective?.id || null,
-      challengeId: primaryChallenge?.id || null,
+      challengeId:
+        (primaryObjective &&
+          activeChallenges.find(c => c.objective_id === primaryObjective.id)?.id) ||
+        null,
       dueDate: todayStr,
     },
   };

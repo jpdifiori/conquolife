@@ -36,7 +36,7 @@ import {
   deleteTaskById,
   deleteUserCategoryInDb,
   fetchDashboardBundle,
-  fetchFutureSelfBundle,
+  recordFutureSelfPactResolutionByTask,
   registerOrUpdateSessionExecution,
   rescheduleActivityOccurrence,
   setActivityOccurrenceSkippedOrClear,
@@ -51,11 +51,12 @@ import {
   updateTaskFields,
 } from '../../services/conquo-data';
 import {
+  formatFutureSelfPactDescription,
   formatShortDayMonth,
   getDiaryNoteDateStr,
   getLocalDateStr,
   getWeekRangeForDate,
-  resolveFutureSelfAccessState,
+  parseFutureSelfPactMeta,
   resolveLevelFromXp,
   resolveUserTimeZone,
   type ActivityLog,
@@ -67,7 +68,6 @@ import {
   type ConquoUser,
   type CreatorLaunchConfig,
   type DiaryNote,
-  type FutureSelfProfile,
   type LevelDefinition,
   type Objective,
   type ObjectiveDraftSession,
@@ -176,7 +176,6 @@ export function HomeScreen({
   const [showProfile, setShowProfile] = useState<boolean>(getInitialProfileOpen);
   const [profileInitialSheet, setProfileInitialSheet] = useState<'subscription' | null>(null);
   const [showFutureSelfModal, setShowFutureSelfModal] = useState<boolean>(false);
-  const [futureSelfProfile, setFutureSelfProfile] = useState<FutureSelfProfile | null>(null);
   const [desktopConquiOpen, setDesktopConquiOpen] = useState<boolean>(() => Boolean(isWideDesktop));
 
   // Unified Objective & Task Creator launchers + Direct Session Execution Sheet
@@ -256,21 +255,18 @@ export function HomeScreen({
 
     let mounted = true;
     setLoadingData(true);
-    Promise.all([fetchDashboardBundle(userId), fetchFutureSelfBundle(userId)]).then(
-      ([bundle, fsBundle]) => {
-        if (!mounted) return;
-        setObjectives(bundle.objectives);
-        setChallenges(bundle.challenges);
-        setActivityLogs(bundle.activityLogs);
-        setTasks(bundle.tasks);
-        setDiaryNotes(bundle.diaryNotes);
-        setUserCategories(bundle.userCategories);
-        setGamification(bundle.gamification);
-        setOnboardingDraft(bundle.onboardingDraft);
-        setFutureSelfProfile(fsBundle.profile);
-        setLoadingData(false);
-      }
-    );
+    fetchDashboardBundle(userId).then(bundle => {
+      if (!mounted) return;
+      setObjectives(bundle.objectives);
+      setChallenges(bundle.challenges);
+      setActivityLogs(bundle.activityLogs);
+      setTasks(bundle.tasks);
+      setDiaryNotes(bundle.diaryNotes);
+      setUserCategories(bundle.userCategories);
+      setGamification(bundle.gamification);
+      setOnboardingDraft(bundle.onboardingDraft);
+      setLoadingData(false);
+    });
 
     return () => {
       mounted = false;
@@ -1036,6 +1032,7 @@ export function HomeScreen({
       if (!userId) return;
 
       if (payload.editingTaskId) {
+        const prevTask = tasks.find(t => t.id === payload.editingTaskId);
         const updated = await updateTaskFields(payload.editingTaskId, {
           title: payload.title,
           description: payload.description,
@@ -1048,6 +1045,13 @@ export function HomeScreen({
         });
         if (updated) {
           setTasks(prev => prev.map(t => (t.id === updated.id ? updated : t)));
+          if (
+            prevTask &&
+            parseFutureSelfPactMeta(prevTask.description) &&
+            prevTask.due_date !== updated.due_date
+          ) {
+            void recordFutureSelfPactResolutionByTask(userId, updated.id, 'rescheduled');
+          }
           pushToast('Tarea actualizada.');
         }
         return;
@@ -1483,11 +1487,6 @@ export function HomeScreen({
     [challenges]
   );
 
-  const futureSelfBadge = useMemo(
-    () => resolveFutureSelfAccessState(user?.subscription_plan, futureSelfProfile).statusBadge,
-    [user?.subscription_plan, futureSelfProfile]
-  );
-
   const handleSaveFutureSelfDiaryLetter = useCallback(
     async (params: {
       title: string;
@@ -1519,6 +1518,7 @@ export function HomeScreen({
   const handleCreateFutureSelfPactTask = useCallback(
     async (params: {
       title: string;
+      description?: string | null;
       area: AreaSlug | null;
       objectiveId: string | null;
       challengeId: string | null;
@@ -1527,19 +1527,63 @@ export function HomeScreen({
       if (!userId) return null;
       const created = await createTaskInDb(userId, {
         title: params.title,
+        description: params.description ?? null,
         area: params.area,
         objective_id: params.objectiveId,
         challenge_id: params.challengeId,
         due_date: params.dueDate,
-        priority: 'high',
+        priority: 'medium',
       });
       if (created) {
         setTasks(prev => [created, ...prev]);
-        pushToast('Pacto de Hoy agendado.');
+        pushToast('Acción agregada.');
       }
       return created;
     },
     [userId, pushToast]
+  );
+
+  const handleLinkFutureSelfPactToExistingTask = useCallback(
+    async (params: {
+      taskId: string;
+      description: string;
+      dueDate?: string | null;
+    }): Promise<ConquoTask | null> => {
+      if (!userId) return null;
+      const updated = await updateTaskFields(params.taskId, {
+        description: params.description,
+        ...(params.dueDate ? { due_date: params.dueDate } : {}),
+      });
+      if (updated) {
+        setTasks(prev => prev.map(t => (t.id === updated.id ? updated : t)));
+        pushToast('Vinculado a tu acción existente sin duplicar.');
+      }
+      return updated;
+    },
+    [userId, pushToast]
+  );
+
+  const handleMarkPactNotUseful = useCallback(
+    async (task: ConquoTask) => {
+      if (!userId) return;
+      const pactMeta = parseFutureSelfPactMeta(task.description);
+      const nextDesc = formatFutureSelfPactDescription({
+        moment: pactMeta?.moment,
+        planB: pactMeta?.planB,
+        notUsefulDate: todayDateStr,
+      });
+      const updated = await updateTaskFields(task.id, {
+        status: 'paused',
+        pause_start: todayDateStr,
+        description: nextDesc,
+      });
+      if (updated) {
+        setTasks(prev => prev.map(t => (t.id === updated.id ? updated : t)));
+        void recordFutureSelfPactResolutionByTask(userId, task.id, 'not_useful');
+        pushToast('Registrado como «No me sirvió». No modificamos tu plan.');
+      }
+    },
+    [userId, todayDateStr, pushToast]
   );
 
   const tabScrollContent = (
@@ -1610,6 +1654,7 @@ export function HomeScreen({
               onToggleTask={handleToggleTask}
               onEditTask={t => setTaskCreatorLaunch({ editingTask: t })}
               onPauseOrResumeTask={t => void handlePauseOrResumeTask(t)}
+              onMarkPactNotUseful={t => void handleMarkPactNotUseful(t)}
               onDeleteTask={t => void handleDeleteTask(t)}
               onUpdateObjective={handleUpdateObjective}
               onToggleObjectiveStatus={handleToggleObjectiveStatus}
@@ -1727,7 +1772,6 @@ export function HomeScreen({
                 }
               }}
               onOpenFutureSelf={userId ? () => setShowFutureSelfModal(true) : undefined}
-              futureSelfBadge={futureSelfBadge}
               onOpenCreateCategory={handleOpenCreateCategory}
               onSelectDate={setSelectedDate}
               onCreateNote={handleCreateDiaryNote}
@@ -1911,15 +1955,27 @@ export function HomeScreen({
             gamification={gamification}
             onSaveDiaryLetter={handleSaveFutureSelfDiaryLetter}
             onCreatePactTask={handleCreateFutureSelfPactTask}
+            onLinkPactToExistingTask={handleLinkFutureSelfPactToExistingTask}
             onGamificationUpdated={applyGamificationUpdate}
             onOpenDiaryNote={noteId => {
               setShowFutureSelfModal(false);
               setDiaryTargetNoteId(noteId);
               switchTab('diario');
             }}
-            onNavigateInicio={() => {
+            onOpenProgressTab={() => {
               setShowFutureSelfModal(false);
-              setSelectedDate(todayDateStr);
+              switchTab('progreso');
+            }}
+            onOpenChallengeRecord={challengeId => {
+              setShowFutureSelfModal(false);
+              setDesafiosTargetObjectiveId(null);
+              setDesafiosTargetChallengeId(challengeId);
+              setDesafiosViewMode('challenges');
+              switchTab('desafios');
+            }}
+            onNavigateToDate={targetDate => {
+              setShowFutureSelfModal(false);
+              setSelectedDate(targetDate || todayDateStr);
               switchTab('inicio');
             }}
             onOpenSubscriptionUpgrade={() => {
@@ -1927,7 +1983,6 @@ export function HomeScreen({
               setProfileInitialSheet('subscription');
               setShowProfile(true);
             }}
-            onProfileChanged={setFutureSelfProfile}
             onClose={() => setShowFutureSelfModal(false)}
           />
         </Suspense>
@@ -2021,7 +2076,6 @@ export function HomeScreen({
                 setCreatorLaunch({ area: slug, initialStatement });
               }}
               onOpenFutureSelf={() => setShowFutureSelfModal(true)}
-              futureSelfBadge={futureSelfBadge}
               onClose={() => setDesktopConquiOpen(false)}
             />
           </aside>
@@ -2080,7 +2134,6 @@ export function HomeScreen({
             setActiveTab('inicio');
             setShowFutureSelfModal(true);
           }}
-          futureSelfBadge={futureSelfBadge}
           onClose={() => setActiveTab('inicio')}
         />
       )}

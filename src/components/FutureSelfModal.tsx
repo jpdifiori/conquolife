@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Icon } from './Icon';
 import {
+  buildVerifiedFutureSelfDataSnapshot,
+  findMatchingExistingActionsForPact,
+} from '../lib/execution-engine';
+import {
   prepareFutureSelfSourceImage,
   resolveFutureSelfPortraitUrl,
   uploadFutureSelfPortrait,
@@ -14,7 +18,11 @@ import {
 } from '../lib/speech';
 import {
   fetchFutureSelfBundle,
+  getLocalFutureSelfMetricsSummary,
   purgeFutureSelfDataInDb,
+  recordFutureSelfEncounterStart,
+  recordFutureSelfPactChosen,
+  saveFutureSelfInProgressDraft,
   saveFutureSelfSessionInDb,
   updateFutureSelfSessionLinksInDb,
   upsertFutureSelfProfileInDb,
@@ -28,6 +36,8 @@ import {
 import {
   SUBSCRIPTION_PLANS,
   calculateAgeFromBirthDate,
+  formatFutureSelfPactDescription,
+  formatShortDayMonth,
   formatSpanishLongDate,
   getAreaLabel,
   getLocalDateStr,
@@ -42,6 +52,7 @@ import {
   type DiaryNote,
   type FutureSelfClosureBundle,
   type FutureSelfFocusMode,
+  type FutureSelfInProgressDraft,
   type FutureSelfProfile,
   type FutureSelfSessionRecord,
   type FutureSelfSubtlety,
@@ -63,18 +74,22 @@ type RitualStep =
   | 'dialogue'
   | 'closure';
 
+const STANFORD_VHIL_URL =
+  'https://vhil.stanford.edu/publications/increasing-saving-behavior-through-age-progressed-renderings-future-self';
+const FUTURE_U_URL = 'https://www.jmir.org/2026/1/e84420';
+
 const VALUE_SEEDS: readonly string[] = [
-  'Mi salud física y energía vital',
-  'Tiempo presente con mi familia y vínculos',
-  'Tranquilidad y libertad financiera',
-  'Calma mental y foco sin correr',
+  'La montaña y cenar tranquilo con mi familia',
+  'Mi salud física sin vivir corriendo',
+  'Tranquilidad con mis cuentas y ahorros',
+  'Tiempo real con la gente que quiero',
 ];
 
 const DRIFT_SEEDS: readonly string[] = [
-  'Postergar mi cuerpo por falta de tiempo',
-  'Vivir apagando incendios urgentes',
-  'Desordenar mis ahorros mes a mes',
-  'Estar físicamente pero con la cabeza en otro lado',
+  'Dejar de entrenar cada vez que el trabajo se estira',
+  'Estar en la mesa pero con la cabeza en el teléfono',
+  'Patear el orden de mis gastos para el mes que viene',
+  'Terminar las semanas agotado y sin espacio propio',
 ];
 
 const SUBTLETY_OPTIONS: readonly {
@@ -114,17 +129,33 @@ export interface FutureSelfModalProps {
   }) => Promise<DiaryNote | null>;
   onCreatePactTask: (params: {
     title: string;
+    description?: string | null;
     area: AreaSlug | null;
     objectiveId: string | null;
     challengeId: string | null;
     dueDate: string;
   }) => Promise<ConquoTask | null>;
+  onLinkPactToExistingTask?: (params: {
+    taskId: string;
+    description: string;
+    dueDate?: string | null;
+  }) => Promise<ConquoTask | null>;
   onGamificationUpdated?: (gam: UserGamification) => void;
   onOpenDiaryNote?: (noteId: string) => void;
-  onNavigateInicio?: () => void;
+  onOpenProgressTab?: () => void;
+  onOpenChallengeRecord?: (challengeId: string) => void;
+  onNavigateToDate?: (dateStr?: string) => void;
   onOpenSubscriptionUpgrade?: () => void;
   onProfileChanged?: (profile: FutureSelfProfile | null) => void;
   onClose: () => void;
+}
+
+function parseOptionalAgeInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Math.round(Number(trimmed));
+  if (!Number.isFinite(n) || n < 14 || n > 110) return null;
+  return n;
 }
 
 export function FutureSelfModal({
@@ -143,9 +174,12 @@ export function FutureSelfModal({
   gamification,
   onSaveDiaryLetter,
   onCreatePactTask,
+  onLinkPactToExistingTask,
   onGamificationUpdated,
   onOpenDiaryNote,
-  onNavigateInicio,
+  onOpenProgressTab,
+  onOpenChallengeRecord,
+  onNavigateToDate,
   onOpenSubscriptionUpgrade,
   onProfileChanged,
   onClose,
@@ -160,11 +194,10 @@ export function FutureSelfModal({
     const y = Number((todayDateStr || getLocalDateStr()).slice(0, 4));
     return Number.isFinite(y) && y >= 2024 ? y : new Date().getFullYear();
   }, [todayDateStr]);
-  const [horizonYears, setHorizonYears] = useState<10 | 20>(10);
-  const futureYear = presentYear + horizonYears;
 
-  const inferredAge = useMemo(
-    () => calculateAgeFromBirthDate(user?.birth_date) ?? 34,
+  // Real profile age ONLY if birth_date exists — NEVER invent a default age
+  const profileAge = useMemo(
+    () => calculateAgeFromBirthDate(user?.birth_date),
     [user?.birth_date]
   );
 
@@ -173,13 +206,21 @@ export function FutureSelfModal({
   const [sessions, setSessions] = useState<FutureSelfSessionRecord[]>([]);
   const [step, setStep] = useState<RitualStep>('loading');
 
-  // Setup & visual state
+  // Intro & Setup state
+  const [showPhotoUploadOptions, setShowPhotoUploadOptions] = useState<boolean>(false);
   const [consentChecked, setConsentChecked] = useState<boolean>(false);
-  const [visualMode, setVisualMode] = useState<FutureSelfVisualMode>('photo');
-  const [baseAge, setBaseAge] = useState<number>(inferredAge);
+  const [visualMode, setVisualMode] = useState<FutureSelfVisualMode>('editorial_silhouette');
+  const [ageInput, setAgeInput] = useState<string>(profileAge != null ? String(profileAge) : '');
+  const [horizonYears, setHorizonYears] = useState<10 | 20>(10);
   const [subtlety, setSubtlety] = useState<FutureSelfSubtlety>('natural');
+  const [includeDiary, setIncludeDiary] = useState<boolean>(true);
   const [nonNegotiableValue, setNonNegotiableValue] = useState<string>('');
   const [biggestDriftFear, setBiggestDriftFear] = useState<string>('');
+
+  const resolvedBaseAge = useMemo(() => parseOptionalAgeInput(ageInput), [ageInput]);
+  const futureYear = presentYear + horizonYears;
+  const resolvedTargetAge =
+    resolvedBaseAge != null ? resolvedBaseAge + horizonYears : null;
 
   // Portrait URLs & raw prepared image
   const [sourcePreviewUrl, setSourcePreviewUrl] = useState<string | null>(null);
@@ -197,11 +238,14 @@ export function FutureSelfModal({
   const [setupError, setSetupError] = useState<string | null>(null);
 
   // Encounter / Dialogue state
+  const [encounterId, setEncounterId] = useState<string>('');
+  const [encounterStartedAt, setEncounterStartedAt] = useState<string>('');
   const [modeFocus, setModeFocus] = useState<FutureSelfFocusMode>('encuentro');
+  const [showVerifiedPanel, setShowVerifiedPanel] = useState<boolean>(false);
   const [syntheticBackstory, setSyntheticBackstory] = useState<string>('');
   const [turns, setTurns] = useState<FutureSelfTurn[]>([]);
   const [quickPrompts, setQuickPrompts] = useState<string[]>([]);
-  const [readyForClosure, setReadyForClosure] = useState<boolean>(false);
+  const [dilemmaUnderstood, setDilemmaUnderstood] = useState<boolean>(false);
   const [chatInput, setChatInput] = useState<string>('');
   const [sendingTurn, setSendingTurn] = useState<boolean>(false);
   const [synthesizingClosure, setSynthesizingClosure] = useState<boolean>(false);
@@ -212,21 +256,32 @@ export function FutureSelfModal({
   const speechRecRef = useRef<SpeechSessionHandle | null>(null);
   const canSpeakTts = useMemo(() => isSpeechSynthesisSupported(), []);
 
-  // Closure / Keepsake state
+  // Closure Independent Drafts (NOTHING saved until confirmed!)
   const [closureBundle, setClosureBundle] = useState<FutureSelfClosureBundle | null>(null);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [letterTitleInput, setLetterTitleInput] = useState<string>('');
+  const [letterBodyInput, setLetterBodyInput] = useState<string>('');
   const [pactTitleInput, setPactTitleInput] = useState<string>('');
+  const [pactMomentInput, setPactMomentInput] = useState<string>('');
+  const [pactPlanBInput, setPactPlanBInput] = useState<string>('');
+  const [pactDueDate, setPactDueDate] = useState<string>(todayDateStr);
   const [pactObjectiveId, setPactObjectiveId] = useState<string>('');
+
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const activeSessionIdRef = useRef<string | null>(null);
+  const sessionSaveChainRef = useRef<Promise<string>>(Promise.resolve(''));
   const [savingLetter, setSavingLetter] = useState<boolean>(false);
   const [savedDiaryNoteId, setSavedDiaryNoteId] = useState<string | null>(null);
   const [savingPact, setSavingPact] = useState<boolean>(false);
   const [savedTaskId, setSavedTaskId] = useState<string | null>(null);
+  const [linkedExistingLabel, setLinkedExistingLabel] = useState<string | null>(null);
+  const [choseRestOrNoPact, setChoseRestOrNoPact] = useState<boolean>(false);
 
-  // Pro gate & delete confirmation in Hub
+  // Pro gate, Metrics & Delete confirmation in Hub
   const [showProGateBanner, setShowProGateBanner] = useState<boolean>(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState<boolean>(false);
   const [deletingData, setDeletingData] = useState<boolean>(false);
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(null);
+  const [metricsTick, setMetricsTick] = useState<number>(0);
 
   const access = useMemo(
     () => resolveFutureSelfAccessState(user?.subscription_plan, profile),
@@ -236,6 +291,42 @@ export function FutureSelfModal({
   const activeObjectives = useMemo(
     () => objectives.filter(o => o.status === 'active'),
     [objectives]
+  );
+
+  // Single Source of Truth Verified Data Snapshot (100% parity with Mi Progreso)
+  const verifiedSnapshot = useMemo(
+    () =>
+      buildVerifiedFutureSelfDataSnapshot({
+        todayDateStr,
+        objectives,
+        challenges,
+        activityLogs,
+        tasks,
+        diaryNotes,
+        includeDiary,
+        customCategories,
+      }),
+    [todayDateStr, objectives, challenges, activityLogs, tasks, diaryNotes, includeDiary, customCategories]
+  );
+
+  // Live duplicate / existing action detection for the Pact draft
+  const existingActionMatches = useMemo(
+    () =>
+      findMatchingExistingActionsForPact({
+        proposedTitle: pactTitleInput,
+        dueDate: pactDueDate || todayDateStr,
+        objectiveId: pactObjectiveId || null,
+        tasks,
+        challenges,
+        objectives,
+      }),
+    [pactTitleInput, pactDueDate, pactObjectiveId, tasks, challenges, objectives]
+  );
+
+  const metricsSummary = useMemo(
+    () => getLocalFutureSelfMetricsSummary(userId).summary,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userId, metricsTick, savedTaskId]
   );
 
   // Native <dialog> open + clean close handling (modern-web-guidance `dialog` Rule 1)
@@ -278,9 +369,11 @@ export function FutureSelfModal({
       if (bundle.profile) {
         setConsentChecked(Boolean(bundle.profile.consent_accepted_at));
         setVisualMode(bundle.profile.visual_mode);
-        setBaseAge(bundle.profile.base_age || inferredAge);
+        const storedAge = bundle.profile.base_age ?? profileAge;
+        setAgeInput(storedAge != null ? String(storedAge) : '');
         setHorizonYears(bundle.profile.horizon_years === 20 ? 20 : 10);
         setSubtlety(bundle.profile.subtlety || 'natural');
+        setIncludeDiary(bundle.profile.include_diary ?? true);
         setNonNegotiableValue(bundle.profile.non_negotiable_value || '');
         setBiggestDriftFear(bundle.profile.biggest_drift_fear || '');
         setSyntheticBackstory(bundle.profile.synthetic_backstory || '');
@@ -298,8 +391,16 @@ export function FutureSelfModal({
         if (!active) return;
         setSourcePreviewUrl(srcUrl);
         setAgedPreviewUrl(agedUrl);
-        setStep('hub');
+        setStep(
+          bundle.profile.encounters_completed_count > 0 ||
+            bundle.profile.aged_photo_path ||
+            bundle.profile.aged_photo_data_url ||
+            bundle.profile.in_progress_draft
+            ? 'hub'
+            : 'intro'
+        );
       } else {
+        setAgeInput(profileAge != null ? String(profileAge) : '');
         setStep('intro');
       }
     });
@@ -307,7 +408,77 @@ export function FutureSelfModal({
     return () => {
       active = false;
     };
-  }, [userId, inferredAge]);
+  }, [userId, profileAge]);
+
+  // Persist in-progress conversation / closure draft automatically so interruptions can always resume
+  useEffect(() => {
+    if (!encounterId || (step !== 'dialogue' && step !== 'closure' && step !== 'mirror')) {
+      return;
+    }
+    const draftSnapshot: FutureSelfInProgressDraft = {
+      encounterId,
+      startedAt: encounterStartedAt || new Date().toISOString(),
+      visualMode,
+      baseAge: resolvedBaseAge,
+      horizonYears,
+      includeDiary,
+      nonNegotiableValue,
+      biggestDriftFear,
+      modeFocus,
+      syntheticBackstory,
+      turns,
+      quickPrompts,
+      dilemmaUnderstood,
+      closureDraft: closureBundle
+        ? {
+            letterTitle: letterTitleInput,
+            letterBody: letterBodyInput,
+            keyInsight: closureBundle.keyInsight,
+            pactSuggestion: {
+              ...closureBundle.pactSuggestion,
+              title: pactTitleInput,
+              moment: pactMomentInput,
+              planB: pactPlanBInput,
+              dueDate: pactDueDate,
+              objectiveId: pactObjectiveId || null,
+            },
+          }
+        : null,
+      savedDiaryNoteId,
+      savedTaskId,
+      linkedExistingActionLabel: linkedExistingLabel,
+      savedSessionId: activeSessionId,
+    };
+    void saveFutureSelfInProgressDraft(userId, draftSnapshot);
+  }, [
+    userId,
+    step,
+    encounterId,
+    encounterStartedAt,
+    visualMode,
+    resolvedBaseAge,
+    horizonYears,
+    includeDiary,
+    nonNegotiableValue,
+    biggestDriftFear,
+    modeFocus,
+    syntheticBackstory,
+    turns,
+    quickPrompts,
+    dilemmaUnderstood,
+    closureBundle,
+    letterTitleInput,
+    letterBodyInput,
+    pactTitleInput,
+    pactMomentInput,
+    pactPlanBInput,
+    pactDueDate,
+    pactObjectiveId,
+    savedDiaryNoteId,
+    savedTaskId,
+    linkedExistingLabel,
+    activeSessionId,
+  ]);
 
   // Auto-scroll conversation stream
   useEffect(() => {
@@ -316,7 +487,6 @@ export function FutureSelfModal({
     }
   }, [step, turns.length, sendingTurn]);
 
-  // Sync range slider custom properties for cross-browser fill (`modern-web-guidance` `slider`)
   const syncRangeElementVars = useCallback((el: HTMLInputElement | null, val: number) => {
     if (!el) return;
     el.style.setProperty('--attr-min', '0');
@@ -331,7 +501,6 @@ export function FutureSelfModal({
     [revealPct, syncRangeElementVars]
   );
 
-  // Smooth slow reveal animation when entering `mirror`
   useEffect(() => {
     if (step !== 'mirror') return;
     setRevealPct(18);
@@ -383,7 +552,7 @@ export function FutureSelfModal({
       setVisualMode('photo');
       setStep('setup');
     } catch {
-      setSetupError('No pudimos procesar esa imagen. Probá con otra foto nítida de frente.');
+      setSetupError('No pudimos procesar esa imagen. Probá con otra foto de frente o continuá sin foto.');
     }
   };
 
@@ -401,33 +570,96 @@ export function FutureSelfModal({
     }
   };
 
-  const handleStartSilhouetteMode = () => {
+  const handleStartWithoutPhoto = () => {
+    setSetupError(null);
     setVisualMode('editorial_silhouette');
     setPreparedSource(null);
     setStep('setup');
   };
 
-  const buildPreviousSessionsSummary = useCallback(() => {
-    if (sessions.length === 0) return undefined;
-    return sessions
-      .slice(0, 2)
-      .map(
-        s =>
-          `Encuentro #${s.session_number} (${s.created_at.slice(0, 10)}): Pacto "${s.pact_title || 'sin pacto'}" · Idea clave: "${s.key_insight || ''}"`
-      )
-      .join(' | ');
-  }, [sessions]);
+  const handleResumeInProgressDraft = (draft: FutureSelfInProgressDraft) => {
+    setEncounterId(draft.encounterId);
+    setEncounterStartedAt(draft.startedAt);
+    setVisualMode(draft.visualMode);
+    setAgeInput(draft.baseAge != null ? String(draft.baseAge) : '');
+    setHorizonYears(draft.horizonYears === 20 ? 20 : 10);
+    setIncludeDiary(draft.includeDiary);
+    setNonNegotiableValue(draft.nonNegotiableValue);
+    setBiggestDriftFear(draft.biggestDriftFear);
+    setModeFocus(draft.modeFocus);
+    setShowVerifiedPanel(draft.modeFocus === 'reencuentro_mensual');
+    setSyntheticBackstory(draft.syntheticBackstory);
+    setTurns(draft.turns);
+    setQuickPrompts(draft.quickPrompts);
+    setDilemmaUnderstood(Boolean(draft.dilemmaUnderstood));
+    setSavedDiaryNoteId(draft.savedDiaryNoteId ?? null);
+    setSavedTaskId(draft.savedTaskId ?? null);
+    setLinkedExistingLabel(draft.linkedExistingActionLabel ?? null);
+    activeSessionIdRef.current = draft.savedSessionId ?? null;
+    setActiveSessionId(draft.savedSessionId ?? null);
+    setChoseRestOrNoPact(false);
+
+    if (draft.closureDraft) {
+      setClosureBundle(draft.closureDraft);
+      setLetterTitleInput(draft.closureDraft.letterTitle);
+      setLetterBodyInput(draft.closureDraft.letterBody);
+      setPactTitleInput(draft.closureDraft.pactSuggestion.title);
+      setPactMomentInput(draft.closureDraft.pactSuggestion.moment);
+      setPactPlanBInput(draft.closureDraft.pactSuggestion.planB);
+      setPactDueDate(draft.closureDraft.pactSuggestion.dueDate || todayDateStr);
+      setPactObjectiveId(draft.closureDraft.pactSuggestion.objectiveId || '');
+      setStep('closure');
+    } else {
+      setClosureBundle(null);
+      setStep('dialogue');
+    }
+  };
+
+  const handleDiscardInProgressDraft = async () => {
+    await saveFutureSelfInProgressDraft(userId, null);
+    setProfile(prev => (prev ? { ...prev, in_progress_draft: null } : null));
+    setEncounterId('');
+    setClosureBundle(null);
+  };
+
+  const handleSwitchLensInDialogue = (nextLens: FutureSelfFocusMode) => {
+    setModeFocus(nextLens);
+    if (nextLens === 'reencuentro_mensual') {
+      setShowVerifiedPanel(true);
+      setQuickPrompts([
+        '¿Qué ves en lo que registré esta semana?',
+        'Quiero ajustar el ritmo sin cambiar todo el plan',
+        'Prefiero descansar o reprogramar sin culpa',
+      ]);
+    } else if (nextLens === 'contraste_piloto') {
+      setQuickPrompts([
+        'Lo que me traba es salir tarde de trabajar y querer cenar en familia',
+        'Todavía no se me ocurre qué hacer esos días, ¿qué opciones ves?',
+        'Prefiero un plan B chico para no abandonar toda la semana',
+      ]);
+    } else {
+      setQuickPrompts([
+        'Quiero cuidar mi meta sin descuidar a mi gente en el día a día',
+        'Se me ocurre probar un cambio chico antes que forzar horarios',
+        'Hoy prefiero ir despacio o descansar',
+      ]);
+    }
+  };
 
   /**
-   * Executes Portrait Age-Progression (+10y) + Synthetic Future Memories Bridge in parallel
+   * Starts the encounter from Setup (Portrait optional + Everyday Scene + Zero-PII Start Metric)
    */
   const handleGenerateMirrorAndEncounter = async () => {
     setSetupError(null);
+    const newEncId = `enc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const nowIso = new Date().toISOString();
+    setEncounterId(newEncId);
+    setEncounterStartedAt(nowIso);
     setStep('generating');
     setGeneratingStatus(
       visualMode === 'photo'
-        ? `Revelando tu retrato sereno a los ${baseAge + horizonYears} años (${futureYear})...`
-        : `Construyendo el puente de memorias hacia ${futureYear}...`
+        ? `Preparando retrato y escena cotidiana (+${horizonYears} años)...`
+        : `Preparando encuentro (+${horizonYears} años)...`
     );
 
     try {
@@ -437,14 +669,24 @@ export function FutureSelfModal({
       let nextAgedDataUrl = profile?.aged_photo_data_url ?? agedPreviewUrl ?? null;
       let nextPortraitsCount = profile?.portraits_generated_count ?? 0;
 
+      const freshSnapshot = buildVerifiedFutureSelfDataSnapshot({
+        todayDateStr,
+        objectives,
+        challenges,
+        activityLogs,
+        tasks,
+        diaryNotes,
+        includeDiary,
+        customCategories,
+      });
+
       const bridgePromise = generateFutureSelfBridgeAndGreeting({
         firstName,
-        baseAge,
+        baseAge: resolvedBaseAge,
         horizonYears,
-        nonNegotiableValue:
-          nonNegotiableValue.trim() || 'Mi salud, mis vínculos y mi tranquilidad personal',
-        biggestDriftFear:
-          biggestDriftFear.trim() || 'Seguir en piloto automático postergando lo importante',
+        includeDiary,
+        nonNegotiableValue,
+        biggestDriftFear,
         modeFocus,
         todayDateStr,
         objectives,
@@ -454,8 +696,7 @@ export function FutureSelfModal({
         diaryNotes,
         customCategories,
         gamification,
-        existingBackstory: profile?.synthetic_backstory,
-        previousSessionsSummary: buildPreviousSessionsSummary(),
+        verifiedSnapshot: freshSnapshot,
       });
 
       if (visualMode === 'photo' && preparedSource) {
@@ -470,14 +711,12 @@ export function FutureSelfModal({
             sourceDataUrl: preparedSource.dataUrl,
             sourceBase64: preparedSource.base64,
             mimeType: preparedSource.mimeType,
-            baseAge,
+            baseAge: resolvedBaseAge,
             horizonYears,
             subtlety,
             genderHint: user?.gender,
           }),
         ]);
-
-        setGeneratingStatus('Entrelazando tus objetivos actuales con tu perspectiva de 2036...');
 
         const agedUpload = await uploadFutureSelfPortrait(
           authId,
@@ -498,43 +737,59 @@ export function FutureSelfModal({
 
       const bridge = await bridgePromise;
 
-      const savedProfile = await upsertFutureSelfProfileInDb(userId, {
-        base_age: baseAge,
-        horizon_years: horizonYears,
-        visual_mode: visualMode,
-        subtlety,
-        source_photo_path: nextSourcePath,
-        aged_photo_path: nextAgedPath,
-        source_photo_data_url: nextSourceDataUrl,
-        aged_photo_data_url: nextAgedDataUrl,
-        non_negotiable_value:
-          nonNegotiableValue.trim() || 'Mi salud, mis vínculos y mi tranquilidad personal',
-        biggest_drift_fear:
-          biggestDriftFear.trim() || 'Seguir en piloto automático postergando lo importante',
-        synthetic_backstory: bridge.syntheticBackstory,
-        portraits_generated_count: nextPortraitsCount,
-        consent_accepted_at: profile?.consent_accepted_at || new Date().toISOString(),
-      });
-
-      setProfile(savedProfile);
-      onProfileChanged?.(savedProfile);
-      setSyntheticBackstory(bridge.syntheticBackstory);
-      setTurns([
+      const initialTurns: FutureSelfTurn[] = [
         {
           id: `fs-open-${Date.now()}`,
           role: 'future_self',
           content: bridge.openingMessage,
-          created_at: new Date().toISOString(),
+          focusMode: modeFocus,
+          created_at: nowIso,
         },
-      ]);
+      ];
+
+      const savedProfile = await upsertFutureSelfProfileInDb(userId, {
+        base_age: resolvedBaseAge,
+        horizon_years: horizonYears,
+        visual_mode: visualMode,
+        subtlety,
+        include_diary: includeDiary,
+        source_photo_path: nextSourcePath,
+        aged_photo_path: nextAgedPath,
+        source_photo_data_url: nextSourceDataUrl,
+        aged_photo_data_url: nextAgedDataUrl,
+        non_negotiable_value: nonNegotiableValue.trim(),
+        biggest_drift_fear: biggestDriftFear.trim(),
+        synthetic_backstory: bridge.syntheticBackstory,
+        portraits_generated_count: nextPortraitsCount,
+        consent_accepted_at:
+          visualMode === 'photo' ? profile?.consent_accepted_at || nowIso : profile?.consent_accepted_at ?? null,
+      });
+
+      await recordFutureSelfEncounterStart({
+        userId,
+        encounterId: newEncId,
+        visualMode,
+        diaryIncluded: includeDiary,
+        startedAt: nowIso,
+      });
+      setMetricsTick(t => t + 1);
+
+      setProfile(savedProfile);
+      onProfileChanged?.(savedProfile);
+      setSyntheticBackstory(bridge.syntheticBackstory);
+      setTurns(initialTurns);
       setQuickPrompts(bridge.quickPrompts);
-      setReadyForClosure(false);
+      setDilemmaUnderstood(false);
+      setShowVerifiedPanel(modeFocus === 'reencuentro_mensual');
       setClosureBundle(null);
       setSavedDiaryNoteId(null);
       setSavedTaskId(null);
+      setLinkedExistingLabel(null);
+      activeSessionIdRef.current = null;
       setActiveSessionId(null);
+      setChoseRestOrNoPact(false);
 
-      setStep(visualMode === 'photo' ? 'mirror' : 'dialogue');
+      setStep(visualMode === 'photo' && nextAgedDataUrl ? 'mirror' : 'dialogue');
       if (visualMode !== 'photo') {
         maybeSpeakReply(bridge.openingMessage);
       }
@@ -545,7 +800,7 @@ export function FutureSelfModal({
   };
 
   /**
-   * Launches a new encounter directly from `hub` for returning users
+   * Starts a new encounter directly from Hub
    */
   const handleStartEncounterFromHub = async (chosenMode: FutureSelfFocusMode) => {
     if (!access.canStartNewEncounter) {
@@ -553,18 +808,35 @@ export function FutureSelfModal({
       return;
     }
     setShowProGateBanner(false);
+    const newEncId = `enc-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const nowIso = new Date().toISOString();
+    setEncounterId(newEncId);
+    setEncounterStartedAt(nowIso);
     setModeFocus(chosenMode);
+    setShowVerifiedPanel(chosenMode === 'reencuentro_mensual');
     setStep('generating');
-    setGeneratingStatus(`Conectando con tu versión de ${futureYear}...`);
+    setGeneratingStatus('Preparando conversación...');
+
+    const effectiveVisual = profile?.visual_mode || visualMode;
+    const effectiveIncludeDiary = includeDiary;
+    const freshSnapshot = buildVerifiedFutureSelfDataSnapshot({
+      todayDateStr,
+      objectives,
+      challenges,
+      activityLogs,
+      tasks,
+      diaryNotes,
+      includeDiary: effectiveIncludeDiary,
+      customCategories,
+    });
 
     const bridge = await generateFutureSelfBridgeAndGreeting({
       firstName,
-      baseAge: profile?.base_age || baseAge,
+      baseAge: resolvedBaseAge,
       horizonYears,
-      nonNegotiableValue:
-        profile?.non_negotiable_value || nonNegotiableValue || 'Mi bienestar y vínculos',
-      biggestDriftFear:
-        profile?.biggest_drift_fear || biggestDriftFear || 'Vivir en piloto automático',
+      includeDiary: effectiveIncludeDiary,
+      nonNegotiableValue: profile?.non_negotiable_value || nonNegotiableValue,
+      biggestDriftFear: profile?.biggest_drift_fear || biggestDriftFear,
       modeFocus: chosenMode,
       todayDateStr,
       objectives,
@@ -574,9 +846,17 @@ export function FutureSelfModal({
       diaryNotes,
       customCategories,
       gamification,
-      existingBackstory: profile?.synthetic_backstory,
-      previousSessionsSummary: buildPreviousSessionsSummary(),
+      verifiedSnapshot: freshSnapshot,
     });
+
+    await recordFutureSelfEncounterStart({
+      userId,
+      encounterId: newEncId,
+      visualMode: effectiveVisual,
+      diaryIncluded: effectiveIncludeDiary,
+      startedAt: nowIso,
+    });
+    setMetricsTick(t => t + 1);
 
     setSyntheticBackstory(bridge.syntheticBackstory);
     setTurns([
@@ -584,15 +864,19 @@ export function FutureSelfModal({
         id: `fs-open-${Date.now()}`,
         role: 'future_self',
         content: bridge.openingMessage,
-        created_at: new Date().toISOString(),
+        focusMode: chosenMode,
+        created_at: nowIso,
       },
     ]);
     setQuickPrompts(bridge.quickPrompts);
-    setReadyForClosure(false);
+    setDilemmaUnderstood(false);
     setClosureBundle(null);
     setSavedDiaryNoteId(null);
     setSavedTaskId(null);
+    setLinkedExistingLabel(null);
+    activeSessionIdRef.current = null;
     setActiveSessionId(null);
+    setChoseRestOrNoPact(false);
     setStep('dialogue');
     maybeSpeakReply(bridge.openingMessage);
   };
@@ -608,12 +892,11 @@ export function FutureSelfModal({
     try {
       const prep = preparedSource || (await prepareFutureSelfSourceImage(sourcePreviewUrl));
       setPreparedSource(prep);
-      const effectiveBaseAge = profile?.base_age || baseAge;
       const agedAsset = await generateFutureSelfPortraitAsset({
         sourceDataUrl: prep.dataUrl,
         sourceBase64: prep.base64,
         mimeType: prep.mimeType,
-        baseAge: effectiveBaseAge,
+        baseAge: resolvedBaseAge,
         horizonYears: nextHorizon,
         subtlety: nextSubtlety,
         genderHint: user?.gender,
@@ -629,7 +912,7 @@ export function FutureSelfModal({
       setRevealPct(90);
 
       const updated = await upsertFutureSelfProfileInDb(userId, {
-        base_age: effectiveBaseAge,
+        base_age: resolvedBaseAge,
         horizon_years: nextHorizon,
         subtlety: nextSubtlety,
         aged_photo_path: agedUpload.storagePath,
@@ -657,15 +940,17 @@ export function FutureSelfModal({
       id: `u-${Date.now()}`,
       role: 'user',
       content: text,
+      focusMode: modeFocus,
       created_at: new Date().toISOString(),
     };
-    const nextHistory = [...turns, userTurn];
-    setTurns(nextHistory);
+    const priorTurns = turns;
+    setTurns([...priorTurns, userTurn]);
 
     const response = await generateFutureSelfConversationTurn({
       firstName,
-      baseAge: profile?.base_age || baseAge,
+      baseAge: resolvedBaseAge,
       horizonYears,
+      includeDiary,
       nonNegotiableValue: profile?.non_negotiable_value || nonNegotiableValue,
       biggestDriftFear: profile?.biggest_drift_fear || biggestDriftFear,
       modeFocus,
@@ -677,8 +962,9 @@ export function FutureSelfModal({
       diaryNotes,
       customCategories,
       gamification,
+      verifiedSnapshot,
       syntheticBackstory,
-      history: turns,
+      history: priorTurns,
       userMessage: text,
     });
 
@@ -686,25 +972,33 @@ export function FutureSelfModal({
       id: `f-${Date.now()}`,
       role: 'future_self',
       content: response.reply,
+      focusMode: modeFocus,
       created_at: new Date().toISOString(),
     };
 
     setTurns(prev => [...prev, aiTurn]);
     setQuickPrompts(response.quickPrompts);
-    setReadyForClosure(response.readyForClosure);
+    if (response.dilemmaUnderstood) {
+      setDilemmaUnderstood(true);
+    }
     setSendingTurn(false);
     maybeSpeakReply(response.reply);
   };
 
-  const handleFinishAndSynthesizeClosure = async () => {
+  /**
+   * Prepares Closure IN-MEMORY drafts ONLY — does NOT write to Diary, Tasks, or completed sessions!
+   * Cancelling or closing saves nothing.
+   */
+  const handlePrepareClosureDrafts = async () => {
     if (synthesizingClosure) return;
     stopFutureSelfSpeech();
     setSynthesizingClosure(true);
 
     const closure = await generateFutureSelfClosure({
       firstName,
-      baseAge: profile?.base_age || baseAge,
+      baseAge: resolvedBaseAge,
       horizonYears,
+      includeDiary,
       nonNegotiableValue: profile?.non_negotiable_value || nonNegotiableValue,
       biggestDriftFear: profile?.biggest_drift_fear || biggestDriftFear,
       modeFocus,
@@ -716,43 +1010,84 @@ export function FutureSelfModal({
       diaryNotes,
       customCategories,
       gamification,
+      verifiedSnapshot,
       syntheticBackstory,
       history: turns,
     });
 
-    const nextSessionNum = (profile?.encounters_completed_count ?? 0) + 1;
-    const savedSess = await saveFutureSelfSessionInDb(userId, {
-      session_number: nextSessionNum,
-      horizon_years: horizonYears,
-      mode_focus: modeFocus,
-      turns,
-      key_insight: closure.keyInsight,
-      letter_title: closure.letterTitle,
-      letter_body: closure.letterBody,
-      pact_title: closure.pactSuggestion.title,
-    });
-
-    const updatedProfile = await upsertFutureSelfProfileInDb(userId, {
-      base_age: profile?.base_age || baseAge,
-      encounters_completed_count: nextSessionNum,
-      last_encounter_at: new Date().toISOString(),
-    });
-
-    setProfile(updatedProfile);
-    onProfileChanged?.(updatedProfile);
-    setSessions(prev => [savedSess.session, ...prev]);
-    setActiveSessionId(savedSess.session.id);
-    onGamificationUpdated?.(savedSess.gamification);
-
     setClosureBundle(closure);
+    setLetterTitleInput(closure.letterTitle);
+    setLetterBodyInput(closure.letterBody);
     setPactTitleInput(closure.pactSuggestion.title);
+    setPactMomentInput(closure.pactSuggestion.moment);
+    setPactPlanBInput(closure.pactSuggestion.planB);
+    setPactDueDate(closure.pactSuggestion.dueDate || todayDateStr);
     setPactObjectiveId(closure.pactSuggestion.objectiveId || '');
     setSynthesizingClosure(false);
     setStep('closure');
   };
 
-  const handleSaveLetterToDiary = async () => {
-    if (!closureBundle || savingLetter || savedDiaryNoteId) return;
+  /**
+   * Ensures a single idempotent session record is persisted ONLY when the user explicitly confirms
+   * saving the letter, confirming/linking the pact, or completing without commitment.
+   */
+  const ensureConfirmedSessionSaved = (patch: {
+    saved_diary_note_id?: string | null;
+    created_task_id?: string | null;
+    pact_title?: string | null;
+    letter_title?: string | null;
+    letter_body?: string | null;
+  }): Promise<string> => {
+    const run = async (): Promise<string> => {
+      const currentSid = activeSessionIdRef.current;
+      const isFirstSaveForEncounter = !currentSid;
+      const nextCount = isFirstSaveForEncounter
+        ? (profile?.encounters_completed_count ?? 0) + 1
+        : (profile?.encounters_completed_count ?? 1);
+
+      const res = await saveFutureSelfSessionInDb(userId, {
+        existing_session_id: currentSid,
+        session_number: nextCount,
+        horizon_years: horizonYears,
+        mode_focus: modeFocus,
+        turns,
+        key_insight: closureBundle?.keyInsight || '',
+        letter_title: patch.letter_title ?? (savedDiaryNoteId ? letterTitleInput : null),
+        letter_body: patch.letter_body ?? (savedDiaryNoteId ? letterBodyInput : null),
+        pact_title: patch.pact_title ?? (savedTaskId ? pactTitleInput : null),
+        saved_diary_note_id: patch.saved_diary_note_id,
+        created_task_id: patch.created_task_id,
+      });
+
+      activeSessionIdRef.current = res.session.id;
+      setActiveSessionId(res.session.id);
+
+      if (isFirstSaveForEncounter) {
+        if (res.gamification) onGamificationUpdated?.(res.gamification);
+        const updatedProf = await upsertFutureSelfProfileInDb(userId, {
+          base_age: resolvedBaseAge,
+          include_diary: includeDiary,
+          encounters_completed_count: nextCount,
+          last_encounter_at: new Date().toISOString(),
+        });
+        setProfile(updatedProf);
+        onProfileChanged?.(updatedProf);
+      }
+
+      setSessions(prev => [
+        res.session,
+        ...prev.filter(s => s.id !== res.session.id),
+      ]);
+      return res.session.id;
+    };
+
+    const chained = sessionSaveChainRef.current.then(run, run);
+    sessionSaveChainRef.current = chained;
+    return chained;
+  };
+
+  const handleSaveLetterToFavorites = async () => {
+    if (!letterBodyInput.trim() || savingLetter || savedDiaryNoteId) return;
     setSavingLetter(true);
 
     const linkedObj = activeObjectives.find(o => o.id === pactObjectiveId) || null;
@@ -761,29 +1096,31 @@ export function FutureSelfModal({
       : ('Bienestar' as AreaLabel);
 
     const createdNote = await onSaveDiaryLetter({
-      title: closureBundle.letterTitle,
-      content: closureBundle.letterBody,
+      title: letterTitleInput.trim() || 'Carta desde un futuro posible (+10 años)',
+      content: letterBodyInput.trim(),
       category: areaLabel,
       answers: {
-        Origen: `Ritual Tu Yo de +10 Años (${futureYear})`,
-        'Sensaciones y etiquetas': `Yo Futuro +10, Carta ${futureYear}, Perspectiva`,
-        'Aprendizaje puente': closureBundle.keyInsight,
+        Origen: 'Tu Yo de +10 Años (Un futuro posible)',
+        'Sensaciones y etiquetas': 'Tu Yo de +10 Años, Perspectiva',
       },
     });
 
     setSavingLetter(false);
     if (createdNote) {
       setSavedDiaryNoteId(createdNote.id);
-      if (activeSessionId) {
-        void updateFutureSelfSessionLinksInDb(userId, activeSessionId, {
-          saved_diary_note_id: createdNote.id,
-        });
-      }
+      const sid = await ensureConfirmedSessionSaved({
+        saved_diary_note_id: createdNote.id,
+        letter_title: letterTitleInput.trim(),
+        letter_body: letterBodyInput.trim(),
+      });
+      await updateFutureSelfSessionLinksInDb(userId, sid, {
+        saved_diary_note_id: createdNote.id,
+      });
     }
   };
 
-  const handleCommitPactInHoy = async () => {
-    if (!pactTitleInput.trim() || savingPact || savedTaskId) return;
+  const handleConfirmPactAction = async () => {
+    if (!pactTitleInput.trim() || savingPact || savedTaskId || linkedExistingLabel) return;
     setSavingPact(true);
 
     const linkedObj = activeObjectives.find(o => o.id === pactObjectiveId) || null;
@@ -791,23 +1128,93 @@ export function FutureSelfModal({
       ? challenges.find(c => c.objective_id === linkedObj.id && c.status === 'active') || null
       : null;
 
+    const description = formatFutureSelfPactDescription({
+      moment: pactMomentInput,
+      planB: pactPlanBInput,
+    });
+
     const createdTask = await onCreatePactTask({
       title: pactTitleInput.trim(),
+      description,
       area: linkedObj?.area || closureBundle?.pactSuggestion.area || 'bienestar',
       objectiveId: linkedObj?.id || null,
       challengeId: linkedCh?.id || null,
-      dueDate: todayDateStr,
+      dueDate: pactDueDate || todayDateStr,
     });
 
     setSavingPact(false);
     if (createdTask) {
       setSavedTaskId(createdTask.id);
-      if (activeSessionId) {
-        void updateFutureSelfSessionLinksInDb(userId, activeSessionId, {
-          created_task_id: createdTask.id,
-        });
-      }
+      const sid = await ensureConfirmedSessionSaved({
+        created_task_id: createdTask.id,
+        pact_title: `${pactTitleInput.trim()} (${pactMomentInput.trim() || 'Hoy'})`,
+      });
+      await updateFutureSelfSessionLinksInDb(userId, sid, {
+        created_task_id: createdTask.id,
+      });
+      await recordFutureSelfPactChosen({
+        userId,
+        encounterId: encounterId || `enc-${Date.now()}`,
+        visualMode,
+        diaryIncluded: includeDiary,
+        pactTaskId: createdTask.id,
+      });
+      setMetricsTick(t => t + 1);
     }
+  };
+
+  const handleLinkToExistingAction = async (
+    candidate: (typeof existingActionMatches)[number]
+  ) => {
+    if (savingPact || savedTaskId || linkedExistingLabel) return;
+    setSavingPact(true);
+
+    const description = formatFutureSelfPactDescription({
+      moment: pactMomentInput,
+      planB: pactPlanBInput,
+    });
+
+    let linkedTaskId: string | null = null;
+    if (candidate.kind === 'task' && onLinkPactToExistingTask) {
+      const updated = await onLinkPactToExistingTask({
+        taskId: candidate.id,
+        description,
+        dueDate: pactDueDate || undefined,
+      });
+      linkedTaskId = updated?.id || candidate.id;
+      setSavedTaskId(linkedTaskId);
+    }
+
+    setLinkedExistingLabel(candidate.title);
+    await ensureConfirmedSessionSaved({
+      created_task_id: linkedTaskId,
+      pact_title: `Vinculado a: ${candidate.title}`,
+    });
+    await recordFutureSelfPactChosen({
+      userId,
+      encounterId: encounterId || `enc-${Date.now()}`,
+      visualMode,
+      diaryIncluded: includeDiary,
+      pactTaskId: linkedTaskId,
+    });
+    setMetricsTick(t => t + 1);
+    setSavingPact(false);
+  };
+
+  const handleChooseRestOrCloseWithoutCommitment = async () => {
+    setChoseRestOrNoPact(true);
+    await saveFutureSelfInProgressDraft(userId, null);
+    setProfile(prev => (prev ? { ...prev, in_progress_draft: null } : null));
+    requestCloseModal();
+  };
+
+  const handleCancelClosureWithoutSaving = async () => {
+    // Discard unconfirmed drafts so neither letter nor pact is persisted upon cancel
+    if (!savedDiaryNoteId && !savedTaskId && !linkedExistingLabel) {
+      await saveFutureSelfInProgressDraft(userId, null);
+      setProfile(prev => (prev ? { ...prev, in_progress_draft: null } : null));
+    }
+    requestCloseModal();
   };
 
   const handlePurgeAllFutureSelfData = async () => {
@@ -820,13 +1227,119 @@ export function FutureSelfModal({
     setSourcePreviewUrl(null);
     setAgedPreviewUrl(null);
     setPreparedSource(null);
+    setEncounterId('');
     setConfirmDeleteOpen(false);
     setDeletingData(false);
     setStep('intro');
   };
 
-  const targetAge = (profile?.base_age || baseAge) + horizonYears;
   const userTurnCount = turns.filter(t => t.role === 'user').length;
+  const futureIdentityShortLabel =
+    resolvedTargetAge != null
+      ? `${futureYear} · ${resolvedTargetAge} años`
+      : `Dentro de ${horizonYears} años (${futureYear})`;
+
+  const renderResearchSecondaryLinks = () => (
+    <p className="fs-research-links">
+      Inspirado en investigaciones sobre la conexión con el yo futuro:{' '}
+      <a href={STANFORD_VHIL_URL} target="_blank" rel="noopener noreferrer">
+        estudio de Stanford
+      </a>{' '}
+      y{' '}
+      <a href={FUTURE_U_URL} target="_blank" rel="noopener noreferrer">
+        ensayo FutureU
+      </a>
+      .
+    </p>
+  );
+
+  const renderVerifiedDataBox = () => (
+    <section
+      className="fs-verified-box"
+      id="fs-verified-data-panel"
+      aria-label="Lo que registraste"
+    >
+      <div className="fs-badge-row" style={{ justifyContent: 'space-between' }}>
+        <span className="fs-badge fs-badge--neutral">
+          LO QUE REGISTRASTE · {verifiedSnapshot.periodLabel}
+        </span>
+        {onOpenProgressTab && (
+          <button
+            type="button"
+            className="fs-inline-link-btn"
+            onClick={onOpenProgressTab}
+          >
+            Comparar en Mi Progreso →
+          </button>
+        )}
+      </div>
+
+      {verifiedSnapshot.challenges.length === 0 ? (
+        <p className="fs-field-sub">
+          No tenés desafíos registrados en este período ({verifiedSnapshot.mondayStr} al{' '}
+          {verifiedSnapshot.sundayStr}).
+        </p>
+      ) : (
+        verifiedSnapshot.challenges.map(ch => (
+          <div key={ch.challengeId} className="fs-verified-row">
+            <div className="fs-verified-row__head">
+              <strong>{ch.disambiguatedTitle}</strong>
+              <span className="fs-verified-row__meta">
+                Objetivo: {ch.objectiveTitle} · {ch.periodLabel}
+              </span>
+            </div>
+
+            <div className="fs-verified-metrics-list">
+              <span className="fs-verified-pill">
+                Mi Progreso: {ch.accionesCompleted} de {ch.accionesTarget} acciones
+              </span>
+              <span className="fs-verified-pill">{ch.accionesExplanation}</span>
+              {ch.salidasCarreraText && (
+                <span className="fs-verified-pill">Salidas: {ch.salidasCarreraText}</span>
+              )}
+              {ch.kilometrosCarreraText && (
+                <span className="fs-verified-pill">
+                  Kilómetros: {ch.kilometrosCarreraText}
+                </span>
+              )}
+              {ch.caminatasText && (
+                <span className="fs-verified-pill">Caminatas: {ch.caminatasText}</span>
+              )}
+              {ch.kilometrosCaminataText && (
+                <span className="fs-verified-pill">
+                  Km caminata: {ch.kilometrosCaminataText}
+                </span>
+              )}
+              {ch.otrasDisciplinasText.map(ot => (
+                <span key={ot} className="fs-verified-pill">
+                  {ot}
+                </span>
+              ))}
+            </div>
+
+            <div className="fs-verified-links">
+              {onOpenChallengeRecord && (
+                <button
+                  type="button"
+                  className="fs-inline-link-btn"
+                  onClick={() => onOpenChallengeRecord(ch.challengeId)}
+                >
+                  Ver registro del desafío «{ch.challengeTitle}» →
+                </button>
+              )}
+            </div>
+          </div>
+        ))
+      )}
+
+      <span className="fs-field-sub">
+        Fuente: conteo directo de tus registros semanales (misma regla que Mi Progreso).{' '}
+        {includeDiary
+          ? 'Mi Diario incluido solo como contexto fechado.'
+          : 'Mi Diario excluido en este encuentro.'}
+      </span>
+    </section>
+  );
 
   const renderMirrorCard = (showSubtletyControls = false) => {
     const hasBothPhotos =
@@ -842,21 +1355,21 @@ export function FutureSelfModal({
             <>
               <img
                 src={sourcePreviewUrl!}
-                alt={`${firstName} hoy en ${presentYear}`}
+                alt={`${firstName} hoy`}
                 className="fs-mirror-img"
               />
               <img
                 src={agedPreviewUrl!}
-                alt={`${firstName} proyectado a ${futureYear} (${targetAge} años)`}
+                alt={`${firstName} en un futuro posible (+${horizonYears} años)`}
                 className="fs-mirror-img fs-mirror-img--future"
               />
               <div className="fs-mirror-divider" aria-hidden="true" />
               <div className="fs-mirror-tags">
                 <span className="fs-mirror-tag">
-                  Hoy · {profile?.base_age || baseAge} años
+                  {resolvedBaseAge != null ? `Hoy · ${resolvedBaseAge} años` : 'Hoy'}
                 </span>
                 <span className="fs-mirror-tag fs-mirror-tag--future">
-                  {futureYear} · {targetAge} años
+                  {futureIdentityShortLabel}
                 </span>
               </div>
             </>
@@ -866,10 +1379,10 @@ export function FutureSelfModal({
                 {firstName.slice(0, 1).toUpperCase()}
               </div>
               <strong>
-                {firstName} · {futureYear} ({targetAge} años)
+                {firstName} · {futureIdentityShortLabel}
               </strong>
-              <span style={{ fontSize: '12px', opacity: 0.8 }}>
-                Modo íntimo de presencia interior
+              <span style={{ fontSize: '12px', opacity: 0.84 }}>
+                Encuentro sin foto · Un futuro posible
               </span>
             </div>
           )}
@@ -878,8 +1391,8 @@ export function FutureSelfModal({
         {hasBothPhotos && (
           <div className="fs-slider-control">
             <div className="fs-slider-labels">
-              <label htmlFor={mirrorSliderId}>Espejo temporal: Hoy ↔ {futureYear}</label>
-              <span>{revealPct}% futuro</span>
+              <label htmlFor={mirrorSliderId}>Espejo: Hoy ↔ +{horizonYears} años</label>
+              <span>{revealPct}%</span>
             </div>
             <input
               ref={rangeCallbackRef}
@@ -890,7 +1403,7 @@ export function FutureSelfModal({
               max={100}
               step={1}
               value={revealPct}
-              aria-valuetext={`${revealPct}% revelado hacia tu versión de ${futureYear} a los ${targetAge} años`}
+              aria-valuetext={`${revealPct}% hacia un futuro posible en +${horizonYears} años`}
               onChange={e => {
                 const nextVal = Number(e.currentTarget.value);
                 setRevealPct(nextVal);
@@ -905,10 +1418,10 @@ export function FutureSelfModal({
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
               <span className="fs-field-sub">
                 {regeneratingPortrait
-                  ? `Envejeciendo retrato hacia ${futureYear} (${targetAge} años)...`
+                  ? 'Ajustando retrato...'
                   : !usedAiPortrait
-                    ? 'Vista preliminar · Tocá Regenerar para aplicar IA:'
-                    : 'Intensidad del envejecimiento y horizonte:'}
+                    ? 'Vista preliminar · Tocá Regenerar:'
+                    : 'Intensidad y horizonte:'}
               </span>
               <div style={{ display: 'inline-flex', gap: '4px' }}>
                 {HORIZON_OPTIONS.map(h => (
@@ -942,26 +1455,6 @@ export function FutureSelfModal({
                 </button>
               ))}
             </div>
-
-            {access.canGeneratePortrait && (
-              <button
-                type="button"
-                id="btn-fs-regenerate-portrait"
-                className="fs-secondary-btn"
-                style={{ minHeight: '38px', fontSize: '12.5px' }}
-                disabled={regeneratingPortrait}
-                onClick={() => void handleRegeneratePortrait(subtlety, horizonYears)}
-              >
-                <Icon name="sparkle-star" size={15} />
-                <span>
-                  {regeneratingPortrait
-                    ? 'Generando retrato envejecido...'
-                    : `Regenerar retrato (+${horizonYears} años · ${
-                        SUBTLETY_OPTIONS.find(o => o.id === subtlety)?.label || 'Notorio'
-                      })`}
-                </span>
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -990,16 +1483,16 @@ export function FutureSelfModal({
                     stopFutureSelfSpeech();
                     setStep('hub');
                   }}
-                  aria-label="Volver al resumen de Tu Yo +10"
+                  aria-label="Volver al inicio de Tu Yo de +10 Años"
                 >
                   <Icon name="arrow-left" size={18} />
                 </button>
               )}
 
             <div className="fs-topbar__title-wrap">
-              <span className="fs-topbar__eyebrow">Ritual Stanford · Continuidad Temporal</span>
+              <span className="fs-topbar__eyebrow">Un futuro posible</span>
               <h1 id={dialogTitleId} className="fs-topbar__h1">
-                Tu Yo de {futureYear} (+{horizonYears} años)
+                Tu Yo de +10 Años
               </h1>
             </div>
           </div>
@@ -1014,8 +1507,8 @@ export function FutureSelfModal({
                   setVoicePlaybackEnabled(next);
                   if (!next) {
                     stopFutureSelfSpeech();
-                  } else if (step === 'closure' && closureBundle) {
-                    speakFutureSelfSpanish(closureBundle.letterBody);
+                  } else if (step === 'closure') {
+                    speakFutureSelfSpanish(letterBodyInput);
                   } else {
                     const lastFuture = [...turns].reverse().find(t => t.role === 'future_self');
                     if (lastFuture) speakFutureSelfSpanish(lastFuture.content);
@@ -1038,7 +1531,6 @@ export function FutureSelfModal({
           </div>
         </header>
 
-        {/* Hidden Camera / Gallery Input */}
         <input
           ref={fileInputRef}
           type="file"
@@ -1051,117 +1543,132 @@ export function FutureSelfModal({
           }}
         />
 
-        {/* Body */}
         <div className={`fs-body ${step === 'dialogue' ? 'fs-body--dialogue' : ''}`}>
           {step === 'loading' && (
             <div className="fs-generating-box">
               <div className="fs-generating-orb" aria-hidden="true" />
-              <p className="fs-lead">Abriendo tu espacio de perspectiva a 10 años...</p>
+              <p className="fs-lead">Cargando Tu Yo de +10 Años...</p>
             </div>
           )}
 
           {/* ================================================================
-              1. INTRO (First-time experience + Biometric Privacy Consent)
+              1. INTRO (Equal Photo / No-Photo Options + Research Citations)
               ================================================================ */}
           {step === 'intro' && (
             <div className="fs-container-narrow">
               <div className="fs-hero-card">
-                <div className="fs-badge-row">
-                  <span className="fs-badge fs-badge--lime">1 encuentro incluido</span>
-                  <span className="fs-badge fs-badge--lavender">Inspirado en Stanford VHIL</span>
-                </div>
-
                 <h2 className="fs-serif-display">
-                  Dejá de ver a tu futuro<br />
-                  <strong>como si fuera un extraño.</strong>
+                  <strong>Tu Yo de +10 Años</strong>
                 </h2>
 
-                <p className="fs-lead">
-                  Investigaciones de neurociencia en la Universidad de Stanford demostraron que, al
-                  imaginar nuestro futuro, el cerebro suele desconectarse emocionalmente. Mirar a
-                  los ojos a tu versión de <strong>{futureYear}</strong> y conversar anclado en tus
-                  objetivos reales transforma cómo decidís hoy.
-                </p>
+                {renderResearchSecondaryLinks()}
 
-                <div className="fs-steps-grid">
-                  <div className="fs-step-tile">
-                    <span className="fs-step-tile__num">1</span>
-                    <strong>El Espejo +10</strong>
-                    <span>Retrato sereno y fiel a tus rasgos en {futureYear}.</span>
-                  </div>
-                  <div className="fs-step-tile">
-                    <span className="fs-step-tile__num">2</span>
-                    <strong>Diálogo Real</strong>
-                    <span>Conectado a tus objetivos, hábitos y Mi Diario.</span>
-                  </div>
-                  <div className="fs-step-tile">
-                    <span className="fs-step-tile__num">3</span>
-                    <strong>Carta y Pacto</strong>
-                    <span>Guardá su carta y sellá 1 acción concreta en Hoy.</span>
-                  </div>
+                <div className="fs-disclaimer-banner" role="note">
+                  Estás por explorar un futuro posible, no una predicción.
                 </div>
 
-                <label className="fs-consent-box">
-                  <input
-                    type="checkbox"
-                    checked={consentChecked}
-                    onChange={e => setConsentChecked(e.target.checked)}
-                  />
-                  <span>
-                    Acepto usar mi imagen únicamente para generar mi retrato privado +10 años en mi
-                    cuenta de Conquo. Nunca es público y puedo eliminarlo en 1 clic cuando quiera.
-                  </span>
-                </label>
+                <p className="fs-lead">
+                  Un espacio breve para mirar una decisión cotidiana con distancia, separar lo que
+                  registraste de lo que imaginás y elegir por tu cuenta si querés sostener un paso
+                  chico hoy.
+                </p>
 
-                {setupError && (
-                  <p style={{ color: '#C93B33', fontSize: '12.5px', fontWeight: 600 }}>
-                    {setupError}
-                  </p>
-                )}
-
-                <div className="fs-capture-actions">
-                  <button
-                    type="button"
-                    id="btn-fs-upload-photo"
-                    className="fs-primary-btn"
-                    disabled={!consentChecked}
-                    onClick={() => fileInputRef.current?.click()}
-                  >
-                    <Icon name="camera" size={18} color="#D1FF74" />
-                    <span>Tomar o subir una foto de frente</span>
-                  </button>
-
-                  {avatarUrl && (
-                    <button
-                      type="button"
-                      id="btn-fs-use-avatar"
-                      className="fs-secondary-btn"
-                      disabled={!consentChecked}
-                      onClick={() => void handleUseCurrentAvatar()}
-                    >
-                      <Icon name="user" size={16} />
-                      <span>Usar mi foto de perfil actual</span>
-                    </button>
-                  )}
-
+                <div className="fs-equal-choice-grid">
                   <button
                     type="button"
                     id="btn-fs-silhouette-mode"
-                    className="fs-ghost-btn"
-                    onClick={handleStartSilhouetteMode}
+                    className="fs-choice-card-btn"
+                    onClick={handleStartWithoutPhoto}
                   >
-                    Prefiero continuar sin foto (modo silueta interior)
+                    <strong>Continuar sin foto</strong>
+                    <span>
+                      Ir directo a las dos preguntas y conversar en texto o voz, sin subir ninguna
+                      imagen.
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    id="btn-fs-choose-photo-mode"
+                    className="fs-choice-card-btn"
+                    onClick={() => setShowPhotoUploadOptions(prev => !prev)}
+                  >
+                    <strong>Usar una foto (opcional)</strong>
+                    <span>
+                      Generar un retrato envejecido orientativo en tu cuenta privada antes de abrir
+                      el chat.
+                    </span>
                   </button>
                 </div>
+
+                {showPhotoUploadOptions && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px',
+                      paddingTop: '6px',
+                      borderTop: '1px solid #EEEEEE',
+                    }}
+                  >
+                    <label className="fs-consent-box">
+                      <input
+                        type="checkbox"
+                        checked={consentChecked}
+                        onChange={e => setConsentChecked(e.target.checked)}
+                      />
+                      <span>
+                        Acepto usar esta foto únicamente para generar un retrato privado en mi
+                        cuenta. Nunca es público y puedo eliminarlo cuando quiera.
+                      </span>
+                    </label>
+
+                    {setupError && (
+                      <p style={{ color: '#C93B33', fontSize: '12.5px', fontWeight: 600 }}>
+                        {setupError}
+                      </p>
+                    )}
+
+                    <div className="fs-capture-actions">
+                      <button
+                        type="button"
+                        id="btn-fs-upload-photo"
+                        className="fs-primary-btn"
+                        disabled={!consentChecked}
+                        onClick={() => fileInputRef.current?.click()}
+                      >
+                        <Icon name="camera" size={18} color="#D1FF74" />
+                        <span>Subir o tomar una foto</span>
+                      </button>
+
+                      {avatarUrl && (
+                        <button
+                          type="button"
+                          id="btn-fs-use-avatar"
+                          className="fs-secondary-btn"
+                          disabled={!consentChecked}
+                          onClick={() => void handleUseCurrentAvatar()}
+                        >
+                          <Icon name="user" size={16} />
+                          <span>Usar mi foto de perfil</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {/* ================================================================
-              2. SETUP (Context Bridge: Age + Subtlety + 2 Reflective Seeds)
+              2. SETUP (2 Brief Questions + Optional Non-Invented Age + Sources)
               ================================================================ */}
           {step === 'setup' && (
             <div className="fs-container-narrow">
+              <div className="fs-disclaimer-banner" role="note">
+                Estás por explorar un futuro posible, no una predicción.
+              </div>
+
               <div className="fs-field-card">
                 <div className="fs-setup-header-photo">
                   {visualMode === 'photo' && sourcePreviewUrl ? (
@@ -1178,119 +1685,82 @@ export function FutureSelfModal({
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <strong style={{ fontSize: '14px', display: 'block' }}>
-                      {visualMode === 'photo' ? 'Tu foto base lista' : 'Modo silueta editorial'}
+                      {visualMode === 'photo' ? 'Con retrato opcional' : 'Modo sin foto'}
                     </strong>
                     <span className="fs-field-sub">
                       {visualMode === 'photo'
-                        ? 'Luz natural · Preservación de identidad activa'
-                        : 'Encuentro centrado en voz y reflexión escrita'}
+                        ? 'Podés pasar a modo sin foto en cualquier momento'
+                        : 'Igual de completo, centrado en tu reflexión'}
                     </span>
                   </div>
 
-                  <button
-                    type="button"
-                    className="fs-secondary-btn"
-                    style={{ width: 'auto', minHeight: '36px', padding: '6px 12px', fontSize: '12px' }}
-                    onClick={() => {
-                      setConsentChecked(true);
-                      fileInputRef.current?.click();
-                    }}
-                  >
-                    {visualMode === 'photo' ? 'Cambiar foto' : 'Usar foto'}
-                  </button>
-                </div>
-
-                <div className="fs-age-row">
-                  <div>
-                    <span className="fs-field-label">¿Qué edad tenés hoy?</span>
-                    <span className="fs-field-sub" style={{ display: 'block' }}>
-                      En {futureYear} nos encontraremos a tus <strong>{baseAge + horizonYears} años</strong>
-                    </span>
-                  </div>
-
-                  <div className="fs-age-stepper">
+                  {visualMode === 'photo' ? (
                     <button
                       type="button"
-                      onClick={() => setBaseAge(a => Math.max(16, a - 1))}
-                      aria-label="Restar un año"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={16}
-                      max={95}
-                      aria-label="Tu edad actual"
-                      value={baseAge}
-                      onChange={e => {
-                        const n = Number(e.target.value);
-                        if (Number.isFinite(n)) setBaseAge(Math.max(16, Math.min(95, n)));
+                      className="fs-secondary-btn"
+                      style={{ width: 'auto', minHeight: '36px', padding: '6px 12px', fontSize: '12px' }}
+                      onClick={() => {
+                        setVisualMode('editorial_silhouette');
+                        setPreparedSource(null);
                       }}
-                    />
+                    >
+                      Seguir sin foto
+                    </button>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => setBaseAge(a => Math.min(95, a + 1))}
-                      aria-label="Sumar un año"
+                      className="fs-secondary-btn"
+                      style={{ width: 'auto', minHeight: '36px', padding: '6px 12px', fontSize: '12px' }}
+                      onClick={() => {
+                        setConsentChecked(true);
+                        fileInputRef.current?.click();
+                      }}
                     >
-                      +
+                      Agregar foto
                     </button>
-                  </div>
+                  )}
                 </div>
 
-                {visualMode === 'photo' && (
-                  <div style={{ marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <span className="fs-field-label">Horizonte temporal</span>
-                      <div style={{ display: 'inline-flex', gap: '6px' }}>
-                        {HORIZON_OPTIONS.map(h => (
-                          <button
-                            key={h.years}
-                            type="button"
-                            className={`fs-lens-pill ${
-                              horizonYears === h.years ? 'fs-lens-pill--active' : ''
-                            }`}
-                            onClick={() => setHorizonYears(h.years)}
-                          >
-                            {h.label} ({presentYear + h.years})
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <span className="fs-field-label" style={{ display: 'block', marginBottom: '6px' }}>
-                        Intensidad del envejecimiento facial
-                      </span>
-                      <div className="fs-subtlety-pills">
-                        {SUBTLETY_OPTIONS.map(opt => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            className={`fs-subtlety-pill ${
-                              subtlety === opt.id ? 'fs-subtlety-pill--active' : ''
-                            }`}
-                            onClick={() => setSubtlety(opt.id)}
-                          >
-                            <strong>{opt.label}</strong>
-                            <span>{opt.desc}</span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
+                {/* Optional Age — NEVER pre-populated with a fabricated number */}
+                <div className="fs-age-row">
+                  <div style={{ flex: 1, minWidth: '200px' }}>
+                    <label htmlFor="fs-optional-age-input" className="fs-field-label">
+                      Tu edad actual (opcional)
+                    </label>
+                    <span className="fs-field-sub" style={{ display: 'block' }}>
+                      {profileAge != null
+                        ? 'Tomada de tu fecha de nacimiento en el perfil (podés corregirla o vaciarla).'
+                        : resolvedBaseAge != null
+                          ? `Hablaremos imaginando tus ${resolvedBaseAge + horizonYears} años.`
+                          : 'Si lo dejás vacío, continuamos sin nombrar una edad.'}
+                    </span>
                   </div>
-                )}
+
+                  <input
+                    id="fs-optional-age-input"
+                    type="number"
+                    min={14}
+                    max={110}
+                    placeholder="Sin edad"
+                    className="fs-pact-input"
+                    style={{ width: '112px', textAlign: 'center' }}
+                    value={ageInput}
+                    onChange={e => setAgeInput(e.target.value)}
+                  />
+                </div>
               </div>
 
+              {/* Question 1 */}
               <div className="fs-field-card">
                 <label htmlFor="fs-seed-value" className="fs-field-label">
-                  1. Si mirás a 10 años, ¿qué es lo único que NO querés haber negociado en el camino?
+                  1. ¿Qué no querés perder en el camino?
                 </label>
                 <div className="fs-textarea-wrap">
                   <textarea
                     id="fs-seed-value"
                     rows={2}
                     className="fs-textarea"
-                    placeholder="Ej: Mi salud para disfrutar la montaña, cenar tranquilo en familia..."
+                    placeholder="Ej: La montaña y llegar a cenar tranquilo con mi familia..."
                     value={nonNegotiableValue}
                     onChange={e => setNonNegotiableValue(e.target.value)}
                   />
@@ -1321,16 +1791,17 @@ export function FutureSelfModal({
                 </div>
               </div>
 
+              {/* Question 2 */}
               <div className="fs-field-card">
                 <label htmlFor="fs-seed-drift" className="fs-field-label">
-                  2. Si siguieras en piloto automático, ¿qué postergación de hoy te pesaría más en {futureYear}?
+                  2. Si seguís en piloto automático, ¿qué te pesaría haber postergado?
                 </label>
                 <div className="fs-textarea-wrap">
                   <textarea
                     id="fs-seed-drift"
                     rows={2}
                     className="fs-textarea"
-                    placeholder="Ej: Dejar mi entrenamiento cada vez que tengo una semana cargada..."
+                    placeholder="Ej: Dejar mi entrenamiento cada vez que el trabajo se estira..."
                     value={biggestDriftFear}
                     onChange={e => setBiggestDriftFear(e.target.value)}
                   />
@@ -1361,6 +1832,39 @@ export function FutureSelfModal({
                 </div>
               </div>
 
+              {/* Data Sources Transparency + Exclude Mi Diario */}
+              <div className="fs-sources-box" id="fs-sources-box">
+                <strong style={{ fontSize: '13px', color: '#1A1A1A' }}>
+                  Fuentes que se usarán en este encuentro
+                </strong>
+                <ul className="fs-sources-list">
+                  <li>• Tus respuestas de arriba.</li>
+                  <li>
+                    • Tus objetivos, desafíos y conteos semanales verificados (misma fuente y reglas
+                    que Mi Progreso: {verifiedSnapshot.challenges.length} desafío
+                    {verifiedSnapshot.challenges.length === 1 ? '' : 's'} en{' '}
+                    {verifiedSnapshot.periodLabel}).
+                  </li>
+                </ul>
+
+                <label
+                  className="fs-consent-box"
+                  style={{ background: '#FFFFFF', border: '1px solid #E5E5E5', padding: '10px 12px' }}
+                >
+                  <input
+                    id="chk-fs-include-diary"
+                    type="checkbox"
+                    checked={includeDiary}
+                    onChange={e => setIncludeDiary(e.target.checked)}
+                  />
+                  <span>
+                    Incluir notas recientes de <strong>Mi Diario</strong> ({diaryNotes.length}{' '}
+                    disponible{diaryNotes.length === 1 ? '' : 's'}). Desmarcalo si preferís
+                    excluir Mi Diario de este encuentro.
+                  </span>
+                </label>
+              </div>
+
               {setupError && (
                 <p style={{ color: '#C93B33', fontSize: '12.5px', fontWeight: 600 }}>
                   {setupError}
@@ -1374,46 +1878,38 @@ export function FutureSelfModal({
                 onClick={() => void handleGenerateMirrorAndEncounter()}
               >
                 <Icon name="sparkle-star" size={18} />
-                <span>
-                  {visualMode === 'photo'
-                    ? `Revelar mi Yo de ${futureYear} y comenzar`
-                    : `Abrir encuentro con mi Yo de ${futureYear}`}
-                </span>
+                <span>Abrir encuentro</span>
               </button>
             </div>
           )}
 
           {/* ================================================================
-              3. GENERATING (Poetic Loading Transition)
+              3. GENERATING
               ================================================================ */}
           {step === 'generating' && (
             <div className="fs-generating-box" role="status" aria-live="polite">
               <div className="fs-generating-orb" aria-hidden="true" />
-              <h2 className="fs-serif-display" style={{ fontSize: '21px' }}>
-                Viajando de {presentYear} a <strong>{futureYear}</strong>...
-              </h2>
               <p className="fs-lead">{generatingStatus}</p>
             </div>
           )}
 
           {/* ================================================================
-              4. MIRROR REVEAL (Slow Temporal Slider + Synthetic Memories)
+              4. MIRROR PREVIEW (Before Chat — Shows Disclaimer + Labels)
               ================================================================ */}
           {step === 'mirror' && (
             <div className="fs-split-layout">
               {renderMirrorCard(true)}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div className="fs-disclaimer-banner" role="note">
+                  Estás por explorar un futuro posible, no una predicción.
+                </div>
+
                 <div className="fs-backstory-card">
                   <div className="fs-badge-row">
-                    <span className="fs-badge fs-badge--lavender">
-                      Memorias puente · {presentYear} → {futureYear}
-                    </span>
+                    <span className="fs-badge fs-badge--lavender">Un futuro posible</span>
                   </div>
                   <p className="fs-backstory-quote">{syntheticBackstory}</p>
-                  <span className="fs-field-sub">
-                    Proyección reflexiva basada en tus objetivos reales en Conquo (no determinista).
-                  </span>
                 </div>
 
                 <button
@@ -1425,7 +1921,7 @@ export function FutureSelfModal({
                     if (turns[0]) maybeSpeakReply(turns[0].content);
                   }}
                 >
-                  <span>Escuchar qué tiene para decirme hoy</span>
+                  <span>Abrir conversación</span>
                   <Icon name="arrow-right" size={18} color="#D1FF74" />
                 </button>
               </div>
@@ -1433,7 +1929,7 @@ export function FutureSelfModal({
           )}
 
           {/* ================================================================
-              5. HUB (Returning User: Mirror + Modes + Past Letters + Privacy)
+              5. HUB (Returning User + Resume Interrupted Conversation + Metrics)
               ================================================================ */}
           {step === 'hub' && profile && (
             <div className="fs-split-layout">
@@ -1443,47 +1939,90 @@ export function FutureSelfModal({
                 <button
                   type="button"
                   className="fs-secondary-btn"
-                  onClick={() => {
-                    if (!access.canGeneratePortrait && !access.isPro) {
-                      setShowProGateBanner(true);
-                      return;
-                    }
-                    setStep('setup');
-                  }}
+                  onClick={() => setStep('setup')}
                 >
-                  <Icon name="camera" size={16} />
-                  <span>Actualizar foto o contexto semilla</span>
+                  <span>Editar respuestas, edad, foto o fuentes (Mi Diario)</span>
                 </button>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div className="fs-backstory-card">
-                  <div className="fs-badge-row">
-                    <span className="fs-badge fs-badge--lime">{access.statusBadge}</span>
-                    {access.daysSinceLastEncounter !== null && (
-                      <span className="fs-badge fs-badge--neutral">
-                        {access.daysSinceLastEncounter === 0
-                          ? 'Último encuentro hoy'
-                          : `Hace ${access.daysSinceLastEncounter} día${
-                              access.daysSinceLastEncounter === 1 ? '' : 's'
-                            }`}
-                      </span>
-                    )}
-                  </div>
-                  <p className="fs-backstory-quote">{profile.synthetic_backstory}</p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {renderResearchSecondaryLinks()}
+
+                <div className="fs-disclaimer-banner" role="note">
+                  Estás por explorar un futuro posible, no una predicción.
                 </div>
+
+                {/* Resume Interrupted Conversation Banner */}
+                {profile.in_progress_draft && profile.in_progress_draft.turns.length > 0 && (
+                  <div className="fs-resume-banner" id="fs-resume-draft-banner">
+                    <div style={{ flex: 1, minWidth: '200px' }}>
+                      <strong style={{ fontSize: '14px', display: 'block' }}>
+                        Tenés una conversación sin cerrar
+                      </strong>
+                      <span className="fs-field-sub">
+                        {profile.in_progress_draft.turns.length} mensaje
+                        {profile.in_progress_draft.turns.length === 1 ? '' : 's'} guardados en
+                        borrador · Podés retomarla donde quedaste.
+                      </span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        type="button"
+                        id="btn-fs-resume-draft"
+                        className="fs-primary-btn fs-primary-btn--lime"
+                        style={{ width: 'auto', minHeight: '38px', padding: '6px 14px', fontSize: '12.5px' }}
+                        onClick={() => handleResumeInProgressDraft(profile.in_progress_draft!)}
+                      >
+                        Retomar
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-fs-discard-draft"
+                        className="fs-secondary-btn"
+                        style={{ width: 'auto', minHeight: '38px', padding: '6px 12px', fontSize: '12.5px' }}
+                        onClick={() => void handleDiscardInProgressDraft()}
+                      >
+                        Descartar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {profile.synthetic_backstory && (
+                  <div className="fs-backstory-card">
+                    <div className="fs-badge-row">
+                      <span className="fs-badge fs-badge--lavender">Un futuro posible</span>
+                      <span className="fs-badge fs-badge--neutral">{access.statusBadge}</span>
+                    </div>
+                    <p className="fs-backstory-quote">{profile.synthetic_backstory}</p>
+                  </div>
+                )}
+
+                <label
+                  className="fs-consent-box"
+                  style={{ background: '#FFFFFF', border: '1px solid #E5E5E5', padding: '10px 14px' }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={includeDiary}
+                    onChange={e => setIncludeDiary(e.target.checked)}
+                  />
+                  <span>
+                    Permitir usar notas recientes de <strong>Mi Diario</strong> en el próximo
+                    encuentro.
+                  </span>
+                </label>
 
                 {showProGateBanner && !access.isPro && (
                   <div className="fs-pro-card">
                     <span className="fs-badge fs-badge--lime" style={{ alignSelf: 'flex-start' }}>
                       CONQUO PRO
                     </span>
-                    <h3>Desbloqueá tus Reencuentros Mensuales con {futureYear}</h3>
+                    <h3>Reencuentros mensuales en Conquo Pro</h3>
                     <p>
-                      Ya viviste tu primer encuentro incluido. Con <strong>Conquo Pro</strong>{' '}
-                      desbloqueás cápsulas de reencuentro cada mes comparando tu avance real, el
-                      modo contraste contra el piloto automático y actualizaciones de retrato (desde{' '}
-                      {SUBSCRIPTION_PLANS.annual.monthlyEquivalentFormatted} en el plan Anual).
+                      Ya completaste tu primer encuentro incluido. En <strong>Conquo Pro</strong>{' '}
+                      podés abrir nuevos reencuentros cada mes ({SUBSCRIPTION_PLANS.annual.monthlyEquivalentFormatted}{' '}
+                      en el plan Anual). Tus cartas y espejo actuales siguen siempre disponibles.
                     </p>
                     {onOpenSubscriptionUpgrade && (
                       <button
@@ -1506,20 +2045,12 @@ export function FutureSelfModal({
                     type="button"
                     id="btn-fs-mode-reunion"
                     className="fs-mode-card"
-                    onClick={() =>
-                      void handleStartEncounterFromHub(
-                        profile.encounters_completed_count > 0 ? 'reencuentro_mensual' : 'encuentro'
-                      )
-                    }
+                    onClick={() => void handleStartEncounterFromHub('encuentro')}
                   >
                     <div className="fs-mode-card__info">
-                      <strong>
-                        {profile.encounters_completed_count > 0
-                          ? 'Cápsula de Reencuentro con 2036'
-                          : 'Iniciar mi primer diálogo con 2036'}
-                      </strong>
+                      <strong>Perspectiva +10 · Qué quiero cuidar</strong>
                       <span>
-                        Conversá sobre tu semana real, tus objetivos activos y recibí una nueva carta.
+                        Explorar una decisión con distancia y elegir si vale la pena un cambio chico.
                       </span>
                     </div>
                     <Icon name="arrow-right" size={18} />
@@ -1532,29 +2063,50 @@ export function FutureSelfModal({
                     onClick={() => void handleStartEncounterFromHub('contraste_piloto')}
                   >
                     <div className="fs-mode-card__info">
-                      <strong>Contraste: Piloto Automático vs. Tu Sistema</strong>
+                      <strong>Piloto automático vs. Sistema</strong>
                       <span>
-                        Explorá con calma cómo cambian estos 10 años según lo que hoy decidas sostener.
+                        Trabajar una traba concreta de horario o energía y pensar un plan B realista.
                       </span>
                     </div>
-                    <Icon name="sparkle-star" size={18} color="#6E3BD0" />
+                    <Icon name="arrow-right" size={18} />
+                  </button>
+
+                  <button
+                    type="button"
+                    id="btn-fs-mode-weekly"
+                    className="fs-mode-card"
+                    onClick={() => void handleStartEncounterFromHub('reencuentro_mensual')}
+                  >
+                    <div className="fs-mode-card__info">
+                      <strong>Mirada sobre mi semana</strong>
+                      <span>
+                        Revisar primero lo que registraste en Mi Progreso antes de sugerir un ajuste.
+                      </span>
+                    </div>
+                    <Icon name="arrow-right" size={18} />
                   </button>
                 </div>
 
                 {sessions.length > 0 && (
                   <div className="fs-history-list">
-                    <span className="fs-field-label">Tus cartas y encuentros guardados</span>
+                    <span className="fs-field-label">Encuentros confirmados</span>
                     {sessions.map(sess => {
                       const isExpanded = expandedSessionId === sess.id;
                       return (
                         <div key={sess.id} className="fs-history-item">
                           <div className="fs-history-item__top">
                             <strong>
-                              {sess.letter_title || `Encuentro #${sess.session_number}`}
+                              {sess.letter_title ||
+                                sess.pact_title ||
+                                `Encuentro #${sess.session_number}`}
                             </strong>
                             <span>{formatSpanishLongDate(sess.created_at)}</span>
                           </div>
-                          {sess.key_insight && <p>«{sess.key_insight}»</p>}
+                          {sess.pact_title && (
+                            <p>
+                              <strong>Tu próximo paso:</strong> {sess.pact_title}
+                            </p>
+                          )}
                           {isExpanded && sess.letter_body && (
                             <p
                               style={{
@@ -1578,7 +2130,7 @@ export function FutureSelfModal({
                                   setExpandedSessionId(isExpanded ? null : sess.id)
                                 }
                               >
-                                {isExpanded ? 'Ocultar carta' : 'Leer carta completa'}
+                                {isExpanded ? 'Ocultar carta' : 'Leer carta'}
                               </button>
                             )}
                             {sess.saved_diary_note_id && onOpenDiaryNote && (
@@ -1591,7 +2143,7 @@ export function FutureSelfModal({
                                   onOpenDiaryNote(sess.saved_diary_note_id!);
                                 }}
                               >
-                                Ver en Mi Diario →
+                                Ver en Favoritos →
                               </button>
                             )}
                           </div>
@@ -1601,23 +2153,50 @@ export function FutureSelfModal({
                   </div>
                 )}
 
+                {/* Zero-PII Descriptive Product Metrics */}
+                <details className="fs-sources-box" id="fs-metrics-details">
+                  <summary style={{ cursor: 'pointer', fontSize: '12px', fontWeight: 600 }}>
+                    Resumen descriptivo de uso (sin fotos ni textos personales)
+                  </summary>
+                  <table className="fs-metrics-table">
+                    <thead>
+                      <tr>
+                        <th>Modalidad</th>
+                        <th>Inicios</th>
+                        <th>Pacto elegido</th>
+                        <th>Completado ≤7d</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Con foto</td>
+                        <td>{metricsSummary.withPhoto.starts}</td>
+                        <td>{metricsSummary.withPhoto.pactsChosen}</td>
+                        <td>{metricsSummary.withPhoto.pactsCompletedWithin7d}</td>
+                      </tr>
+                      <tr>
+                        <td>Sin foto</td>
+                        <td>{metricsSummary.withoutPhoto.starts}</td>
+                        <td>{metricsSummary.withoutPhoto.pactsChosen}</td>
+                        <td>{metricsSummary.withoutPhoto.pactsCompletedWithin7d}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </details>
+
                 {!confirmDeleteOpen ? (
                   <button
                     type="button"
                     className="fs-ghost-btn fs-ghost-btn--danger"
                     onClick={() => setConfirmDeleteOpen(true)}
                   >
-                    Privacidad: Eliminar mi retrato y datos de Yo Futuro
+                    Eliminar retrato y datos de Tu Yo de +10 Años
                   </button>
                 ) : (
                   <div className="fs-field-card" style={{ border: '1px solid #FFD2CF' }}>
                     <strong style={{ fontSize: '13.5px', color: '#B42318' }}>
-                      ¿Eliminar permanentemente tu retrato y encuentros de Yo Futuro?
+                      ¿Eliminar tu retrato y datos de Tu Yo de +10 Años?
                     </strong>
-                    <span className="fs-field-sub">
-                      Se borrarán al instante tus imágenes del almacenamiento privado y tu historial
-                      de este ritual (las notas que ya guardaste en Mi Diario se conservan).
-                    </span>
                     <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
                       <button
                         type="button"
@@ -1633,7 +2212,7 @@ export function FutureSelfModal({
                         disabled={deletingData}
                         onClick={() => void handlePurgeAllFutureSelfData()}
                       >
-                        {deletingData ? 'Eliminando...' : 'Sí, eliminar todo'}
+                        {deletingData ? 'Eliminando...' : 'Sí, eliminar'}
                       </button>
                     </div>
                   </div>
@@ -1643,17 +2222,17 @@ export function FutureSelfModal({
           )}
 
           {/* ================================================================
-              6. IMMERSIVE DIALOGUE (First-Person Conversation with 2036 Self)
+              6. DIALOGUE (Separated Labels: «Lo que registraste» vs «Un futuro posible»)
               ================================================================ */}
           {step === 'dialogue' && (
             <div className="fs-split-layout fs-split-layout--dialogue">
-              {/* Presence Portrait Panel */}
+              {/* Left Presence Column */}
               <div className="fs-dialogue-presence">
                 <div className="fs-presence-avatar-ring">
-                  {agedPreviewUrl ? (
+                  {visualMode === 'photo' && agedPreviewUrl ? (
                     <img
                       src={agedPreviewUrl}
-                      alt={`${firstName} en ${futureYear}`}
+                      alt={`${firstName} en un futuro posible`}
                     />
                   ) : (
                     <div className="fs-presence-avatar-fallback">
@@ -1662,14 +2241,8 @@ export function FutureSelfModal({
                   )}
                 </div>
                 <div className="fs-presence-meta">
-                  <strong>
-                    Vos en {futureYear} · {targetAge} años
-                  </strong>
-                  <span>
-                    {userTurnCount === 0
-                      ? 'Te está escuchando en primera persona'
-                      : `Intercambio ${userTurnCount} · Hablá o escribí con honestidad`}
-                  </span>
+                  <strong>{futureIdentityShortLabel}</strong>
+                  <span>Un futuro posible · No es una predicción</span>
                 </div>
                 {visualMode === 'photo' && agedPreviewUrl && (
                   <button
@@ -1677,41 +2250,74 @@ export function FutureSelfModal({
                     className="fs-secondary-btn"
                     style={{ minHeight: '36px', padding: '6px 12px', fontSize: '12px', width: 'auto' }}
                     onClick={() => setStep('mirror')}
-                    aria-label="Comparar espejo Hoy y 2036"
                   >
                     <Icon name="eye" size={15} />
-                    <span>Espejo Hoy ↔ {futureYear}</span>
+                    <span>Ver retrato</span>
                   </button>
                 )}
                 {syntheticBackstory && (
-                  <p className="fs-presence-backstory">{syntheticBackstory}</p>
+                  <div className="fs-presence-backstory">
+                    <span
+                      className="fs-badge fs-badge--lavender"
+                      style={{ marginBottom: '6px', display: 'inline-flex' }}
+                    >
+                      Un futuro posible
+                    </span>
+                    <div>{syntheticBackstory}</div>
+                  </div>
                 )}
               </div>
 
               {/* Conversation Column */}
               <div className="fs-dialogue-column">
-                <div className="fs-lens-strip" role="tablist" aria-label="Enfoque de la charla">
-                  {(
-                    [
-                      { id: 'encuentro', label: 'Perspectiva +10 años' },
-                      { id: 'contraste_piloto', label: 'Piloto automático vs. Sistema' },
-                      { id: 'reencuentro_mensual', label: 'Mirada sobre mi semana' },
-                    ] as const
-                  ).map(lens => (
-                    <button
-                      key={lens.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={modeFocus === lens.id}
-                      className={`fs-lens-pill ${
-                        modeFocus === lens.id ? 'fs-lens-pill--active' : ''
-                      }`}
-                      onClick={() => setModeFocus(lens.id)}
-                    >
-                      {lens.label}
-                    </button>
-                  ))}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                    flexWrap: 'wrap',
+                    marginBottom: '8px',
+                  }}
+                >
+                  <div className="fs-lens-strip" role="tablist" aria-label="Enfoque de la charla" style={{ marginBottom: 0, borderBottom: 'none', paddingBottom: 0 }}>
+                    {(
+                      [
+                        { id: 'encuentro', label: 'Perspectiva +10' },
+                        { id: 'contraste_piloto', label: 'Piloto automático vs. Sistema' },
+                        { id: 'reencuentro_mensual', label: 'Mirada sobre mi semana' },
+                      ] as const
+                    ).map(lens => (
+                      <button
+                        key={lens.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={modeFocus === lens.id}
+                        className={`fs-lens-pill ${
+                          modeFocus === lens.id ? 'fs-lens-pill--active' : ''
+                        }`}
+                        onClick={() => handleSwitchLensInDialogue(lens.id)}
+                      >
+                        {lens.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    id="btn-fs-toggle-verified-data"
+                    className="fs-voice-pill"
+                    onClick={() => setShowVerifiedPanel(prev => !prev)}
+                  >
+                    <span>
+                      {showVerifiedPanel ? 'Ocultar Lo que registraste' : 'Ver Lo que registraste'}
+                    </span>
+                  </button>
                 </div>
+
+                {/* Verified Data Panel («Lo que registraste») — auto-open in Mirada sobre mi semana */}
+                {(showVerifiedPanel || modeFocus === 'reencuentro_mensual') &&
+                  renderVerifiedDataBox()}
 
                 <div className="fs-messages-scroll">
                   {turns.map(t => (
@@ -1723,8 +2329,8 @@ export function FutureSelfModal({
                     >
                       <span className="fs-msg__sender">
                         {t.role === 'future_self'
-                          ? `${firstName} en ${futureYear} (${targetAge} años)`
-                          : `Vos hoy (${presentYear})`}
+                          ? `Un futuro posible · ${futureIdentityShortLabel}`
+                          : `Vos hoy`}
                       </span>
                       <div className="fs-msg__bubble">{t.content}</div>
                     </div>
@@ -1732,9 +2338,7 @@ export function FutureSelfModal({
 
                   {sendingTurn && (
                     <div className="fs-msg fs-msg--future">
-                      <span className="fs-msg__sender">
-                        {firstName} en {futureYear} está reflexionando...
-                      </span>
+                      <span className="fs-msg__sender">Un futuro posible · pensando...</span>
                       <div className="fs-msg__bubble">• • •</div>
                     </div>
                   )}
@@ -1770,14 +2374,14 @@ export function FutureSelfModal({
                     }`}
                     onClick={() => toggleDictationFor('chat')}
                     aria-label={
-                      dictatingField === 'chat' ? 'Detener micrófono' : 'Hablarle por voz'
+                      dictatingField === 'chat' ? 'Detener micrófono' : 'Hablar por voz'
                     }
                   >
                     <Icon name="mic" size={17} />
                   </button>
 
                   <label htmlFor="fs-dialogue-input" className="sr-only">
-                    Decile algo a tu versión de {futureYear}
+                    Escribir respuesta
                   </label>
                   <input
                     id="fs-dialogue-input"
@@ -1785,7 +2389,7 @@ export function FutureSelfModal({
                     placeholder={
                       dictatingField === 'chat'
                         ? 'Escuchándote...'
-                        : `Hablale a tu yo de ${futureYear}...`
+                        : 'Contame qué te traba o qué idea se te ocurre...'
                     }
                     value={chatInput}
                     disabled={sendingTurn || synthesizingClosure}
@@ -1806,82 +2410,118 @@ export function FutureSelfModal({
                   </button>
                 </form>
 
-                {userTurnCount >= 1 && (
-                  <div className="fs-closure-bar">
+                {/* Non-pushy closure controls: only emphasize after dilemma + obstacle are understood */}
+                <div
+                  className="fs-closure-bar"
+                  style={{ gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}
+                >
+                  {userTurnCount >= 1 && (
                     <button
                       type="button"
                       id="btn-fs-finish-closure"
                       className={
-                        readyForClosure || userTurnCount >= 3
+                        dilemmaUnderstood
                           ? 'fs-primary-btn fs-primary-btn--lime'
-                          : 'fs-ghost-btn'
+                          : 'fs-secondary-btn'
                       }
+                      style={{ width: 'auto' }}
                       disabled={synthesizingClosure || sendingTurn}
-                      onClick={() => void handleFinishAndSynthesizeClosure()}
+                      onClick={() => void handlePrepareClosureDrafts()}
                     >
                       {synthesizingClosure
-                        ? `Escribiendo tu Carta desde ${futureYear}...`
-                        : `Cerrar encuentro y recibir mi Carta de ${futureYear} + Pacto de Hoy ✨`}
+                        ? 'Preparando borradores editables...'
+                        : 'Pasar al borrador de carta y próximo paso'}
                     </button>
-                  </div>
-                )}
+                  )}
+
+                  <button
+                    type="button"
+                    id="btn-fs-finish-no-pact"
+                    className="fs-ghost-btn"
+                    onClick={() => void handleChooseRestOrCloseWithoutCommitment()}
+                  >
+                    Elegir descansar o terminar sin compromiso
+                  </button>
+                </div>
               </div>
             </div>
           )}
 
           {/* ================================================================
-              7. CLOSURE (Keepsake Letter in Mi Diario + Actionable Pact in Hoy)
+              7. CLOSURE (2 Independent Editable Drafts — Save ONLY What Is Confirmed)
               ================================================================ */}
           {step === 'closure' && closureBundle && (
             <div className="fs-split-layout">
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 {renderMirrorCard(false)}
 
-                <div className="fs-insight-banner">
-                  <strong>Claridad puente (+60 XP ganados):</strong> {closureBundle.keyInsight}
+                <div className="fs-disclaimer-banner" role="note">
+                  Borradores independientes: solo se guarda lo que confirmes abajo.
                 </div>
+
+                {renderVerifiedDataBox()}
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {/* Carta desde 2036 */}
+                {/* DRAFT 1: Short Editable Letter */}
                 <article className="fs-letter-card">
                   <div className="fs-badge-row">
                     <span className="fs-badge fs-badge--lavender">
-                      CARTA DESDE {futureYear} · {targetAge} AÑOS
+                      UN FUTURO POSIBLE · BORRADOR DE CARTA BREVE
                     </span>
                     {canSpeakTts && (
                       <button
                         type="button"
                         className="fs-voice-pill"
-                        onClick={() => speakFutureSelfSpanish(closureBundle.letterBody)}
+                        onClick={() => speakFutureSelfSpanish(letterBodyInput)}
                       >
                         <Icon name="headphones" size={14} />
-                        <span>Escuchar carta</span>
+                        <span>Escuchar</span>
                       </button>
                     )}
                   </div>
 
-                  <h2 className="fs-letter-title">{closureBundle.letterTitle}</h2>
-                  <div className="fs-letter-body">{closureBundle.letterBody}</div>
+                  <label htmlFor="fs-letter-title-input" className="fs-field-label">
+                    Título de la carta
+                  </label>
+                  <input
+                    id="fs-letter-title-input"
+                    type="text"
+                    className="fs-pact-input"
+                    value={letterTitleInput}
+                    disabled={Boolean(savedDiaryNoteId)}
+                    onChange={e => setLetterTitleInput(e.target.value)}
+                  />
+
+                  <label htmlFor="fs-letter-body-input" className="fs-field-label">
+                    Texto (podés editarlo antes de guardar)
+                  </label>
+                  <textarea
+                    id="fs-letter-body-input"
+                    rows={6}
+                    className="fs-textarea"
+                    style={{ paddingRight: '14px', fontFamily: 'var(--font-noto-serif)' }}
+                    value={letterBodyInput}
+                    disabled={Boolean(savedDiaryNoteId)}
+                    onChange={e => setLetterBodyInput(e.target.value)}
+                  />
 
                   {!savedDiaryNoteId ? (
                     <button
                       type="button"
                       id="btn-fs-save-letter-diary"
                       className="fs-primary-btn"
-                      disabled={savingLetter}
-                      onClick={() => void handleSaveLetterToDiary()}
+                      disabled={savingLetter || !letterBodyInput.trim()}
+                      onClick={() => void handleSaveLetterToFavorites()}
                     >
                       <Icon name="star-solid" size={16} color="#D1FF74" />
                       <span>
-                        {savingLetter
-                          ? 'Guardando en Mi Diario...'
-                          : 'Guardar Carta como Favorita en Mi Diario'}
+                        {savingLetter ? 'Guardando...' : 'Guardar carta en Favoritos'}
                       </span>
                     </button>
                   ) : (
-                    <div className="fs-saved-pill">
-                      <span>✓ Carta guardada en tus Favoritos de Mi Diario</span>
+                    <div className="fs-saved-pill" id="fs-letter-saved-pill">
+                      <span>✓ Carta guardada en Favoritos</span>
                       {onOpenDiaryNote && (
                         <button
                           type="button"
@@ -1897,44 +2537,86 @@ export function FutureSelfModal({
                   )}
                 </article>
 
-                {/* El Pacto de Hoy */}
-                <section className="fs-pact-card">
+                {/* DRAFT 2: Editable Pact («Tu próximo paso»: 1 Action + 1 Moment + 1 Plan B) */}
+                <section className="fs-pact-card" id="fs-next-step-card">
                   <div className="fs-badge-row">
-                    <span className="fs-badge fs-badge--lime">EL PACTO DE HOY</span>
+                    <span className="fs-badge fs-badge--lime">TU PRÓXIMO PASO · BORRADOR EDITABLE</span>
                   </div>
-                  <strong style={{ fontSize: '15px', color: '#1A1A1A' }}>
-                    Convertí la emoción en una decisión real hoy
-                  </strong>
+
                   <span className="fs-field-sub">
-                    En Stanford, el cambio duradero ocurría cuando la persona tomaba una decisión
-                    concreta inmediatamente después de verse.
+                    Una sola acción chica, un momento concreto y un plan B por si el día se complica.
+                    No cambia tu plan aprobado ni activa avisos automáticos.
                   </span>
 
                   <label htmlFor="fs-pact-title-input" className="fs-field-label">
-                    Acción concreta para hoy ({todayDateStr})
+                    Acción elegida
                   </label>
                   <input
                     id="fs-pact-title-input"
                     type="text"
                     className="fs-pact-input"
                     value={pactTitleInput}
-                    disabled={Boolean(savedTaskId)}
+                    disabled={Boolean(savedTaskId || linkedExistingLabel)}
                     onChange={e => setPactTitleInput(e.target.value)}
+                  />
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 150px', gap: '10px' }}>
+                    <div>
+                      <label htmlFor="fs-pact-moment-input" className="fs-field-label">
+                        Momento
+                      </label>
+                      <input
+                        id="fs-pact-moment-input"
+                        type="text"
+                        className="fs-pact-input"
+                        placeholder="Ej: Después de cenar"
+                        value={pactMomentInput}
+                        disabled={Boolean(savedTaskId || linkedExistingLabel)}
+                        onChange={e => setPactMomentInput(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="fs-pact-date-input" className="fs-field-label">
+                        Fecha
+                      </label>
+                      <input
+                        id="fs-pact-date-input"
+                        type="date"
+                        className="fs-pact-input"
+                        value={pactDueDate}
+                        disabled={Boolean(savedTaskId || linkedExistingLabel)}
+                        onChange={e => setPactDueDate(e.target.value || todayDateStr)}
+                      />
+                    </div>
+                  </div>
+
+                  <label htmlFor="fs-pact-planb-input" className="fs-field-label">
+                    Plan B
+                  </label>
+                  <input
+                    id="fs-pact-planb-input"
+                    type="text"
+                    className="fs-pact-input"
+                    placeholder="Ej: Si mañana dormí mal, corro la salida a otro día"
+                    value={pactPlanBInput}
+                    disabled={Boolean(savedTaskId || linkedExistingLabel)}
+                    onChange={e => setPactPlanBInput(e.target.value)}
                   />
 
                   {activeObjectives.length > 0 && (
                     <>
                       <label htmlFor="fs-pact-obj-select" className="fs-field-label">
-                        Vincular a uno de tus objetivos activos (opcional)
+                        Objetivo relacionado (opcional)
                       </label>
                       <select
                         id="fs-pact-obj-select"
                         className="fs-pact-select"
                         value={pactObjectiveId}
-                        disabled={Boolean(savedTaskId)}
+                        disabled={Boolean(savedTaskId || linkedExistingLabel)}
                         onChange={e => setPactObjectiveId(e.target.value)}
                       >
-                        <option value="">Acción personal libre</option>
+                        <option value="">Sin vincular a un objetivo</option>
                         {activeObjectives.map(obj => (
                           <option key={obj.id} value={obj.id}>
                             {resolveObjectiveDisplayTitle(obj)} ({getAreaLabel(obj.area, customCategories)})
@@ -1944,44 +2626,109 @@ export function FutureSelfModal({
                     </>
                   )}
 
-                  {!savedTaskId ? (
+                  {/* Duplicate / Existing Action Offer to Link Instead of Duplicating */}
+                  {!savedTaskId &&
+                    !linkedExistingLabel &&
+                    existingActionMatches.length > 0 && (
+                      <div className="fs-existing-match-box" id="fs-existing-action-match">
+                        <strong style={{ fontSize: '12.5px', color: '#3F1D85' }}>
+                          Ya tenés una acción parecida registrada: «{existingActionMatches[0].title}»
+                        </strong>
+                        <span className="fs-field-sub">
+                          {existingActionMatches[0].subtitle}. Podés vincular tu momento y plan B a
+                          esa acción existente para no duplicarla.
+                        </span>
+                        <button
+                          type="button"
+                          id="btn-fs-link-existing-action"
+                          className="fs-secondary-btn"
+                          style={{ minHeight: '38px', fontSize: '12.5px' }}
+                          disabled={savingPact}
+                          onClick={() => void handleLinkToExistingAction(existingActionMatches[0])}
+                        >
+                          Vincular a «{existingActionMatches[0].title}» sin duplicar
+                        </button>
+                      </div>
+                    )}
+
+                  {!savedTaskId && !linkedExistingLabel ? (
                     <button
                       type="button"
                       id="btn-fs-commit-pact"
                       className="fs-primary-btn fs-primary-btn--lime"
                       disabled={savingPact || !pactTitleInput.trim()}
-                      onClick={() => void handleCommitPactInHoy()}
+                      onClick={() => void handleConfirmPactAction()}
                     >
                       <Icon name="check-circle" size={18} />
                       <span>
-                        {savingPact ? 'Agendando en Hoy...' : 'Sellar Pacto y sumar a mi agenda de Hoy'}
+                        {savingPact
+                          ? 'Guardando...'
+                          : pactDueDate === todayDateStr
+                            ? 'Agregar acción a Hoy'
+                            : `Agregar acción al ${formatShortDayMonth(pactDueDate)}`}
                       </span>
                     </button>
                   ) : (
-                    <div className="fs-saved-pill">
-                      <span>✓ Pacto sumado a tu agenda de Hoy</span>
-                      {onNavigateInicio && (
+                    <div className="fs-saved-pill" id="fs-pact-saved-pill">
+                      <span>
+                        ✓{' '}
+                        {linkedExistingLabel
+                          ? `Vinculado a «${linkedExistingLabel}»`
+                          : pactDueDate === todayDateStr
+                            ? 'Acción agregada a Hoy'
+                            : `Acción agregada al ${formatShortDayMonth(pactDueDate)}`}
+                      </span>
+                      {onNavigateToDate && (
                         <button
                           type="button"
                           onClick={() => {
                             requestCloseModal();
-                            onNavigateInicio();
+                            onNavigateToDate(pactDueDate || todayDateStr);
                           }}
                         >
-                          Ver en Hoy
+                          Ir a {pactDueDate === todayDateStr ? 'Hoy' : formatShortDayMonth(pactDueDate)}
                         </button>
                       )}
                     </div>
                   )}
                 </section>
 
-                <button
-                  type="button"
-                  className="fs-secondary-btn"
-                  onClick={() => setStep('hub')}
-                >
-                  Ir al resumen de Tu Yo +10
-                </button>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', justifyContent: 'space-between' }}>
+                  <button
+                    type="button"
+                    className="fs-secondary-btn"
+                    style={{ flex: 1 }}
+                    onClick={() => setStep('dialogue')}
+                  >
+                    Volver al chat
+                  </button>
+
+                  {!savedDiaryNoteId && !savedTaskId && !linkedExistingLabel && !choseRestOrNoPact ? (
+                    <button
+                      type="button"
+                      id="btn-fs-cancel-drafts"
+                      className="fs-secondary-btn"
+                      style={{ flex: 1 }}
+                      onClick={() => void handleCancelClosureWithoutSaving()}
+                    >
+                      Cancelar y salir sin guardar
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      id="btn-fs-done-close"
+                      className="fs-primary-btn"
+                      style={{ flex: 1 }}
+                      onClick={async () => {
+                        await saveFutureSelfInProgressDraft(userId, null);
+                        setProfile(prev => (prev ? { ...prev, in_progress_draft: null } : null));
+                        requestCloseModal();
+                      }}
+                    >
+                      Finalizar encuentro
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           )}

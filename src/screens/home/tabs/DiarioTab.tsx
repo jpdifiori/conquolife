@@ -20,7 +20,6 @@ interface DiarioTabProps {
   onClearInitialNoteId?: () => void;
   onDiscussNoteWithConqui?: (prompt: string) => void;
   onOpenFutureSelf?: () => void;
-  futureSelfBadge?: string;
   onOpenCreateCategory?: () => void;
   onSelectDate?: (dateStr: string) => void;
   onCreateNote: (params: {
@@ -135,7 +134,6 @@ export function DiarioTab({
   onClearInitialNoteId,
   onDiscussNoteWithConqui,
   onOpenFutureSelf,
-  futureSelfBadge,
   onOpenCreateCategory,
   onSelectDate,
   onCreateNote,
@@ -437,14 +435,11 @@ export function DiarioTab({
             <Icon name="sparkle-star" size={18} color="#D1FF74" />
           </span>
           <span className="conqui-future-self-card__body">
-            <span className="conqui-future-self-card__eyebrow">
-              Ritual Stanford · {futureSelfBadge || '1 encuentro incluido'}
-            </span>
             <span className="conqui-future-self-card__title">
-              Tu Yo de +10 Años · Espejo y Carta
+              Tu Yo de +10 Años
             </span>
             <span className="conqui-future-self-card__sub">
-              Conversá con tu futuro y guardá su carta en tus Favoritos
+              Inspirado en investigaciones sobre la conexión con el yo futuro
             </span>
           </span>
           <Icon name="arrow-right" size={18} />

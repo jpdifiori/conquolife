@@ -38,7 +38,6 @@ interface ConquiTabProps {
   initialSupportMode?: boolean;
   onStartAreaObjective?: (area: AreaSlug, initialStatement?: string) => void;
   onOpenFutureSelf?: () => void;
-  futureSelfBadge?: string;
   onClose: () => void;
 }
 
@@ -70,7 +69,6 @@ export function ConquiTab({
   initialSupportMode = false,
   onStartAreaObjective,
   onOpenFutureSelf,
-  futureSelfBadge,
   onClose,
 }: ConquiTabProps) {
   const { backdropRef, requestClose } = useSheetExit(onClose);
@@ -492,14 +490,11 @@ export function ConquiTab({
                     <Icon name="sparkle-star" size={18} color="#D1FF74" />
                   </span>
                   <span className="conqui-future-self-card__body">
-                    <span className="conqui-future-self-card__eyebrow">
-                      Ritual Stanford · {futureSelfBadge || '1 encuentro incluido'}
-                    </span>
                     <span className="conqui-future-self-card__title">
-                      Hablá con tu Yo de +10 Años
+                      Tu Yo de +10 Años
                     </span>
                     <span className="conqui-future-self-card__sub">
-                      Espejo temporal, diálogo con memoria real y Carta a Hoy
+                      Inspirado en investigaciones sobre la conexión con el yo futuro
                     </span>
                   </span>
                   <Icon name="arrow-right" size={18} />
@@ -634,7 +629,7 @@ export function ConquiTab({
                   className="obj-inline-chip"
                   onClick={onOpenFutureSelf}
                 >
-                  ⏳ Tu Yo +10 años
+                  ⏳ Tu Yo de +10 Años
                 </button>
               )}
               <button
