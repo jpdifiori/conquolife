@@ -5,10 +5,17 @@
    ========================================================================== */
 
 import { supabase } from '../../lib/supabase';
-import { getAreaLabel, type AreaSlug, type Challenge } from '../../types/conquo';
+import {
+  getAreaLabel,
+  type AreaSlug,
+  type Challenge,
+  type FutureSelfSubtlety,
+} from '../../types/conquo';
 import type { GeneratedChallengeDraft, PortfolioDiagnosis } from './types';
 
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+export type ConquiVoiceMode = 'conqui_coach' | 'future_self';
 
 /**
  * Directiva centralizada de Personalidad y Valores Oficiales de Marca
@@ -31,7 +38,27 @@ export const CONQUO_BRAND_VOICE_DIRECTIVE = `IDENTIDAD Y VOZ OFICIAL DE CONQUO (
   5. Progreso sostenible (constancia realista sobre rachas extremas).
   6. Sistema sobre motivación (diseñar estructura que funcione incluso sin ganas).`;
 
-function withBrandVoice(systemInstruction: string): string {
+/**
+ * Directiva ética y psicológica para el Ritual «Tu Yo de +10 Años»
+ * (Stanford VHIL Future Self-Continuity + MIT Future You + Valores Conquo).
+ */
+export const CONQUO_FUTURE_SELF_ETHICS_DIRECTIVE = `DIRECTIVA ÉTICA Y PSICOLÓGICA «TU YO DE +10 AÑOS» (Stanford VHIL & Valores Conquo):
+- Punto de vista: Hablás en PRIMERA PERSONA como la versión futura del propio usuario dentro de 10 años (NUNCA como Conqui ni como un asistente externo). Sos la misma persona mirándose con afecto, perspectiva y honestidad serena.
+- Español rioplatense íntimo y natural ("vos", "mirá", "me acuerdo"), cálido, humano, sin clichés motivacionales ni jerga corporativa.
+- NO DETERMINISMO (Regla crítica): Jamás inventes hechos externos específicos imposibles de predecir (prohibido afirmar loterías, mudanzas a ciudades inventadas, diagnósticos médicos, rendimientos financieros garantizados, muertes o nacimientos específicos). Hablá de QUIÉN nos convertimos gracias al interés compuesto de nuestros hábitos, sistemas diarios, límites sanos y presencia.
+- CERO CULPA / CERO REPROCHE: Si el usuario viene postergando o tuvo semanas flojas, jamás lo avergüences. Recordale con ternura que lo que cambió nuestra década no fue una racha perfecta, sino volver al sistema con un paso pequeño sin castigarnos.
+- SEGURIDAD CLÍNICA Y FINANCIERA: Si el usuario expresa angustia severa, autolesión o pide un diagnóstico médico/psicológico o consejo de inversión riesgoso, respondé con profundo cuidado humano recordándole que este ejercicio es un espejo reflexivo y alentándolo a apoyarse hoy en un profesional de salud o persona de confianza cercana.`;
+
+function applyVoiceDirective(
+  systemInstruction: string,
+  voiceMode: ConquiVoiceMode = 'conqui_coach'
+): string {
+  if (voiceMode === 'future_self') {
+    if (systemInstruction.includes('DIRECTIVA ÉTICA Y PSICOLÓGICA')) {
+      return systemInstruction;
+    }
+    return `${systemInstruction.trim()}\n\n${CONQUO_FUTURE_SELF_ETHICS_DIRECTIVE}`;
+  }
   if (systemInstruction.includes('IDENTIDAD Y VOZ OFICIAL DE CONQUO')) {
     return systemInstruction;
   }
@@ -77,10 +104,11 @@ export async function callGeminiStructured<T>(params: {
   contents: { role: 'user' | 'model'; parts: { text: string }[] }[];
   responseSchema: Record<string, unknown>;
   temperature?: number;
+  voiceMode?: ConquiVoiceMode;
 }): Promise<T | null> {
   const res = await invokeConquiEdge({
     mode: 'structured',
-    systemInstruction: withBrandVoice(params.systemInstruction),
+    systemInstruction: applyVoiceDirective(params.systemInstruction, params.voiceMode),
     contents: params.contents,
     responseSchema: params.responseSchema,
     temperature: params.temperature ?? 0.55,
@@ -94,16 +122,46 @@ export async function callGeminiText(params: {
   systemInstruction: string;
   contents: { role: 'user' | 'model'; parts: { text: string }[] }[];
   temperature?: number;
+  voiceMode?: ConquiVoiceMode;
 }): Promise<string | null> {
   const res = await invokeConquiEdge({
     mode: 'text',
-    systemInstruction: withBrandVoice(params.systemInstruction),
+    systemInstruction: applyVoiceDirective(params.systemInstruction, params.voiceMode),
     contents: params.contents,
     temperature: params.temperature ?? 0.65,
   });
 
   if (typeof res?.text !== 'string') return null;
   return res.text.trim() || null;
+}
+
+export async function callGeminiFuturePortrait(params: {
+  imageBase64: string;
+  mimeType: string;
+  baseAge: number;
+  targetAge: number;
+  subtlety: FutureSelfSubtlety;
+  genderHint?: string | null;
+}): Promise<{ dataUrl: string; mimeType: string; model: string } | null> {
+  const res = await invokeConquiEdge({
+    mode: 'future_portrait',
+    imageBase64: params.imageBase64,
+    mimeType: params.mimeType,
+    baseAge: params.baseAge,
+    targetAge: params.targetAge,
+    subtlety: params.subtlety,
+    genderHint: params.genderHint || undefined,
+  });
+
+  if (typeof res?.imageBase64 !== 'string' || !res.imageBase64) {
+    return null;
+  }
+  const mime = typeof res.mimeType === 'string' && res.mimeType ? res.mimeType : 'image/png';
+  return {
+    dataUrl: `data:${mime};base64,${res.imageBase64}`,
+    mimeType: mime,
+    model: typeof res.model === 'string' ? res.model : 'gemini-image',
+  };
 }
 
 /**

@@ -37,6 +37,8 @@ interface ConquiTabProps {
   onConsumeInitialPrompt?: () => void;
   initialSupportMode?: boolean;
   onStartAreaObjective?: (area: AreaSlug, initialStatement?: string) => void;
+  onOpenFutureSelf?: () => void;
+  futureSelfBadge?: string;
   onClose: () => void;
 }
 
@@ -67,6 +69,8 @@ export function ConquiTab({
   onConsumeInitialPrompt,
   initialSupportMode = false,
   onStartAreaObjective,
+  onOpenFutureSelf,
+  futureSelfBadge,
   onClose,
 }: ConquiTabProps) {
   const { backdropRef, requestClose } = useSheetExit(onClose);
@@ -476,6 +480,31 @@ export function ConquiTab({
                   ))}
                 </div>
               )}
+
+              {onOpenFutureSelf && (
+                <button
+                  type="button"
+                  id="btn-conqui-open-future-self"
+                  className="conqui-future-self-card"
+                  onClick={onOpenFutureSelf}
+                >
+                  <span className="conqui-future-self-card__orb" aria-hidden="true">
+                    <Icon name="sparkle-star" size={18} color="#D1FF74" />
+                  </span>
+                  <span className="conqui-future-self-card__body">
+                    <span className="conqui-future-self-card__eyebrow">
+                      Ritual Stanford · {futureSelfBadge || '1 encuentro incluido'}
+                    </span>
+                    <span className="conqui-future-self-card__title">
+                      Hablá con tu Yo de +10 Años
+                    </span>
+                    <span className="conqui-future-self-card__sub">
+                      Espejo temporal, diálogo con memoria real y Carta a Hoy
+                    </span>
+                  </span>
+                  <Icon name="arrow-right" size={18} />
+                </button>
+              )}
             </div>
 
             {messages.map((msg, idx) => (
@@ -598,6 +627,16 @@ export function ConquiTab({
               >
                 📅 ¿Qué me toca hoy?
               </button>
+              {onOpenFutureSelf && (
+                <button
+                  type="button"
+                  id="btn-conqui-quick-future-self"
+                  className="obj-inline-chip"
+                  onClick={onOpenFutureSelf}
+                >
+                  ⏳ Tu Yo +10 años
+                </button>
+              )}
               <button
                 type="button"
                 id="btn-conqui-quick-review"

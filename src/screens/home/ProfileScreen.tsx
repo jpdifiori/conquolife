@@ -65,6 +65,7 @@ interface ProfileScreenProps {
   preferences?: UserPreferences;
   challenges?: Challenge[];
   gamification?: UserGamification;
+  initialSheet?: ProfileSheetId;
   onClose: () => void;
   onUpdateAvatar?: (url: string) => void;
   onUserUpdated?: (user: ConquoUser) => void;
@@ -256,6 +257,7 @@ export function ProfileScreen({
   preferences,
   challenges = [],
   gamification,
+  initialSheet = null,
   onClose,
   onUpdateAvatar,
   onUserUpdated,
@@ -275,7 +277,10 @@ export function ProfileScreen({
   const subsheetRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [activeSheet, setActiveSheet] = useState<ProfileSheetId>(null);
+  const [activeSheet, setActiveSheet] = useState<ProfileSheetId>(initialSheet);
+  useEffect(() => {
+    if (initialSheet) setActiveSheet(initialSheet);
+  }, [initialSheet]);
   const [saving, setSaving] = useState<boolean>(false);
   const [feedbackModal, setFeedbackModal] = useState<ProfileFeedbackModal | null>(null);
 

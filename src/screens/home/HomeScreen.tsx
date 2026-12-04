@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { Suspense, lazy, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { TopBar } from '../../components/TopBar';
 import { WeekCalendar } from '../../components/WeekCalendar';
 import { BottomNav, type TabId } from '../../components/BottomNav';
@@ -36,6 +36,7 @@ import {
   deleteTaskById,
   deleteUserCategoryInDb,
   fetchDashboardBundle,
+  fetchFutureSelfBundle,
   registerOrUpdateSessionExecution,
   rescheduleActivityOccurrence,
   setActivityOccurrenceSkippedOrClear,
@@ -54,6 +55,7 @@ import {
   getDiaryNoteDateStr,
   getLocalDateStr,
   getWeekRangeForDate,
+  resolveFutureSelfAccessState,
   resolveLevelFromXp,
   resolveUserTimeZone,
   type ActivityLog,
@@ -65,6 +67,7 @@ import {
   type ConquoUser,
   type CreatorLaunchConfig,
   type DiaryNote,
+  type FutureSelfProfile,
   type LevelDefinition,
   type Objective,
   type ObjectiveDraftSession,
@@ -76,7 +79,12 @@ import {
   type UserGamification,
   type UserPreferences,
 } from '../../types/conquo';
+import '../../components/FutureSelfModal.css';
 import './home.css';
+
+const FutureSelfModal = lazy(() =>
+  import('../../components/FutureSelfModal').then(m => ({ default: m.FutureSelfModal }))
+);
 
 interface HomeScreenProps {
   user?: ConquoUser | null;
@@ -166,6 +174,9 @@ export function HomeScreen({
     };
   }, [userTimeZone]);
   const [showProfile, setShowProfile] = useState<boolean>(getInitialProfileOpen);
+  const [profileInitialSheet, setProfileInitialSheet] = useState<'subscription' | null>(null);
+  const [showFutureSelfModal, setShowFutureSelfModal] = useState<boolean>(false);
+  const [futureSelfProfile, setFutureSelfProfile] = useState<FutureSelfProfile | null>(null);
   const [desktopConquiOpen, setDesktopConquiOpen] = useState<boolean>(() => Boolean(isWideDesktop));
 
   // Unified Objective & Task Creator launchers + Direct Session Execution Sheet
@@ -245,18 +256,21 @@ export function HomeScreen({
 
     let mounted = true;
     setLoadingData(true);
-    fetchDashboardBundle(userId).then(bundle => {
-      if (!mounted) return;
-      setObjectives(bundle.objectives);
-      setChallenges(bundle.challenges);
-      setActivityLogs(bundle.activityLogs);
-      setTasks(bundle.tasks);
-      setDiaryNotes(bundle.diaryNotes);
-      setUserCategories(bundle.userCategories);
-      setGamification(bundle.gamification);
-      setOnboardingDraft(bundle.onboardingDraft);
-      setLoadingData(false);
-    });
+    Promise.all([fetchDashboardBundle(userId), fetchFutureSelfBundle(userId)]).then(
+      ([bundle, fsBundle]) => {
+        if (!mounted) return;
+        setObjectives(bundle.objectives);
+        setChallenges(bundle.challenges);
+        setActivityLogs(bundle.activityLogs);
+        setTasks(bundle.tasks);
+        setDiaryNotes(bundle.diaryNotes);
+        setUserCategories(bundle.userCategories);
+        setGamification(bundle.gamification);
+        setOnboardingDraft(bundle.onboardingDraft);
+        setFutureSelfProfile(fsBundle.profile);
+        setLoadingData(false);
+      }
+    );
 
     return () => {
       mounted = false;
@@ -1469,6 +1483,65 @@ export function HomeScreen({
     [challenges]
   );
 
+  const futureSelfBadge = useMemo(
+    () => resolveFutureSelfAccessState(user?.subscription_plan, futureSelfProfile).statusBadge,
+    [user?.subscription_plan, futureSelfProfile]
+  );
+
+  const handleSaveFutureSelfDiaryLetter = useCallback(
+    async (params: {
+      title: string;
+      content: string;
+      category: AreaLabel | null;
+      answers: Record<string, string>;
+    }): Promise<DiaryNote | null> => {
+      if (!userId) return null;
+      const { note, gamification: updatedGam } = await createDiaryNoteInDb(userId, {
+        note_type: 'guided',
+        category: params.category,
+        title: params.title,
+        content: params.content,
+        answers: params.answers,
+        intensity: 'alta',
+        note_date: todayDateStr,
+      });
+      if (!note) return null;
+      await updateDiaryNoteFields(note.id, { is_favorite: true });
+      const favNote: DiaryNote = { ...note, is_favorite: true };
+      setDiaryNotes(prev => [favNote, ...prev]);
+      if (updatedGam) applyGamificationUpdate(updatedGam);
+      pushToast('Carta de tu Yo +10 guardada en Favoritos.');
+      return favNote;
+    },
+    [userId, todayDateStr, applyGamificationUpdate, pushToast]
+  );
+
+  const handleCreateFutureSelfPactTask = useCallback(
+    async (params: {
+      title: string;
+      area: AreaSlug | null;
+      objectiveId: string | null;
+      challengeId: string | null;
+      dueDate: string;
+    }): Promise<ConquoTask | null> => {
+      if (!userId) return null;
+      const created = await createTaskInDb(userId, {
+        title: params.title,
+        area: params.area,
+        objective_id: params.objectiveId,
+        challenge_id: params.challengeId,
+        due_date: params.dueDate,
+        priority: 'high',
+      });
+      if (created) {
+        setTasks(prev => [created, ...prev]);
+        pushToast('Pacto de Hoy agendado.');
+      }
+      return created;
+    },
+    [userId, pushToast]
+  );
+
   const tabScrollContent = (
     <div className="home-content" id="home-scroll-container">
       {loadingData ? (
@@ -1653,6 +1726,8 @@ export function HomeScreen({
                   switchTab('conqui');
                 }
               }}
+              onOpenFutureSelf={userId ? () => setShowFutureSelfModal(true) : undefined}
+              futureSelfBadge={futureSelfBadge}
               onOpenCreateCategory={handleOpenCreateCategory}
               onSelectDate={setSelectedDate}
               onCreateNote={handleCreateDiaryNote}
@@ -1677,7 +1752,11 @@ export function HomeScreen({
       preferences={preferences}
       challenges={challenges}
       gamification={gamification}
-      onClose={() => setShowProfile(false)}
+      initialSheet={profileInitialSheet}
+      onClose={() => {
+        setShowProfile(false);
+        setProfileInitialSheet(null);
+      }}
       onUpdateAvatar={onUpdateAvatar}
       onUserUpdated={onUserUpdated}
       onExportCalendar={handleExportCalendar}
@@ -1812,6 +1891,47 @@ export function HomeScreen({
 
       {/* Accessible Top-Layer Toast Stack (popover="manual") */}
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
+
+      {/* Stanford VHIL Immersive Ritual: «Tu Yo de +10 Años» */}
+      {showFutureSelfModal && userId && (
+        <Suspense fallback={null}>
+          <FutureSelfModal
+            user={user}
+            userId={userId}
+            authId={authId}
+            firstName={firstName}
+            avatarUrl={avatarUrl}
+            todayDateStr={todayDateStr}
+            objectives={objectives}
+            challenges={challenges}
+            activityLogs={activityLogs}
+            tasks={tasks}
+            diaryNotes={diaryNotes}
+            customCategories={userCategories}
+            gamification={gamification}
+            onSaveDiaryLetter={handleSaveFutureSelfDiaryLetter}
+            onCreatePactTask={handleCreateFutureSelfPactTask}
+            onGamificationUpdated={applyGamificationUpdate}
+            onOpenDiaryNote={noteId => {
+              setShowFutureSelfModal(false);
+              setDiaryTargetNoteId(noteId);
+              switchTab('diario');
+            }}
+            onNavigateInicio={() => {
+              setShowFutureSelfModal(false);
+              setSelectedDate(todayDateStr);
+              switchTab('inicio');
+            }}
+            onOpenSubscriptionUpgrade={() => {
+              setShowFutureSelfModal(false);
+              setProfileInitialSheet('subscription');
+              setShowProfile(true);
+            }}
+            onProfileChanged={setFutureSelfProfile}
+            onClose={() => setShowFutureSelfModal(false)}
+          />
+        </Suspense>
+      )}
     </>
   );
 
@@ -1900,6 +2020,8 @@ export function HomeScreen({
                 setShowProfile(false);
                 setCreatorLaunch({ area: slug, initialStatement });
               }}
+              onOpenFutureSelf={() => setShowFutureSelfModal(true)}
+              futureSelfBadge={futureSelfBadge}
               onClose={() => setDesktopConquiOpen(false)}
             />
           </aside>
@@ -1954,6 +2076,11 @@ export function HomeScreen({
             setActiveTab('inicio');
             setCreatorLaunch({ area: slug, initialStatement });
           }}
+          onOpenFutureSelf={() => {
+            setActiveTab('inicio');
+            setShowFutureSelfModal(true);
+          }}
+          futureSelfBadge={futureSelfBadge}
           onClose={() => setActiveTab('inicio')}
         />
       )}

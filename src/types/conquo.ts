@@ -130,6 +130,7 @@ export const SUBSCRIPTION_PLANS: Record<
 export const SUBSCRIPTION_BENEFITS: readonly string[] = [
   'Objetivos, desafíos y tareas puntuales ilimitadas',
   'Acompañamiento personalizado 24/7 con Conqui IA',
+  'Ritual «Tu Yo de +10 Años» y reencuentros mensuales',
   'Diario emocional guiado y Notas Flash por voz',
   'Categorías personalizadas (+), niveles y calendario .ics',
 ];
@@ -977,4 +978,124 @@ export function computeChallengeWeeklyStats(params: {
   const earnedXp = habitCompleted * 50 + taskCompleted * 25;
 
   return { completedUnits, targetUnits, pct, earnedXp };
+}
+
+/* ==========================================================================
+   RITUAL «TU YO DE +10 AÑOS» (Stanford VHIL + MIT Future You)
+   Centralized Domain Types & Subscription Access Rules
+   ========================================================================== */
+
+export type FutureSelfSubtlety = 'sutil' | 'natural' | 'sabio';
+export type FutureSelfVisualMode = 'photo' | 'editorial_silhouette';
+export type FutureSelfFocusMode = 'encuentro' | 'reencuentro_mensual' | 'contraste_piloto';
+
+export interface FutureSelfTurn {
+  id: string;
+  role: 'user' | 'future_self';
+  content: string;
+  created_at: string;
+}
+
+export interface FutureSelfPactDraft {
+  title: string;
+  area: AreaSlug | null;
+  objectiveId: string | null;
+  challengeId: string | null;
+  dueDate: string;
+}
+
+export interface FutureSelfClosureBundle {
+  letterTitle: string;
+  letterBody: string;
+  keyInsight: string;
+  pactSuggestion: FutureSelfPactDraft;
+}
+
+export interface FutureSelfProfile {
+  id: string;
+  user_id: string;
+  base_age: number;
+  horizon_years: number;
+  visual_mode: FutureSelfVisualMode;
+  subtlety: FutureSelfSubtlety;
+  source_photo_path: string | null;
+  aged_photo_path: string | null;
+  source_photo_data_url?: string | null;
+  aged_photo_data_url?: string | null;
+  non_negotiable_value: string;
+  biggest_drift_fear: string;
+  synthetic_backstory: string;
+  portraits_generated_count: number;
+  encounters_completed_count: number;
+  last_encounter_at: string | null;
+  consent_accepted_at: string | null;
+  updated_at: string;
+}
+
+export interface FutureSelfSessionRecord {
+  id: string;
+  user_id: string;
+  session_number: number;
+  horizon_years: number;
+  mode_focus: FutureSelfFocusMode;
+  turns: FutureSelfTurn[];
+  key_insight: string | null;
+  letter_title: string | null;
+  letter_body: string | null;
+  pact_title: string | null;
+  saved_diary_note_id: string | null;
+  created_task_id: string | null;
+  created_at: string;
+}
+
+export interface FutureSelfAccessState {
+  isPro: boolean;
+  canStartNewEncounter: boolean;
+  canGeneratePortrait: boolean;
+  remainingPortraits: number;
+  daysSinceLastEncounter: number | null;
+  statusBadge: string;
+}
+
+/**
+ * Centralized Free vs. Conquo Pro access rule for «Tu Yo de +10 Años»:
+ * - Free plan: 1 full encounter included (with up to 2 portrait generations so user can adjust subtlety once).
+ * - Conquo Pro (monthly/annual): Monthly re-encounters, autopilot contrast mode & up to 8 portraits.
+ */
+export function resolveFutureSelfAccessState(
+  subscriptionPlan?: SubscriptionPlanId | null,
+  profile?: FutureSelfProfile | null
+): FutureSelfAccessState {
+  const isPro = subscriptionPlan === 'monthly' || subscriptionPlan === 'annual';
+  const encounters = profile?.encounters_completed_count ?? 0;
+  const portraitsUsed = profile?.portraits_generated_count ?? 0;
+  const maxPortraits = isPro ? 24 : 6;
+  const remainingPortraits = Math.max(0, maxPortraits - portraitsUsed);
+
+  let daysSinceLastEncounter: number | null = null;
+  if (profile?.last_encounter_at) {
+    const lastMs = new Date(profile.last_encounter_at).getTime();
+    if (!Number.isNaN(lastMs)) {
+      daysSinceLastEncounter = Math.max(0, Math.floor((Date.now() - lastMs) / 86_400_000));
+    }
+  }
+
+  const canStartNewEncounter = isPro || encounters < 1;
+  const canGeneratePortrait = remainingPortraits > 0;
+
+  let statusBadge = '1 encuentro incluido';
+  if (encounters > 0) {
+    statusBadge = isPro ? `Conquo Pro · ${encounters} encuentro${encounters === 1 ? '' : 's'}` : 'Tu espejo +10 listo';
+  } else if (isPro) {
+    statusBadge = 'Incluido en Pro';
+  }
+
+  return {
+    isPro,
+    canStartNewEncounter,
+    canGeneratePortrait,
+    remainingPortraits,
+    daysSinceLastEncounter,
+    statusBadge,
+  };
 }
