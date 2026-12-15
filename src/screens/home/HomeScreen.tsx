@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { TopBar } from '../../components/TopBar';
 import { WeekCalendar } from '../../components/WeekCalendar';
 import { BottomNav, type TabId } from '../../components/BottomNav';
@@ -8,14 +8,9 @@ import { ObjectiveCreatorSheet } from '../../components/ObjectiveCreatorSheet';
 import { TaskCreatorSheet } from '../../components/TaskCreatorSheet';
 import { CreateCategorySheet } from '../../components/CreateCategorySheet';
 import { PausePeriodSheet } from '../../components/ConquoEntityActions';
-import {
-  ActionExecutionSheet,
-  type ExecutionSheetInitialTab,
-} from '../../components/ActionExecutionSheet';
 import { Modal } from '../../components/Modal';
 import { ToastRegion, type ConquoToastItem } from '../../components/ToastRegion';
 import { downloadChallengesIcs } from '../../lib/calendar-ics';
-import { buildDayAgenda, type AgendaSessionItem } from '../../lib/execution-engine';
 import { ProfileScreen } from './ProfileScreen';
 import { InicioTab } from './tabs/InicioTab';
 import { DesafiosTab, type DesafiosViewMode } from './tabs/DesafiosTab';
@@ -36,10 +31,7 @@ import {
   deleteTaskById,
   deleteUserCategoryInDb,
   fetchDashboardBundle,
-  recordFutureSelfPactResolutionByTask,
-  registerOrUpdateSessionExecution,
-  rescheduleActivityOccurrence,
-  setActivityOccurrenceSkippedOrClear,
+  saveActivityReviewNote,
   toggleActivityLogForDate,
   toggleTaskCompletedInDb,
   toggleWeeklyResourceCompleted,
@@ -51,14 +43,10 @@ import {
   updateTaskFields,
 } from '../../services/conquo-data';
 import {
-  formatFutureSelfPactDescription,
-  formatShortDayMonth,
   getDiaryNoteDateStr,
   getLocalDateStr,
   getWeekRangeForDate,
-  parseFutureSelfPactMeta,
   resolveLevelFromXp,
-  resolveUserTimeZone,
   type ActivityLog,
   type AreaLabel,
   type AreaSlug,
@@ -79,12 +67,7 @@ import {
   type UserGamification,
   type UserPreferences,
 } from '../../types/conquo';
-import '../../components/FutureSelfModal.css';
 import './home.css';
-
-const FutureSelfModal = lazy(() =>
-  import('../../components/FutureSelfModal').then(m => ({ default: m.FutureSelfModal }))
-);
 
 interface HomeScreenProps {
   user?: ConquoUser | null;
@@ -136,22 +119,15 @@ export function HomeScreen({
   onUserUpdated,
   onLogout,
 }: HomeScreenProps) {
-  const userTimeZone = useMemo(() => resolveUserTimeZone(preferences), [preferences]);
-  const [todayDateStr, setTodayDateStr] = useState<string>(() =>
-    getLocalDateStr(new Date(), userTimeZone)
-  );
   const [activeTab, setActiveTab] = useState<TabId>(getInitialTab);
   const [tabDir, setTabDir] = useState<'forward' | 'backward'>('forward');
-  const [selectedDate, setSelectedDate] = useState<string>(() =>
-    getLocalDateStr(new Date(), userTimeZone)
-  );
-  const lastTodayRef = useRef<string>(getLocalDateStr(new Date(), userTimeZone));
+  const [selectedDate, setSelectedDate] = useState<string>(getLocalDateStr);
+  const lastTodayRef = useRef<string>(getLocalDateStr());
 
-  // Automatically advance `selectedDate` across midnight in the user's timezone or when waking the app/PWA
+  // Automatically advance `selectedDate` across midnight or when waking the app/PWA the next day
   useEffect(() => {
     const syncTodayRollover = () => {
-      const nextToday = getLocalDateStr(new Date(), userTimeZone);
-      setTodayDateStr(nextToday);
+      const nextToday = getLocalDateStr();
       if (nextToday !== lastTodayRef.current) {
         const previousToday = lastTodayRef.current;
         lastTodayRef.current = nextToday;
@@ -159,7 +135,6 @@ export function HomeScreen({
       }
     };
 
-    syncTodayRollover();
     const onVisibility = () => {
       if (document.visibilityState === 'visible') syncTodayRollover();
     };
@@ -172,21 +147,15 @@ export function HomeScreen({
       document.removeEventListener('visibilitychange', onVisibility);
       window.clearInterval(intervalId);
     };
-  }, [userTimeZone]);
+  }, []);
   const [showProfile, setShowProfile] = useState<boolean>(getInitialProfileOpen);
-  const [profileInitialSheet, setProfileInitialSheet] = useState<'subscription' | null>(null);
-  const [showFutureSelfModal, setShowFutureSelfModal] = useState<boolean>(false);
   const [desktopConquiOpen, setDesktopConquiOpen] = useState<boolean>(() => Boolean(isWideDesktop));
 
-  // Unified Objective & Task Creator launchers + Direct Session Execution Sheet
+  // Unified Objective & Task Creator launchers
   const [creatorLaunch, setCreatorLaunch] = useState<CreatorLaunchConfig | null>(null);
   const [taskCreatorLaunch, setTaskCreatorLaunch] = useState<TaskCreatorLaunchConfig | null>(null);
   const [pauseTaskTarget, setPauseTaskTarget] = useState<ConquoTask | null>(null);
   const [onboardingDraft, setOnboardingDraft] = useState<ObjectiveDraftSession | null>(null);
-  const [executionModal, setExecutionModal] = useState<{
-    item: AgendaSessionItem;
-    initialTab: ExecutionSheetInitialTab;
-  } | null>(null);
 
   // Cross-tab contextual bridges
   const [desafiosAreaFilter, setDesafiosAreaFilter] = useState<'all' | AreaSlug | undefined>(
@@ -195,8 +164,6 @@ export function HomeScreen({
   const [desafiosViewMode, setDesafiosViewMode] = useState<DesafiosViewMode | undefined>(
     undefined
   );
-  const [desafiosTargetObjectiveId, setDesafiosTargetObjectiveId] = useState<string | null>(null);
-  const [desafiosTargetChallengeId, setDesafiosTargetChallengeId] = useState<string | null>(null);
   const [desafiosDetailBack, setDesafiosDetailBack] = useState<(() => void) | null>(null);
   const [diaryTargetNoteId, setDiaryTargetNoteId] = useState<string | null>(null);
   const [conquiInitialPrompt, setConquiInitialPrompt] = useState<string | null>(null);
@@ -303,15 +270,22 @@ export function HomeScreen({
   // Compute contextual lilac markers in WeekCalendar for the visible week based on activeTab
   const markedDates = useMemo(() => {
     const set = new Set<string>();
-    const todayStr = getLocalDateStr();
     const { days } = getWeekRangeForDate(selectedDate);
 
     for (const slot of days) {
       const dStr = slot.dateStr;
       const hasDiary = diaryNotes.some(n => getDiaryNoteDateStr(n) === dStr);
       const hasLogged = activityLogs.some(l => l.log_date === dStr && l.completed);
+      const hasTaskScheduled = tasks.some(
+        t => t.status !== 'paused' && t.due_date?.slice(0, 10) === dStr
+      );
       const hasTaskCompleted = tasks.some(
         t => t.status === 'completed' && t.completed_date?.slice(0, 10) === dStr
+      );
+      const hasScheduled = challenges.some(
+        c =>
+          c.status === 'active' &&
+          c.activities.some(a => a.status === 'active' && a.days_of_week.includes(slot.dayOfWeek))
       );
 
       if (activeTab === 'diario') {
@@ -319,21 +293,13 @@ export function HomeScreen({
       } else if (activeTab === 'progreso') {
         if (hasLogged || hasTaskCompleted || hasDiary) set.add(dStr);
       } else {
-        const agenda = buildDayAgenda({
-          dateStr: dStr,
-          objectives,
-          challenges,
-          activityLogs,
-          tasks,
-          todayDateStr: todayStr,
-        });
-        if (agenda.items.some(i => i.status !== 'rescheduled')) {
+        if (hasScheduled || hasTaskScheduled || hasLogged || hasTaskCompleted || hasDiary) {
           set.add(dStr);
         }
       }
     }
     return set;
-  }, [selectedDate, activeTab, objectives, challenges, activityLogs, tasks, diaryNotes]);
+  }, [selectedDate, activeTab, challenges, activityLogs, tasks, diaryNotes]);
 
   const switchTab = useCallback(
     (tab: TabId) => {
@@ -369,16 +335,13 @@ export function HomeScreen({
   );
 
   const handleChallengeCreated = useCallback(
-    (created: Challenge, createdTasks?: ConquoTask[]) => {
+    (created: Challenge) => {
       setChallenges(prev => [created, ...prev]);
       if (created.objective) {
         setObjectives(prev => [
           created.objective!,
           ...prev.filter(o => o.id !== created.objective!.id),
         ]);
-      }
-      if (createdTasks && createdTasks.length > 0) {
-        setTasks(prev => [...createdTasks, ...prev]);
       }
       setOnboardingDraft(null);
       setGamification(prev => {
@@ -391,23 +354,23 @@ export function HomeScreen({
         return { ...prev, xp: nextXp, level: nextDef.level };
       });
       setCreatorLaunch(null);
-      // Reflect newly confirmed plan immediately in "Hoy + Esta semana" (Section 4.3)
-      setSelectedDate(todayDateStr);
-      setTabDir('backward');
-      setActiveTab('inicio');
-      pushToast(`¡Desafío "${created.title}" activo en Hoy! (+100 XP) 🚀`);
+      setTabDir('forward');
+      setActiveTab('desafios');
+      pushToast(`¡Desafío "${created.title}" creado! (+100 XP) 🚀`);
     },
-    [pushToast, todayDateStr]
+    [pushToast]
   );
 
   const handleToggleActivity = useCallback(
     async (challengeId: string, activityId: string, currentlyCompleted: boolean) => {
       if (!userId) return;
-      if (selectedDate > todayDateStr && !currentlyCompleted) {
+      const todayStr = getLocalDateStr();
+      if (selectedDate > todayStr && !currentlyCompleted) {
         pushToast('Las actividades futuras se habilitan cuando llegue ese día.');
         return;
       }
 
+      // Optimistic UI update
       if (currentlyCompleted) {
         setActivityLogs(prev =>
           prev.filter(l => !(l.activity_id === activityId && l.log_date === selectedDate))
@@ -422,7 +385,6 @@ export function HomeScreen({
             activity_id: activityId,
             log_date: selectedDate,
             completed: true,
-            occurrence_status: 'completed',
             notes: null,
             completed_at: new Date().toISOString(),
           },
@@ -435,7 +397,6 @@ export function HomeScreen({
         activityId,
         logDate: selectedDate,
         currentlyCompleted,
-        todayDateStr,
       });
 
       applyGamificationUpdate(updatedGam);
@@ -447,147 +408,7 @@ export function HomeScreen({
         );
       }
     },
-    [userId, selectedDate, todayDateStr, applyGamificationUpdate, pushToast]
-  );
-
-  const handleSaveSessionExecution = useCallback(
-    async (payload: {
-      challengeId: string;
-      activityId: string;
-      realDate: string;
-      previousLogDate?: string | null;
-      existingSessionGroupId?: string | null;
-      wasAlreadyCompleted: boolean;
-      actualQuantity: number | null;
-      quantityUnit: string | null;
-      metricKey: string;
-      notes: string;
-      originalScheduledDate?: string | null;
-      linkedTargets: {
-        challengeId: string;
-        activityId: string;
-        metricKey?: string;
-        quantityUnit?: string | null;
-      }[];
-    }) => {
-      if (!userId) return;
-      const { logs, removedLogIds, gamification: updatedGam } =
-        await registerOrUpdateSessionExecution({
-          userId,
-          challengeId: payload.challengeId,
-          activityId: payload.activityId,
-          realDate: payload.realDate,
-          previousLogDate: payload.previousLogDate,
-          existingSessionGroupId: payload.existingSessionGroupId,
-          wasAlreadyCompleted: payload.wasAlreadyCompleted,
-          actualQuantity: payload.actualQuantity,
-          quantityUnit: payload.quantityUnit,
-          metricKey: payload.metricKey,
-          notes: payload.notes,
-          originalScheduledDate: payload.originalScheduledDate,
-          linkedTargets: payload.linkedTargets,
-          todayDateStr,
-        });
-
-      applyGamificationUpdate(updatedGam);
-      setActivityLogs(prev => {
-        const removedSet = new Set(removedLogIds);
-        const filtered = prev.filter(l => {
-          if (removedSet.has(l.id)) return false;
-          if (
-            logs.some(
-              saved => saved.activity_id === l.activity_id && saved.log_date === l.log_date
-            )
-          ) {
-            return false;
-          }
-          return true;
-        });
-        return [...filtered, ...logs];
-      });
-
-      pushToast(
-        payload.wasAlreadyCompleted
-          ? 'Registro actualizado · Semana recalculada ✓'
-          : '¡Sesión registrada! (+50 XP) ✓'
-      );
-    },
-    [userId, todayDateStr, applyGamificationUpdate, pushToast]
-  );
-
-  const handleRescheduleOccurrence = useCallback(
-    async (payload: {
-      challengeId: string;
-      activityId: string;
-      fromDate: string;
-      toDate: string;
-      originalScheduledDate?: string | null;
-      notes?: string;
-    }) => {
-      if (!userId) return;
-      const saved = await rescheduleActivityOccurrence({
-        userId,
-        challengeId: payload.challengeId,
-        activityId: payload.activityId,
-        fromDate: payload.fromDate,
-        toDate: payload.toDate,
-        originalScheduledDate: payload.originalScheduledDate,
-        notes: payload.notes,
-      });
-
-      if (saved) {
-        setActivityLogs(prev => {
-          const filtered = prev.filter(
-            l => !(l.activity_id === saved.activity_id && l.log_date === saved.log_date)
-          );
-          return [...filtered, saved];
-        });
-        pushToast(`Acción reprogramada al ${formatShortDayMonth(payload.toDate)} ↪`);
-      }
-    },
-    [userId, pushToast]
-  );
-
-  const handleSkipOrClearOccurrence = useCallback(
-    async (payload: {
-      challengeId: string;
-      activityId: string;
-      logDate: string;
-      action: 'skip' | 'clear';
-      wasCompleted: boolean;
-      existingSessionGroupId?: string | null;
-      notes?: string;
-    }) => {
-      if (!userId) return;
-      const { log, removedGroupId, gamification: updatedGam } =
-        await setActivityOccurrenceSkippedOrClear({
-          userId,
-          challengeId: payload.challengeId,
-          activityId: payload.activityId,
-          logDate: payload.logDate,
-          action: payload.action,
-          wasCompleted: payload.wasCompleted,
-          existingSessionGroupId: payload.existingSessionGroupId,
-          notes: payload.notes,
-        });
-
-      applyGamificationUpdate(updatedGam);
-      setActivityLogs(prev => {
-        const filtered = prev.filter(l => {
-          if (removedGroupId && l.session_group_id === removedGroupId) return false;
-          if (l.activity_id === payload.activityId && l.log_date === payload.logDate) return false;
-          return true;
-        });
-        return log ? [...filtered, log] : filtered;
-      });
-
-      pushToast(
-        payload.action === 'skip'
-          ? 'Acción marcada como omitida —'
-          : 'Acción restaurada como programada ○'
-      );
-    },
-    [userId, applyGamificationUpdate, pushToast]
+    [userId, selectedDate, applyGamificationUpdate, pushToast]
   );
 
   /* ---- Unified Objective & Challenge Lifecycle Handlers ---- */
@@ -601,23 +422,6 @@ export function HomeScreen({
         topic: patch.topic,
         statement: patch.statement,
         motivation: patch.motivation || null,
-        target_date: patch.target_date !== undefined ? patch.target_date : obj.target_date,
-        target_date_tbd:
-          patch.target_date_tbd !== undefined ? patch.target_date_tbd : obj.target_date_tbd,
-        target_period_label:
-          patch.target_period_label !== undefined
-            ? patch.target_period_label
-            : obj.target_period_label,
-        success_criteria:
-          patch.success_criteria !== undefined ? patch.success_criteria : obj.success_criteria,
-        is_measurable:
-          patch.is_measurable !== undefined ? patch.is_measurable : obj.is_measurable,
-        metric_name: patch.metric_name !== undefined ? patch.metric_name : obj.metric_name,
-        metric_unit: patch.metric_unit !== undefined ? patch.metric_unit : obj.metric_unit,
-        baseline_value:
-          patch.baseline_value !== undefined ? patch.baseline_value : obj.baseline_value,
-        target_value: patch.target_value !== undefined ? patch.target_value : obj.target_value,
-        milestones: patch.milestones !== undefined ? patch.milestones : obj.milestones,
       };
       setObjectives(prev => {
         const exists = prev.some(o => o.id === obj.id);
@@ -646,22 +450,6 @@ export function HomeScreen({
           topic: patch.topic,
           statement: patch.statement,
           motivation: patch.motivation || null,
-          ...(patch.target_date !== undefined ? { target_date: patch.target_date } : {}),
-          ...(patch.target_date_tbd !== undefined
-            ? { target_date_tbd: patch.target_date_tbd }
-            : {}),
-          ...(patch.target_period_label !== undefined
-            ? { target_period_label: patch.target_period_label }
-            : {}),
-          ...(patch.success_criteria !== undefined
-            ? { success_criteria: patch.success_criteria }
-            : {}),
-          ...(patch.is_measurable !== undefined ? { is_measurable: patch.is_measurable } : {}),
-          ...(patch.metric_name !== undefined ? { metric_name: patch.metric_name } : {}),
-          ...(patch.metric_unit !== undefined ? { metric_unit: patch.metric_unit } : {}),
-          ...(patch.baseline_value !== undefined ? { baseline_value: patch.baseline_value } : {}),
-          ...(patch.target_value !== undefined ? { target_value: patch.target_value } : {}),
-          ...(patch.milestones !== undefined ? { milestones: patch.milestones } : {}),
         },
         { syncChallenges: true }
       );
@@ -809,14 +597,6 @@ export function HomeScreen({
                 title: patch.title,
                 area: patch.area,
                 duration_weeks: patch.duration_weeks,
-                front_label:
-                  patch.front_label !== undefined ? patch.front_label : c.front_label,
-                verifiable_outcome:
-                  patch.verifiable_outcome !== undefined
-                    ? patch.verifiable_outcome
-                    : c.verifiable_outcome,
-                start_date: patch.start_date !== undefined ? patch.start_date : c.start_date,
-                end_date: patch.end_date !== undefined ? patch.end_date : c.end_date,
                 objective: nextObjective,
               }
             : c
@@ -838,12 +618,6 @@ export function HomeScreen({
           title: patch.title,
           area: patch.area,
           duration_weeks: patch.duration_weeks,
-          ...(patch.front_label !== undefined ? { front_label: patch.front_label } : {}),
-          ...(patch.verifiable_outcome !== undefined
-            ? { verifiable_outcome: patch.verifiable_outcome }
-            : {}),
-          ...(patch.start_date !== undefined ? { start_date: patch.start_date } : {}),
-          ...(patch.end_date !== undefined ? { end_date: patch.end_date } : {}),
         },
         ch.objective_id
           ? {
@@ -1001,14 +775,9 @@ export function HomeScreen({
   /* ---- Tareas Puntuales Handlers (Standalone + Linked to Objective/Challenge) ---- */
 
   const handleQuickCreateTask = useCallback(
-    async (title: string, objectiveId?: string | null, area?: AreaSlug | null) => {
+    async (title: string) => {
       if (!userId) return;
-      const created = await createTaskInDb(userId, {
-        title,
-        priority: 'medium',
-        objective_id: objectiveId ?? null,
-        area: area ?? null,
-      });
+      const created = await createTaskInDb(userId, { title, priority: 'medium' });
       if (created) {
         setTasks(prev => [created, ...prev]);
         pushToast('Tarea creada ⚡');
@@ -1032,7 +801,6 @@ export function HomeScreen({
       if (!userId) return;
 
       if (payload.editingTaskId) {
-        const prevTask = tasks.find(t => t.id === payload.editingTaskId);
         const updated = await updateTaskFields(payload.editingTaskId, {
           title: payload.title,
           description: payload.description,
@@ -1045,13 +813,6 @@ export function HomeScreen({
         });
         if (updated) {
           setTasks(prev => prev.map(t => (t.id === updated.id ? updated : t)));
-          if (
-            prevTask &&
-            parseFutureSelfPactMeta(prevTask.description) &&
-            prevTask.due_date !== updated.due_date
-          ) {
-            void recordFutureSelfPactResolutionByTask(userId, updated.id, 'rescheduled');
-          }
           pushToast('Tarea actualizada.');
         }
         return;
@@ -1209,16 +970,7 @@ export function HomeScreen({
       challengeId: string,
       title: string,
       days: number[],
-      extras?: {
-        description?: string | null;
-        scheduled_time?: string | null;
-        action_kind?: string | null;
-        metric_key?: string | null;
-        metric_label?: string | null;
-        quantity_unit?: string | null;
-        planned_quantity?: number | null;
-        log_mode?: string | null;
-      }
+      extras?: { description?: string | null; scheduled_time?: string | null }
     ) => {
       if (!userId) return;
       const created = await addActivityToChallenge(userId, challengeId, {
@@ -1226,12 +978,6 @@ export function HomeScreen({
         days_of_week: days,
         description: extras?.description,
         scheduled_time: extras?.scheduled_time,
-        action_kind: extras?.action_kind || undefined,
-        metric_key: extras?.metric_key,
-        metric_label: extras?.metric_label,
-        quantity_unit: extras?.quantity_unit,
-        planned_quantity: extras?.planned_quantity,
-        log_mode: extras?.log_mode || undefined,
       });
       if (created) {
         setChallenges(prev =>
@@ -1289,12 +1035,6 @@ export function HomeScreen({
         days_of_week: number[];
         description?: string | null;
         scheduled_time?: string | null;
-        action_kind?: string | null;
-        metric_key?: string | null;
-        metric_label?: string | null;
-        quantity_unit?: string | null;
-        planned_quantity?: number | null;
-        log_mode?: string | null;
       }
     ) => {
       setChallenges(prev =>
@@ -1304,24 +1044,14 @@ export function HomeScreen({
                 ...c,
                 activities: c.activities.map(a =>
                   a.id === activityId
-                    ? {
-                        ...a,
-                        ...updates,
-                        action_kind: updates.action_kind || a.action_kind,
-                        log_mode: updates.log_mode || a.log_mode,
-                        target_per_week: updates.days_of_week.length,
-                      }
+                    ? { ...a, ...updates, target_per_week: updates.days_of_week.length }
                     : a
                 ),
               }
             : c
         )
       );
-      await updateActivityFields(activityId, {
-        ...updates,
-        action_kind: updates.action_kind || undefined,
-        log_mode: updates.log_mode || undefined,
-      });
+      await updateActivityFields(activityId, updates);
     },
     []
   );
@@ -1360,6 +1090,33 @@ export function HomeScreen({
       }
     },
     [challenges, userId, pushToast]
+  );
+
+  const handleSaveActivityNote = useCallback(
+    async (challengeId: string, activityId: string, note: string) => {
+      if (!userId) return;
+      const saved = await saveActivityReviewNote({
+        userId,
+        challengeId,
+        activityId,
+        logDate: selectedDate,
+        notes: note,
+      });
+      if (saved) {
+        setActivityLogs(prev => {
+          const exists = prev.some(
+            l => l.activity_id === activityId && l.log_date === selectedDate
+          );
+          return exists
+            ? prev.map(l =>
+                l.activity_id === activityId && l.log_date === selectedDate ? saved : l
+              )
+            : [...prev, saved];
+        });
+        pushToast('Reseña guardada en tu actividad.');
+      }
+    },
+    [userId, selectedDate, pushToast]
   );
 
   const handleCreateDiaryNote = useCallback(
@@ -1487,105 +1244,6 @@ export function HomeScreen({
     [challenges]
   );
 
-  const handleSaveFutureSelfDiaryLetter = useCallback(
-    async (params: {
-      title: string;
-      content: string;
-      category: AreaLabel | null;
-      answers: Record<string, string>;
-    }): Promise<DiaryNote | null> => {
-      if (!userId) return null;
-      const { note, gamification: updatedGam } = await createDiaryNoteInDb(userId, {
-        note_type: 'guided',
-        category: params.category,
-        title: params.title,
-        content: params.content,
-        answers: params.answers,
-        intensity: 'alta',
-        note_date: todayDateStr,
-      });
-      if (!note) return null;
-      await updateDiaryNoteFields(note.id, { is_favorite: true });
-      const favNote: DiaryNote = { ...note, is_favorite: true };
-      setDiaryNotes(prev => [favNote, ...prev]);
-      if (updatedGam) applyGamificationUpdate(updatedGam);
-      pushToast('Carta de tu Yo +10 guardada en Favoritos.');
-      return favNote;
-    },
-    [userId, todayDateStr, applyGamificationUpdate, pushToast]
-  );
-
-  const handleCreateFutureSelfPactTask = useCallback(
-    async (params: {
-      title: string;
-      description?: string | null;
-      area: AreaSlug | null;
-      objectiveId: string | null;
-      challengeId: string | null;
-      dueDate: string;
-    }): Promise<ConquoTask | null> => {
-      if (!userId) return null;
-      const created = await createTaskInDb(userId, {
-        title: params.title,
-        description: params.description ?? null,
-        area: params.area,
-        objective_id: params.objectiveId,
-        challenge_id: params.challengeId,
-        due_date: params.dueDate,
-        priority: 'medium',
-      });
-      if (created) {
-        setTasks(prev => [created, ...prev]);
-        pushToast('Acción agregada.');
-      }
-      return created;
-    },
-    [userId, pushToast]
-  );
-
-  const handleLinkFutureSelfPactToExistingTask = useCallback(
-    async (params: {
-      taskId: string;
-      description: string;
-      dueDate?: string | null;
-    }): Promise<ConquoTask | null> => {
-      if (!userId) return null;
-      const updated = await updateTaskFields(params.taskId, {
-        description: params.description,
-        ...(params.dueDate ? { due_date: params.dueDate } : {}),
-      });
-      if (updated) {
-        setTasks(prev => prev.map(t => (t.id === updated.id ? updated : t)));
-        pushToast('Vinculado a tu acción existente sin duplicar.');
-      }
-      return updated;
-    },
-    [userId, pushToast]
-  );
-
-  const handleMarkPactNotUseful = useCallback(
-    async (task: ConquoTask) => {
-      if (!userId) return;
-      const pactMeta = parseFutureSelfPactMeta(task.description);
-      const nextDesc = formatFutureSelfPactDescription({
-        moment: pactMeta?.moment,
-        planB: pactMeta?.planB,
-        notUsefulDate: todayDateStr,
-      });
-      const updated = await updateTaskFields(task.id, {
-        status: 'paused',
-        pause_start: todayDateStr,
-        description: nextDesc,
-      });
-      if (updated) {
-        setTasks(prev => prev.map(t => (t.id === updated.id ? updated : t)));
-        void recordFutureSelfPactResolutionByTask(userId, task.id, 'not_useful');
-        pushToast('Registrado como «No me sirvió». No modificamos tu plan.');
-      }
-    },
-    [userId, todayDateStr, pushToast]
-  );
-
   const tabScrollContent = (
     <div className="home-content" id="home-scroll-container">
       {loadingData ? (
@@ -1605,11 +1263,8 @@ export function HomeScreen({
               tasks={tasks}
               diaryNotes={diaryNotes}
               customCategories={userCategories}
-              gamification={gamification}
               selectedDate={selectedDate}
-              todayDateStr={todayDateStr}
               onboardingDraft={onboardingDraft}
-              onSelectDate={setSelectedDate}
               onSelectArea={area => {
                 const hasAreaObjectives =
                   objectives.some(o => o.area === area && o.status !== 'archived') ||
@@ -1625,26 +1280,9 @@ export function HomeScreen({
                 switchTab('desafios');
               }}
               onOpenObjectivesTab={() => {
-                setDesafiosTargetChallengeId(null);
-                setDesafiosTargetObjectiveId(null);
                 setDesafiosViewMode('objectives');
                 switchTab('desafios');
               }}
-              onOpenObjectiveDetail={objectiveId => {
-                setDesafiosTargetChallengeId(null);
-                setDesafiosTargetObjectiveId(objectiveId);
-                setDesafiosViewMode('objectives');
-                switchTab('desafios');
-              }}
-              onOpenChallengeDetail={challengeId => {
-                setDesafiosTargetObjectiveId(null);
-                setDesafiosTargetChallengeId(challengeId);
-                setDesafiosViewMode('challenges');
-                switchTab('desafios');
-              }}
-              onOpenActionExecution={(item, initialTab = 'log') =>
-                setExecutionModal({ item, initialTab })
-              }
               onOpenTasksTab={() => {
                 setDesafiosViewMode('tasks');
                 switchTab('desafios');
@@ -1654,14 +1292,12 @@ export function HomeScreen({
               onToggleTask={handleToggleTask}
               onEditTask={t => setTaskCreatorLaunch({ editingTask: t })}
               onPauseOrResumeTask={t => void handlePauseOrResumeTask(t)}
-              onMarkPactNotUseful={t => void handleMarkPactNotUseful(t)}
               onDeleteTask={t => void handleDeleteTask(t)}
               onUpdateObjective={handleUpdateObjective}
               onToggleObjectiveStatus={handleToggleObjectiveStatus}
               onDeleteObjective={handleDeleteObjective}
-              onToggleResourceCompleted={(challengeId, resourceId, nextCompleted) =>
-                void handleToggleResourceCompleted(challengeId, resourceId, nextCompleted)
-              }
+              onToggleActivity={handleToggleActivity}
+              onSaveActivityNote={handleSaveActivityNote}
               onCreateFlashNote={handleCreateFlashFromInicio}
               onOpenDiary={() => switchTab('diario')}
               onOpenLatestNote={handleOpenLatestNoteFromInicio}
@@ -1693,21 +1329,12 @@ export function HomeScreen({
               tasks={tasks}
               customCategories={userCategories}
               selectedDate={selectedDate}
-              todayDateStr={todayDateStr}
               initialViewMode={desafiosViewMode}
               onClearInitialViewMode={handleClearDesafiosViewMode}
               initialAreaFilter={desafiosAreaFilter}
               onClearInitialAreaFilter={handleClearDesafiosAreaFilter}
-              initialObjectiveId={desafiosTargetObjectiveId}
-              onClearInitialObjectiveId={() => setDesafiosTargetObjectiveId(null)}
-              initialChallengeId={desafiosTargetChallengeId}
-              onClearInitialChallengeId={() => setDesafiosTargetChallengeId(null)}
               onDetailBackChange={handleDetailBackChange}
               onSelectDate={setSelectedDate}
-              onOpenActionExecution={(item, initialTab = 'log') =>
-                setExecutionModal({ item, initialTab })
-              }
-              onOpenWeeklyPlanInInicio={() => switchTab('inicio')}
               onToggleActivity={handleToggleActivity}
               onStartNewObjective={preset =>
                 setCreatorLaunch({
@@ -1771,7 +1398,6 @@ export function HomeScreen({
                   switchTab('conqui');
                 }
               }}
-              onOpenFutureSelf={userId ? () => setShowFutureSelfModal(true) : undefined}
               onOpenCreateCategory={handleOpenCreateCategory}
               onSelectDate={setSelectedDate}
               onCreateNote={handleCreateDiaryNote}
@@ -1796,11 +1422,7 @@ export function HomeScreen({
       preferences={preferences}
       challenges={challenges}
       gamification={gamification}
-      initialSheet={profileInitialSheet}
-      onClose={() => {
-        setShowProfile(false);
-        setProfileInitialSheet(null);
-      }}
+      onClose={() => setShowProfile(false)}
       onUpdateAvatar={onUpdateAvatar}
       onUserUpdated={onUserUpdated}
       onExportCalendar={handleExportCalendar}
@@ -1811,36 +1433,6 @@ export function HomeScreen({
 
   const sharedGlobalOverlays = (
     <>
-      {/* Direct Session Execution Sheet (Registrar / Editar / Reprogramar / Omitir) */}
-      {executionModal && userId && (
-        <ActionExecutionSheet
-          item={executionModal.item}
-          initialTab={executionModal.initialTab}
-          todayDateStr={todayDateStr}
-          allChallenges={challenges}
-          allLogs={activityLogs}
-          customCategories={userCategories}
-          onSaveLog={handleSaveSessionExecution}
-          onReschedule={handleRescheduleOccurrence}
-          onSkipOrClear={handleSkipOrClearOccurrence}
-          onOpenObjective={objectiveId => {
-            setExecutionModal(null);
-            setDesafiosTargetChallengeId(null);
-            setDesafiosTargetObjectiveId(objectiveId);
-            setDesafiosViewMode('objectives');
-            switchTab('desafios');
-          }}
-          onOpenChallenge={challengeId => {
-            setExecutionModal(null);
-            setDesafiosTargetObjectiveId(null);
-            setDesafiosTargetChallengeId(challengeId);
-            setDesafiosViewMode('challenges');
-            switchTab('desafios');
-          }}
-          onClose={() => setExecutionModal(null)}
-        />
-      )}
-
       {/* Objective & Challenge Creator Sheet (Flows 3 & 5) */}
       {creatorLaunch && userId && (
         <ObjectiveCreatorSheet
@@ -1935,58 +1527,6 @@ export function HomeScreen({
 
       {/* Accessible Top-Layer Toast Stack (popover="manual") */}
       <ToastRegion toasts={toasts} onDismiss={dismissToast} />
-
-      {/* Stanford VHIL Immersive Ritual: «Tu Yo de +10 Años» */}
-      {showFutureSelfModal && userId && (
-        <Suspense fallback={null}>
-          <FutureSelfModal
-            user={user}
-            userId={userId}
-            authId={authId}
-            firstName={firstName}
-            avatarUrl={avatarUrl}
-            todayDateStr={todayDateStr}
-            objectives={objectives}
-            challenges={challenges}
-            activityLogs={activityLogs}
-            tasks={tasks}
-            diaryNotes={diaryNotes}
-            customCategories={userCategories}
-            gamification={gamification}
-            onSaveDiaryLetter={handleSaveFutureSelfDiaryLetter}
-            onCreatePactTask={handleCreateFutureSelfPactTask}
-            onLinkPactToExistingTask={handleLinkFutureSelfPactToExistingTask}
-            onGamificationUpdated={applyGamificationUpdate}
-            onOpenDiaryNote={noteId => {
-              setShowFutureSelfModal(false);
-              setDiaryTargetNoteId(noteId);
-              switchTab('diario');
-            }}
-            onOpenProgressTab={() => {
-              setShowFutureSelfModal(false);
-              switchTab('progreso');
-            }}
-            onOpenChallengeRecord={challengeId => {
-              setShowFutureSelfModal(false);
-              setDesafiosTargetObjectiveId(null);
-              setDesafiosTargetChallengeId(challengeId);
-              setDesafiosViewMode('challenges');
-              switchTab('desafios');
-            }}
-            onNavigateToDate={targetDate => {
-              setShowFutureSelfModal(false);
-              setSelectedDate(targetDate || todayDateStr);
-              switchTab('inicio');
-            }}
-            onOpenSubscriptionUpgrade={() => {
-              setShowFutureSelfModal(false);
-              setProfileInitialSheet('subscription');
-              setShowProfile(true);
-            }}
-            onClose={() => setShowFutureSelfModal(false)}
-          />
-        </Suspense>
-      )}
     </>
   );
 
@@ -2061,11 +1601,7 @@ export function HomeScreen({
               userId={userId}
               authId={authId}
               firstName={firstName}
-              objectives={objectives}
               challenges={challenges}
-              activityLogs={activityLogs}
-              tasks={tasks}
-              todayDateStr={todayDateStr}
               customCategories={userCategories}
               gamification={gamification}
               recentDiarySummary={recentDiarySummary}
@@ -2075,7 +1611,6 @@ export function HomeScreen({
                 setShowProfile(false);
                 setCreatorLaunch({ area: slug, initialStatement });
               }}
-              onOpenFutureSelf={() => setShowFutureSelfModal(true)}
               onClose={() => setDesktopConquiOpen(false)}
             />
           </aside>
@@ -2116,11 +1651,7 @@ export function HomeScreen({
           userId={userId}
           authId={authId}
           firstName={firstName}
-          objectives={objectives}
           challenges={challenges}
-          activityLogs={activityLogs}
-          tasks={tasks}
-          todayDateStr={todayDateStr}
           customCategories={userCategories}
           gamification={gamification}
           recentDiarySummary={recentDiarySummary}
@@ -2129,10 +1660,6 @@ export function HomeScreen({
           onStartAreaObjective={(slug, initialStatement) => {
             setActiveTab('inicio');
             setCreatorLaunch({ area: slug, initialStatement });
-          }}
-          onOpenFutureSelf={() => {
-            setActiveTab('inicio');
-            setShowFutureSelfModal(true);
           }}
           onClose={() => setActiveTab('inicio')}
         />

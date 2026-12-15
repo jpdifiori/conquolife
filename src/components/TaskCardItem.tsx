@@ -1,12 +1,11 @@
 import { useState, useRef } from 'react';
 import { Icon } from './Icon';
 import { ConquoActionMenu } from './ConquoEntityActions';
-import { resolveTaskLineage } from '../lib/execution-engine';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../lib/speech';
 import {
   formatShortDayMonth,
   getAreaLabel,
-  parseFutureSelfPactMeta,
+  resolveObjectiveDisplayTitle,
   type AreaSlug,
   type Challenge,
   type ConquoTask,
@@ -116,7 +115,6 @@ interface TaskCardItemProps {
   objectives: Objective[];
   challenges: Challenge[];
   customCategories?: UserCategory[];
-  hideObjectiveContext?: boolean;
   onToggleComplete: (task: ConquoTask) => void;
   onEdit: (task: ConquoTask) => void;
   onPauseOrResume: (task: ConquoTask) => void;
@@ -128,7 +126,6 @@ export function TaskCardItem({
   objectives,
   challenges,
   customCategories = [],
-  hideObjectiveContext = false,
   onToggleComplete,
   onEdit,
   onPauseOrResume,
@@ -137,18 +134,21 @@ export function TaskCardItem({
   const isCompleted = task.status === 'completed';
   const isPaused = task.status === 'paused';
 
-  const lineage = resolveTaskLineage(task, objectives, challenges);
-  const linkedChallenge = lineage.challenge;
-  const linkedObjective = lineage.objective;
+  const linkedChallenge = task.challenge_id
+    ? challenges.find(c => c.id === task.challenge_id)
+    : undefined;
+  const linkedObjective = task.objective_id
+    ? objectives.find(o => o.id === task.objective_id)
+    : undefined;
 
-  const linkLabel =
-    lineage.hasObjective && !hideObjectiveContext
-      ? lineage.objectiveTitle
-        ? `🎯 ${lineage.objectiveTitle}`
-        : lineage.frontLabel
-          ? `🎯 ${lineage.frontLabel}`
-          : null
-      : null;
+  const linkLabel = linkedChallenge
+    ? `🚀 ${linkedChallenge.title}`
+    : linkedObjective
+      ? `🎯 ${resolveObjectiveDisplayTitle(
+          linkedObjective,
+          challenges.find(c => c.objective_id === linkedObjective.id)
+        )}`
+      : '⚡ Tarea puntual';
 
   const dateLabel = isPaused
     ? '⏸ Pausada'
@@ -156,11 +156,10 @@ export function TaskCardItem({
       ? `${formatShortDayMonth(task.due_date)}${
           task.scheduled_time ? ` · ${task.scheduled_time}` : ''
         }`
-      : null;
+      : 'Sin fecha';
 
-  const effectiveArea: AreaSlug | null = hideObjectiveContext
-    ? null
-    : task.area || linkedChallenge?.area || linkedObjective?.area || null;
+  const effectiveArea: AreaSlug | null =
+    task.area || linkedChallenge?.area || linkedObjective?.area || null;
   const areaLabel = effectiveArea ? getAreaLabel(effectiveArea, customCategories) : null;
   const customCat = effectiveArea
     ? customCategories.find(c => c.slug === effectiveArea)
@@ -170,8 +169,6 @@ export function TaskCardItem({
     effectiveArea === 'bienestar' || effectiveArea === 'finanzas' || effectiveArea === 'relaciones'
       ? `conquo-task-card__area-pill--${effectiveArea}`
       : '';
-
-  const hasMeta = Boolean(linkLabel || dateLabel || areaLabel);
 
   return (
     <div
@@ -191,42 +188,29 @@ export function TaskCardItem({
       </button>
 
       <div className="conquo-task-card__body">
-        <div className="conquo-task-card__text">
-          <span className="conquo-task-card__title" title={task.title}>
-            {task.title}
-          </span>
-          {task.description && (
+        <span className="conquo-task-card__title">{task.title}</span>
+        {task.description && <span className="conquo-task-card__desc">{task.description}</span>}
+
+        <div className="conquo-task-card__meta">
+          <span className="conquo-task-card__link-badge">{linkLabel}</span>
+          <span>·</span>
+          <span>{dateLabel}</span>
+          {areaLabel && (
             <span
-              className="conquo-task-card__desc"
-              title={parseFutureSelfPactMeta(task.description)?.cleanSummary || task.description}
+              className={`conquo-task-card__area-pill ${builtinAreaClass}`}
+              style={
+                customCat?.color
+                  ? {
+                      background: `${customCat.color}1F`,
+                      color: customCat.color,
+                    }
+                  : undefined
+              }
             >
-              {parseFutureSelfPactMeta(task.description)?.cleanSummary || task.description}
+              {areaLabel}
             </span>
           )}
         </div>
-
-        {hasMeta && (
-          <div className="conquo-task-card__meta">
-            {linkLabel && <span className="conquo-task-card__link-badge">{linkLabel}</span>}
-            {linkLabel && dateLabel && <span aria-hidden="true">·</span>}
-            {dateLabel && <span>{dateLabel}</span>}
-            {areaLabel && (
-              <span
-                className={`conquo-task-card__area-pill ${builtinAreaClass}`}
-                style={
-                  customCat?.color
-                    ? {
-                        background: `${customCat.color}1F`,
-                        color: customCat.color,
-                      }
-                    : undefined
-                }
-              >
-                {areaLabel}
-              </span>
-            )}
-          </div>
-        )}
       </div>
 
       {isCompleted && <span className="conquo-task-card__xp">+25 XP</span>}

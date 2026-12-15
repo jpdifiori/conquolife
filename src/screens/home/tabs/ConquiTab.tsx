@@ -11,12 +11,9 @@ import {
   sendMessageToConqui,
 } from '../../../services/conquo-data';
 import type {
-  ActivityLog,
   AreaSlug,
   Challenge,
   ConquiMessage,
-  ConquoTask,
-  Objective,
   UserCategory,
   UserGamification,
 } from '../../../types/conquo';
@@ -25,11 +22,7 @@ interface ConquiTabProps {
   userId: string;
   authId?: string;
   firstName: string;
-  objectives?: Objective[];
   challenges?: Challenge[];
-  activityLogs?: ActivityLog[];
-  tasks?: ConquoTask[];
-  todayDateStr?: string;
   customCategories?: UserCategory[];
   gamification?: UserGamification;
   recentDiarySummary?: string;
@@ -37,30 +30,20 @@ interface ConquiTabProps {
   onConsumeInitialPrompt?: () => void;
   initialSupportMode?: boolean;
   onStartAreaObjective?: (area: AreaSlug, initialStatement?: string) => void;
-  onOpenFutureSelf?: () => void;
   onClose: () => void;
 }
 
 const TOPIC_OPTIONS = [
-  { id: 'hoy', label: '¿Qué me toca hoy?', prompt: '¿Qué me toca hoy?' },
-  {
-    id: 'revision',
-    label: 'Revisión semanal (previsto vs. real)',
-    prompt:
-      'Hacé mi revisión semanal comparando lo previsto con lo realizado por métrica y sugerime qué mantener o ajustar sin cambiar automáticamente mi plan.',
-  },
-  { id: 'desafios', label: '¿Qué desafíos tengo?', prompt: '¿Qué desafíos tengo?' },
+  { id: 'desafios', label: 'Tus desafíos', prompt: 'Quiero revisar cómo vengo con mis desafíos actuales y cómo mejorarlos.' },
+  { id: 'actividades', label: 'Tus actividades', prompt: 'Ayudame a ordenar mis actividades de esta semana para sostener la constancia.' },
+  { id: 'libre', label: 'Lo que más te guste...', prompt: 'Quiero despejar ideas y definir cuál debería ser mi próximo paso consciente.' },
 ];
 
 export function ConquiTab({
   userId,
   authId,
   firstName,
-  objectives = [],
   challenges = [],
-  activityLogs = [],
-  tasks = [],
-  todayDateStr,
   customCategories = [],
   gamification,
   recentDiarySummary,
@@ -68,7 +51,6 @@ export function ConquiTab({
   onConsumeInitialPrompt,
   initialSupportMode = false,
   onStartAreaObjective,
-  onOpenFutureSelf,
   onClose,
 }: ConquiTabProps) {
   const { backdropRef, requestClose } = useSheetExit(onClose);
@@ -145,12 +127,7 @@ export function ConquiTab({
       conversationId,
       text,
       history: priorHistory,
-      objectives,
       challenges,
-      activityLogs,
-      tasks,
-      customCategories,
-      todayDateStr,
       gamification,
       recentDiarySummary,
     });
@@ -478,28 +455,6 @@ export function ConquiTab({
                   ))}
                 </div>
               )}
-
-              {onOpenFutureSelf && (
-                <button
-                  type="button"
-                  id="btn-conqui-open-future-self"
-                  className="conqui-future-self-card"
-                  onClick={onOpenFutureSelf}
-                >
-                  <span className="conqui-future-self-card__orb" aria-hidden="true">
-                    <Icon name="sparkle-star" size={18} color="#D1FF74" />
-                  </span>
-                  <span className="conqui-future-self-card__body">
-                    <span className="conqui-future-self-card__title">
-                      Tu Yo de +10 Años
-                    </span>
-                    <span className="conqui-future-self-card__sub">
-                      Inspirado en investigaciones sobre la conexión con el yo futuro
-                    </span>
-                  </span>
-                  <Icon name="arrow-right" size={18} />
-                </button>
-              )}
             </div>
 
             {messages.map((msg, idx) => (
@@ -610,52 +565,6 @@ export function ConquiTab({
               </div>
             )}
           </div>
-
-          {!sending && (
-            <div className="obj-inline-suggestions" aria-label="Consultas rápidas a Conqui">
-              <button
-                type="button"
-                id="btn-conqui-quick-today"
-                className="obj-inline-chip"
-                disabled={!conversationId}
-                onClick={() => void handleSend('¿Qué me toca hoy?')}
-              >
-                📅 ¿Qué me toca hoy?
-              </button>
-              {onOpenFutureSelf && (
-                <button
-                  type="button"
-                  id="btn-conqui-quick-future-self"
-                  className="obj-inline-chip"
-                  onClick={onOpenFutureSelf}
-                >
-                  ⏳ Tu Yo de +10 Años
-                </button>
-              )}
-              <button
-                type="button"
-                id="btn-conqui-quick-review"
-                className="obj-inline-chip"
-                disabled={!conversationId}
-                onClick={() =>
-                  void handleSend(
-                    'Hacé mi revisión semanal comparando lo previsto con lo realizado y sugerime qué mantener o ajustar sin cambiar automáticamente mi plan.'
-                  )
-                }
-              >
-                📊 Revisión semanal
-              </button>
-              <button
-                type="button"
-                id="btn-conqui-quick-challenges"
-                className="obj-inline-chip"
-                disabled={!conversationId}
-                onClick={() => void handleSend('¿Qué desafíos tengo?')}
-              >
-                🎯 ¿Qué desafíos tengo?
-              </button>
-            </div>
-          )}
 
           <div className="obj-chat-footer">
             <form

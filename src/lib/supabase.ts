@@ -1,28 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
 
-const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
-const nodeEnv =
-  typeof globalThis !== 'undefined' && 'process' in globalThis
-    ? ((globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process
-        ?.env ?? {})
-    : {};
-
 export const SUPABASE_URL = (
-  metaEnv?.VITE_SUPABASE_URL ||
-  metaEnv?.NEXT_PUBLIC_SUPABASE_URL ||
-  nodeEnv.VITE_SUPABASE_URL ||
-  nodeEnv.NEXT_PUBLIC_SUPABASE_URL ||
-  'http://localhost:54321'
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined) ||
+  (import.meta.env.NEXT_PUBLIC_SUPABASE_URL as string | undefined) ||
+  ''
 )
   .trim()
   .replace(/\/$/, '');
 
 export const SUPABASE_ANON_KEY = (
-  metaEnv?.VITE_SUPABASE_ANON_KEY ||
-  metaEnv?.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  nodeEnv.VITE_SUPABASE_ANON_KEY ||
-  nodeEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-  'anon-placeholder'
+  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ||
+  (import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string | undefined) ||
+  ''
 ).trim();
 
 if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {

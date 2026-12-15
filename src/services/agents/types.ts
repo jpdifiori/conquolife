@@ -1,9 +1,4 @@
-import type {
-  AreaSlug,
-  Challenge,
-  ChallengeWeekPlanItem,
-  ObjectiveMilestone,
-} from '../../types/conquo';
+import type { AreaSlug, Challenge } from '../../types/conquo';
 
 export const TOTAL_INTERVIEW_QUESTIONS = 5;
 
@@ -36,55 +31,17 @@ export interface ObjectiveRefinementSuggestion {
   reason: string;
 }
 
-export interface GeneratedDraftActivity {
-  title: string;
-  description: string;
-  days_of_week: number[];
-  target_per_week: number;
-  scheduled_time?: string | null;
-  action_kind?: string;
-  metric_key?: string | null;
-  metric_label?: string | null;
-  quantity_unit?: string | null;
-  planned_quantity?: number | null;
-  log_mode?: string;
-}
-
 export interface GeneratedChallengeDraft {
-  /** Challenge 4-week block title (e.g. "Base aeróbica · Carrera") */
   title: string;
-  /** Parent Objective title when creating a new Objective (e.g. "Completar El Cruce 2027") */
-  objectiveTitle?: string;
   statement: string;
   motivation: string;
   coachSummary: string;
-  /** Challenge front (e.g. "Carrera", "Fuerza", "Alimentación", "Ahorro") */
-  frontLabel?: string | null;
-  /** Verifiable 4-week block outcome */
-  verifiableOutcome?: string | null;
-  startDate?: string | null;
-  endDate?: string | null;
-  durationWeeks?: number;
-  weeklyPlan?: ChallengeWeekPlanItem[];
-  /** Destination / Objective fields */
-  targetDate?: string | null;
-  targetDateTbd?: boolean;
-  targetPeriodLabel?: string | null;
-  successCriteria?: string | null;
-  isMeasurable?: boolean;
-  metricName?: string | null;
-  metricUnit?: string | null;
-  baselineValue?: number | null;
-  targetValue?: number | null;
-  milestones?: ObjectiveMilestone[];
-  /** Recurring weekly sessions */
-  activities: GeneratedDraftActivity[];
-  /** Optional one-off setup tasks differentiated from recurring sessions */
-  oneOffTasks?: {
+  activities: {
     title: string;
-    due_date?: string | null;
+    description: string;
+    days_of_week: number[];
+    target_per_week: number;
   }[];
-  /** Supporting weekly guides/tips (do NOT count as completed sessions) */
   resources: {
     title: string;
     content: string;

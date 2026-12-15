@@ -72,7 +72,6 @@ export interface UserPreferences {
   conqui_tone?: 'Adecuado' | 'Empático' | 'Directo' | 'Motivador';
   sound_effects?: boolean;
   native_language?: 'Español' | 'English' | 'Português';
-  timezone?: string;
   permissions?: UserPermissionsConfig;
   last_device?: UserLastDeviceInfo;
 }
@@ -130,7 +129,6 @@ export const SUBSCRIPTION_PLANS: Record<
 export const SUBSCRIPTION_BENEFITS: readonly string[] = [
   'Objetivos, desafíos y tareas puntuales ilimitadas',
   'Acompañamiento personalizado 24/7 con Conqui IA',
-  'Ritual «Tu Yo de +10 Años» y reencuentros mensuales',
   'Diario emocional guiado y Notas Flash por voz',
   'Categorías personalizadas (+), niveles y calendario .ics',
 ];
@@ -156,15 +154,6 @@ export interface ConquoUser {
   preferences?: UserPreferences;
 }
 
-export interface ObjectiveMilestone {
-  id: string;
-  title: string;
-  target_date?: string | null;
-  date_tbd?: boolean;
-  completed: boolean;
-  completed_at?: string | null;
-}
-
 export interface Objective {
   id: string;
   user_id: string;
@@ -174,16 +163,6 @@ export interface Objective {
   statement: string;
   motivation: string | null;
   status: 'active' | 'paused' | 'completed' | 'archived';
-  target_date?: string | null;
-  target_date_tbd?: boolean;
-  target_period_label?: string | null;
-  success_criteria?: string | null;
-  is_measurable?: boolean;
-  metric_name?: string | null;
-  metric_unit?: string | null;
-  baseline_value?: number | null;
-  target_value?: number | null;
-  milestones?: ObjectiveMilestone[];
   paused_at?: string | null;
   pause_start?: string | null;
   paused_until?: string | null;
@@ -260,19 +239,6 @@ export interface SupportTicket {
   created_at: string;
 }
 
-export type ActionLogMode = 'distance_note' | 'quantity_note' | 'qualitative_note' | 'check_note';
-export type ActionKind =
-  | 'run'
-  | 'walk'
-  | 'strength'
-  | 'nutrition'
-  | 'hydration'
-  | 'finance'
-  | 'relationship'
-  | 'habit'
-  | 'session';
-export type OccurrenceStatus = 'scheduled' | 'completed' | 'rescheduled' | 'skipped';
-
 export interface Activity {
   id: string;
   user_id: string;
@@ -283,12 +249,6 @@ export interface Activity {
   days_of_week: number[];
   target_per_week: number;
   scheduled_time: string | null;
-  action_kind?: ActionKind | string;
-  metric_key?: string | null;
-  metric_label?: string | null;
-  quantity_unit?: string | null;
-  planned_quantity?: number | null;
-  log_mode?: ActionLogMode | string;
   status: 'active' | 'paused';
   pause_start?: string | null;
   paused_until?: string | null;
@@ -306,12 +266,6 @@ export interface WeeklyResource {
   is_completed: boolean;
 }
 
-export interface ChallengeWeekPlanItem {
-  week_number: number;
-  focus: string;
-  target_summary?: string | null;
-}
-
 export interface Challenge {
   id: string;
   user_id: string;
@@ -320,11 +274,6 @@ export interface Challenge {
   area: AreaSlug;
   status: 'active' | 'paused' | 'completed';
   duration_weeks: number;
-  front_label?: string | null;
-  verifiable_outcome?: string | null;
-  start_date?: string | null;
-  end_date?: string | null;
-  weekly_plan?: ChallengeWeekPlanItem[];
   started_at: string;
   paused_at: string | null;
   pause_start?: string | null;
@@ -347,24 +296,10 @@ export interface ObjectiveEditPatch {
   motivation: string;
   area: AreaSlug;
   topic: string;
-  target_date?: string | null;
-  target_date_tbd?: boolean;
-  target_period_label?: string | null;
-  success_criteria?: string | null;
-  is_measurable?: boolean;
-  metric_name?: string | null;
-  metric_unit?: string | null;
-  baseline_value?: number | null;
-  target_value?: number | null;
-  milestones?: ObjectiveMilestone[];
 }
 
 export interface ChallengeEditPatch extends ObjectiveEditPatch {
   duration_weeks: number;
-  front_label?: string | null;
-  verifiable_outcome?: string | null;
-  start_date?: string | null;
-  end_date?: string | null;
 }
 
 export interface ActivityLog {
@@ -374,13 +309,6 @@ export interface ActivityLog {
   activity_id: string;
   log_date: string; // YYYY-MM-DD
   completed: boolean;
-  occurrence_status?: 'completed' | 'rescheduled' | 'skipped';
-  actual_quantity?: number | null;
-  quantity_unit?: string | null;
-  metric_key?: string | null;
-  original_scheduled_date?: string | null;
-  rescheduled_to_date?: string | null;
-  session_group_id?: string | null;
   notes: string | null;
   completed_at: string;
 }
@@ -585,37 +513,7 @@ export function resolveNextLevelProgress(xp: number): {
   };
 }
 
-/** Resolves IANA user timezone (preferences -> runtime browser -> Buenos Aires fallback) */
-export function resolveUserTimeZone(preferences?: Pick<UserPreferences, 'timezone'> | null): string {
-  const fromPref = preferences?.timezone?.trim();
-  if (fromPref) return fromPref;
-  try {
-    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (detected) return detected;
-  } catch {
-    // ignore
-  }
-  return 'America/Argentina/Buenos_Aires';
-}
-
-export function getLocalDateStr(date: Date = new Date(), timeZone?: string): string {
-  const tz = timeZone?.trim();
-  if (tz) {
-    try {
-      const parts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: tz,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }).formatToParts(date);
-      const y = parts.find(p => p.type === 'year')?.value;
-      const m = parts.find(p => p.type === 'month')?.value;
-      const d = parts.find(p => p.type === 'day')?.value;
-      if (y && m && d) return `${y}-${m}-${d}`;
-    } catch {
-      // Fall back to local Date getters if an invalid timezone string was supplied
-    }
-  }
+export function getLocalDateStr(date: Date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
@@ -878,13 +776,7 @@ export function isTaskVisibleOnInicioDate(
   selectedDate: string,
   todayDateStr: string = getLocalDateStr()
 ): boolean {
-  if (task.status === 'paused') {
-    const pactMeta = parseFutureSelfPactMeta(task.description);
-    if (pactMeta?.notUsefulDate) {
-      return pactMeta.notUsefulDate === todayDateStr && pactMeta.notUsefulDate === selectedDate;
-    }
-    return false;
-  }
+  if (task.status === 'paused') return false;
   if (task.status === 'completed') {
     const completedDay = getTaskCompletedDateStr(task);
     return Boolean(completedDay && completedDay === todayDateStr && completedDay === selectedDate);
@@ -984,236 +876,4 @@ export function computeChallengeWeeklyStats(params: {
   const earnedXp = habitCompleted * 50 + taskCompleted * 25;
 
   return { completedUnits, targetUnits, pct, earnedXp };
-}
-
-/* ==========================================================================
-   RITUAL «TU YO DE +10 AÑOS» (Stanford VHIL + MIT Future You)
-   Centralized Domain Types & Subscription Access Rules
-   ========================================================================== */
-
-export type FutureSelfSubtlety = 'sutil' | 'natural' | 'sabio';
-export type FutureSelfVisualMode = 'photo' | 'editorial_silhouette';
-export type FutureSelfFocusMode = 'encuentro' | 'reencuentro_mensual' | 'contraste_piloto';
-export type FutureSelfPactResolution = 'pending' | 'completed' | 'rescheduled' | 'not_useful';
-
-export interface FutureSelfTurn {
-  id: string;
-  role: 'user' | 'future_self';
-  content: string;
-  focusMode?: FutureSelfFocusMode;
-  created_at: string;
-}
-
-export interface FutureSelfPactDraft {
-  title: string;
-  moment: string;
-  planB: string;
-  area: AreaSlug | null;
-  objectiveId: string | null;
-  challengeId: string | null;
-  dueDate: string;
-  linkedExistingTaskId?: string | null;
-  linkedExistingActivityId?: string | null;
-}
-
-export interface FutureSelfClosureBundle {
-  letterTitle: string;
-  letterBody: string;
-  keyInsight: string;
-  pactSuggestion: FutureSelfPactDraft;
-}
-
-export interface FutureSelfInProgressDraft {
-  encounterId: string;
-  startedAt: string;
-  visualMode: FutureSelfVisualMode;
-  baseAge: number | null;
-  horizonYears: number;
-  includeDiary: boolean;
-  nonNegotiableValue: string;
-  biggestDriftFear: string;
-  modeFocus: FutureSelfFocusMode;
-  syntheticBackstory: string;
-  turns: FutureSelfTurn[];
-  quickPrompts: string[];
-  dilemmaUnderstood?: boolean;
-  closureDraft?: FutureSelfClosureBundle | null;
-  savedDiaryNoteId?: string | null;
-  savedTaskId?: string | null;
-  linkedExistingActionLabel?: string | null;
-  savedSessionId?: string | null;
-}
-
-export interface FutureSelfProfile {
-  id: string;
-  user_id: string;
-  base_age: number | null;
-  horizon_years: number;
-  visual_mode: FutureSelfVisualMode;
-  subtlety: FutureSelfSubtlety;
-  include_diary?: boolean;
-  source_photo_path: string | null;
-  aged_photo_path: string | null;
-  source_photo_data_url?: string | null;
-  aged_photo_data_url?: string | null;
-  non_negotiable_value: string;
-  biggest_drift_fear: string;
-  synthetic_backstory: string;
-  in_progress_draft?: FutureSelfInProgressDraft | null;
-  portraits_generated_count: number;
-  encounters_completed_count: number;
-  last_encounter_at: string | null;
-  consent_accepted_at: string | null;
-  updated_at: string;
-}
-
-export interface FutureSelfSessionRecord {
-  id: string;
-  user_id: string;
-  session_number: number;
-  horizon_years: number;
-  mode_focus: FutureSelfFocusMode;
-  turns: FutureSelfTurn[];
-  key_insight: string | null;
-  letter_title: string | null;
-  letter_body: string | null;
-  pact_title: string | null;
-  saved_diary_note_id: string | null;
-  created_task_id: string | null;
-  created_at: string;
-}
-
-export interface FutureSelfMetricRecord {
-  encounterId: string;
-  visualMode: FutureSelfVisualMode;
-  diaryIncluded: boolean;
-  startedAt: string;
-  pactChosenAt: string | null;
-  pactTaskId: string | null;
-  pactResolution: FutureSelfPactResolution | null;
-  pactCompletedAt: string | null;
-  completedWithin7d: boolean;
-}
-
-export interface FutureSelfCohortMetrics {
-  starts: number;
-  pactsChosen: number;
-  pactsCompletedWithin7d: number;
-}
-
-export interface FutureSelfDescriptiveSummary {
-  withPhoto: FutureSelfCohortMetrics;
-  withoutPhoto: FutureSelfCohortMetrics;
-  total: FutureSelfCohortMetrics;
-}
-
-export interface ParsedFutureSelfPactMeta {
-  isFutureSelfPact: true;
-  moment: string | null;
-  planB: string | null;
-  notUsefulDate: string | null;
-  cleanSummary: string;
-}
-
-const PACT_MARKER = '[Pacto +10]';
-
-export function formatFutureSelfPactDescription(params: {
-  moment?: string | null;
-  planB?: string | null;
-  notUsefulDate?: string | null;
-}): string {
-  const parts: string[] = [];
-  if (params.moment?.trim()) {
-    parts.push(`Momento: ${params.moment.trim()}`);
-  }
-  if (params.planB?.trim()) {
-    parts.push(`Plan B: ${params.planB.trim()}`);
-  }
-  parts.push(PACT_MARKER);
-  if (params.notUsefulDate?.trim()) {
-    parts.push(`[No me sirvió:${params.notUsefulDate.trim().slice(0, 10)}]`);
-  }
-  return parts.join(' · ');
-}
-
-export function parseFutureSelfPactMeta(
-  description?: string | null
-): ParsedFutureSelfPactMeta | null {
-  if (!description || !description.includes(PACT_MARKER)) return null;
-  const notUsefulMatch = description.match(/\[No me sirvi[oó]:(\d{4}-\d{2}-\d{2})\]/i);
-  const withoutTags = description
-    .replace(PACT_MARKER, '')
-    .replace(/\[No me sirvi[oó]:\d{4}-\d{2}-\d{2}\]/gi, '')
-    .replace(/\s*·\s*$/, '')
-    .trim();
-
-  const momentMatch = withoutTags.match(/Momento:\s*([^·]+)/i);
-  const planBMatch = withoutTags.match(/Plan B:\s*([^·]+)/i);
-
-  const moment = momentMatch?.[1]?.trim() || null;
-  const planB = planBMatch?.[1]?.trim() || null;
-  const summaryParts = [
-    moment ? `Momento: ${moment}` : null,
-    planB ? `Plan B: ${planB}` : null,
-  ].filter(Boolean);
-
-  return {
-    isFutureSelfPact: true,
-    moment,
-    planB,
-    notUsefulDate: notUsefulMatch?.[1] || null,
-    cleanSummary: summaryParts.join(' · ') || withoutTags,
-  };
-}
-
-export interface FutureSelfAccessState {
-  isPro: boolean;
-  canStartNewEncounter: boolean;
-  canGeneratePortrait: boolean;
-  remainingPortraits: number;
-  daysSinceLastEncounter: number | null;
-  statusBadge: string;
-}
-
-/**
- * Centralized Free vs. Conquo Pro access rule for «Tu Yo de +10 Años»:
- * - Free plan: 1 full encounter included (with up to 2 portrait generations so user can adjust subtlety once).
- * - Conquo Pro (monthly/annual): Monthly re-encounters, autopilot contrast mode & up to 8 portraits.
- */
-export function resolveFutureSelfAccessState(
-  subscriptionPlan?: SubscriptionPlanId | null,
-  profile?: FutureSelfProfile | null
-): FutureSelfAccessState {
-  const isPro = subscriptionPlan === 'monthly' || subscriptionPlan === 'annual';
-  const encounters = profile?.encounters_completed_count ?? 0;
-  const portraitsUsed = profile?.portraits_generated_count ?? 0;
-  const maxPortraits = isPro ? 24 : 6;
-  const remainingPortraits = Math.max(0, maxPortraits - portraitsUsed);
-
-  let daysSinceLastEncounter: number | null = null;
-  if (profile?.last_encounter_at) {
-    const lastMs = new Date(profile.last_encounter_at).getTime();
-    if (!Number.isNaN(lastMs)) {
-      daysSinceLastEncounter = Math.max(0, Math.floor((Date.now() - lastMs) / 86_400_000));
-    }
-  }
-
-  const canStartNewEncounter = isPro || encounters < 1;
-  const canGeneratePortrait = remainingPortraits > 0;
-
-  let statusBadge = '1 encuentro incluido';
-  if (encounters > 0) {
-    statusBadge = isPro ? `Conquo Pro · ${encounters} encuentro${encounters === 1 ? '' : 's'}` : 'Tu espejo +10 listo';
-  } else if (isPro) {
-    statusBadge = 'Incluido en Pro';
-  }
-
-  return {
-    isPro,
-    canStartNewEncounter,
-    canGeneratePortrait,
-    remainingPortraits,
-    daysSinceLastEncounter,
-    statusBadge,
-  };
 }

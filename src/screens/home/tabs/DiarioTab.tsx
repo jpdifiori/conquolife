@@ -19,7 +19,6 @@ interface DiarioTabProps {
   initialNoteId?: string | null;
   onClearInitialNoteId?: () => void;
   onDiscussNoteWithConqui?: (prompt: string) => void;
-  onOpenFutureSelf?: () => void;
   onOpenCreateCategory?: () => void;
   onSelectDate?: (dateStr: string) => void;
   onCreateNote: (params: {
@@ -133,7 +132,6 @@ export function DiarioTab({
   initialNoteId,
   onClearInitialNoteId,
   onDiscussNoteWithConqui,
-  onOpenFutureSelf,
   onOpenCreateCategory,
   onSelectDate,
   onCreateNote,
@@ -423,28 +421,6 @@ export function DiarioTab({
           <Icon name="arrow-right" size={20} />
         </span>
       </button>
-
-      {onOpenFutureSelf && (
-        <button
-          type="button"
-          id="btn-diario-open-future-self"
-          className="conqui-future-self-card"
-          onClick={onOpenFutureSelf}
-        >
-          <span className="conqui-future-self-card__orb" aria-hidden="true">
-            <Icon name="sparkle-star" size={18} color="#D1FF74" />
-          </span>
-          <span className="conqui-future-self-card__body">
-            <span className="conqui-future-self-card__title">
-              Tu Yo de +10 Años
-            </span>
-            <span className="conqui-future-self-card__sub">
-              Inspirado en investigaciones sobre la conexión con el yo futuro
-            </span>
-          </span>
-          <Icon name="arrow-right" size={18} />
-        </button>
-      )}
 
       {/* Date Context Bar linking WeekCalendar selection <-> Diary Notes */}
       {notes.length > 0 && (

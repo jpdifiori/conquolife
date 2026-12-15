@@ -824,8 +824,6 @@
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: 28px 34px 48px;
-  container-type: inline-size;
-  container-name: workspace;
 }
 
 .desktop-workspace > .home-content > .home-tab-panel {
@@ -1044,101 +1042,26 @@
   border-radius: 13px;
 }
 
-/* ---- Inicio (Loaded Bento Dashboard — Hoy + Esta Semana) ---- */
+/* ---- Inicio (Loaded Bento Dashboard) ---- */
 .app-container[data-layout="desktop"] .inicio-loaded-tab {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 22px;
-  align-items: start;
+  align-items: stretch;
   width: 100%;
   max-width: 1160px;
   padding: 4px 0 32px;
 }
 
-/* Safe default: EVERY direct block inside .inicio-loaded-tab spans all 12 columns so nothing ever squishes! */
-.app-container[data-layout="desktop"] .inicio-loaded-tab > * {
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .inicio-draft-banner,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .inicio-loaded__heading,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .fig-day-carousel,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .fig-day-empty-card,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .conquo-tasks-block,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .inicio-objectives-section,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > .inicio-loaded__areas-section,
+.app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-area-carousel-section {
   grid-column: 1 / -1;
-  min-inline-size: 0;
-  width: 100%;
-}
-
-.app-container[data-layout="desktop"] .hoy-agenda-card:not(.hoy-agenda-card--unified),
-.app-container[data-layout="desktop"] .week-exec-card,
-.app-container[data-layout="desktop"] .week-obj-metric-card,
-.app-container[data-layout="desktop"] .inicio-resources-card {
-  padding: 22px 24px;
-  border-radius: 26px;
-}
-
-.app-container[data-layout="desktop"] .hoy-agenda-card--unified {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  border: none;
-  box-shadow: none;
-}
-
-.app-container[data-layout="desktop"] .week-unified-quick-task {
-  padding: 18px 24px;
-  border-radius: 26px;
-}
-
-.app-container[data-layout="desktop"] .hoy-agenda-card__title {
-  font-size: 21px;
-}
-
-.app-container[data-layout="desktop"] .week-obj-filter-strip {
-  flex-wrap: wrap;
-  overflow: visible;
-}
-
-/* Roomy horizontal action rows on desktop workspace */
-@container workspace (min-width: 560px) {
-  .app-container[data-layout="desktop"] .hoy-row {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 10px 16px;
-    text-align: left;
-  }
-
-  .app-container[data-layout="desktop"] .hoy-row__main {
-    flex: 1;
-    min-inline-size: 0;
-    align-items: flex-start;
-    text-align: left;
-  }
-
-  .app-container[data-layout="desktop"] .hoy-row__actions {
-    flex-shrink: 0;
-    justify-content: flex-end;
-  }
-
-  .app-container[data-layout="desktop"] .week-compact-grid {
-    gap: 8px;
-  }
-
-  .app-container[data-layout="desktop"] .week-compact-day {
-    padding: 10px 6px;
-    border-radius: 15px;
-  }
-
-  .app-container[data-layout="desktop"] .week-compact-day__name {
-    font-size: 11px;
-  }
-
-  .app-container[data-layout="desktop"] .week-compact-day__num {
-    font-size: 15px;
-  }
-}
-
-/* Wide Workspace (>= 940px available width):
-   Unified Agenda spans all 12 cols so every action and task row fits cleanly on a single line */
-@container workspace (min-width: 940px) {
-  .app-container[data-layout="desktop"] .inicio-loaded-tab > #inicio-hoy-section {
-    grid-column: 1 / -1;
-  }
 }
 
 .app-container[data-layout="desktop"] .inicio-loaded-tab > .fig-day-carousel {
@@ -1155,15 +1078,16 @@
 }
 
 .app-container[data-layout="desktop"] #inicio-rings-card {
+  grid-column: 1 / -1;
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 24px 28px;
+  padding: 24px 32px;
 }
 
 .app-container[data-layout="desktop"] #inicio-rings-card .fig-rings-card__content {
   justify-content: space-around;
-  gap: 28px;
+  gap: 32px;
 }
 
 .app-container[data-layout="desktop"] #inicio-rings-card .fig-rings-legend {
@@ -1171,6 +1095,7 @@
 }
 
 .app-container[data-layout="desktop"] #inicio-diary-flash-card {
+  grid-column: 1 / -1;
   width: 100%;
   max-width: none;
   margin: 0;
@@ -1402,8 +1327,8 @@
   position: relative;
   inset: auto;
   top: auto;
-  width: min(620px, 92vw);
-  height: min(88dvh, 800px);
+  width: min(580px, 92vw);
+  height: min(86dvh, 780px);
   border-radius: 28px;
   padding-bottom: 24px;
   box-shadow: 0 28px 80px rgba(16, 10, 32, 0.28);
@@ -1505,16 +1430,4 @@
 .app-container[data-layout="desktop"] .desktop-conqui-dock > .obj-sheet-backdrop .obj-sheet__topbar {
   padding: 14px 18px 10px;
   border-bottom: 1px solid #F1ECF9;
-}
-
-.app-container[data-layout="desktop"] .desktop-conqui-dock .obj-inline-suggestions {
-  flex-wrap: wrap;
-  overflow: visible;
-  padding: 6px 14px 4px;
-  gap: 6px;
-}
-
-.app-container[data-layout="desktop"] .desktop-conqui-dock .obj-inline-chip {
-  font-size: 11.5px;
-  padding: 5px 10px;
 }

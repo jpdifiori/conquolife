@@ -3,7 +3,6 @@
    ========================================================================== */
 
 import { conquoDb } from '../lib/supabase';
-import { deleteFutureSelfPortraitsFromStorage } from '../lib/media';
 import {
   generateChallengeDraftWithAI,
   generateConquiChatReply,
@@ -14,30 +13,17 @@ import {
   getAreaLabel,
   getLocalDateStr,
   resolveLevelFromXp,
-  shiftDateByDays,
   slugifyCategoryName,
   type Activity,
   type ActivityLog,
   type AreaLabel,
   type AreaSlug,
   type Challenge,
-  type ChallengeWeekPlanItem,
   type ConquiMessage,
   type ConquoTask,
   type DiaryNote,
-  type FutureSelfDescriptiveSummary,
-  type FutureSelfFocusMode,
-  type FutureSelfInProgressDraft,
-  type FutureSelfMetricRecord,
-  type FutureSelfPactResolution,
-  type FutureSelfProfile,
-  type FutureSelfSessionRecord,
-  type FutureSelfSubtlety,
-  type FutureSelfTurn,
-  type FutureSelfVisualMode,
   type Objective,
   type ObjectiveDraftSession,
-  type ObjectiveMilestone,
   type SubtopicOption,
   type SupportTicket,
   type TaskPriority,
@@ -75,23 +61,19 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
       db
         .from('objectives')
         .select(
-          'id, user_id, title, area, topic, statement, motivation, status, target_date, target_date_tbd, target_period_label, success_criteria, is_measurable, metric_name, metric_unit, baseline_value, target_value, milestones, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
+          'id, user_id, title, area, topic, statement, motivation, status, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
         )
         .eq('user_id', userId)
         .neq('status', 'archived')
         .order('created_at', { ascending: false }),
       db
         .from('challenges')
-        .select(
-          'id, user_id, objective_id, title, area, status, duration_weeks, front_label, verifiable_outcome, start_date, end_date, weekly_plan, started_at, paused_at, pause_start, paused_until, completed_at, created_at'
-        )
+        .select('id, user_id, objective_id, title, area, status, duration_weeks, started_at, paused_at, pause_start, paused_until, completed_at, created_at')
         .eq('user_id', userId)
         .order('created_at', { ascending: false }),
       db
         .from('activities')
-        .select(
-          'id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, action_kind, metric_key, metric_label, quantity_unit, planned_quantity, log_mode, status, pause_start, paused_until, sort_order, created_at'
-        )
+        .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, pause_start, paused_until, sort_order, created_at')
         .eq('user_id', userId)
         .order('sort_order', { ascending: true }),
       db
@@ -101,9 +83,7 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
         .order('week_number', { ascending: true }),
       db
         .from('activity_logs')
-        .select(
-          'id, user_id, challenge_id, activity_id, log_date, completed, occurrence_status, actual_quantity, quantity_unit, metric_key, original_scheduled_date, rescheduled_to_date, session_group_id, notes, completed_at'
-        )
+        .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
         .eq('user_id', userId),
       db
         .from('tasks')
@@ -335,18 +315,6 @@ export async function createObjectiveAndChallenge(
     });
   }
 
-  const durationWeeks = Math.max(1, params.draft.durationWeeks || 4);
-  const resolvedStartDate = params.draft.startDate || getLocalDateStr();
-  const resolvedEndDate =
-    params.draft.endDate || shiftDateByDays(resolvedStartDate, durationWeeks * 7 - 1);
-  const resolvedWeeklyPlan: ChallengeWeekPlanItem[] =
-    params.draft.weeklyPlan && params.draft.weeklyPlan.length > 0
-      ? params.draft.weeklyPlan
-      : params.draft.resources.map((r, idx) => ({
-          week_number: idx + 1,
-          focus: r.content || r.title,
-        }));
-
   // Branch A: Link new Challenge to an existing Objective (without duplicating conquo_obj.objectives)
   if (params.existingObjective) {
     const parentObj = params.existingObjective;
@@ -358,12 +326,7 @@ export async function createObjectiveAndChallenge(
         title: params.draft.title,
         area: effectiveArea,
         status: 'active',
-        duration_weeks: durationWeeks,
-        front_label: params.draft.frontLabel || null,
-        verifiable_outcome: params.draft.verifiableOutcome || null,
-        start_date: resolvedStartDate,
-        end_date: resolvedEndDate,
-        weekly_plan: resolvedWeeklyPlan,
+        duration_weeks: 4,
       })
       .select('*')
       .single();
@@ -386,41 +349,12 @@ export async function createObjectiveAndChallenge(
             frequency_type: 'weekly',
             days_of_week: a.days_of_week.length > 0 ? a.days_of_week : [1, 3, 5],
             target_per_week: a.target_per_week || a.days_of_week.length || 3,
-            scheduled_time: a.scheduled_time || null,
-            action_kind: a.action_kind || 'session',
-            metric_key: a.metric_key || null,
-            metric_label: a.metric_label || null,
-            quantity_unit: a.quantity_unit || null,
-            planned_quantity: a.planned_quantity ?? null,
-            log_mode: a.log_mode || 'check_note',
             status: 'active',
             sort_order: idx,
           }))
         )
         .select('*');
       insertedActs = (actRows || []) as Activity[];
-    }
-
-    let createdOneOffTasks: ConquoTask[] = [];
-    if (params.draft.oneOffTasks && params.draft.oneOffTasks.length > 0) {
-      const { data: tRows } = await db
-        .from('tasks')
-        .insert(
-          params.draft.oneOffTasks
-            .filter(t => t.title?.trim())
-            .map(t => ({
-              user_id: userId,
-              objective_id: parentObj.id,
-              challenge_id: insertedCh.id,
-              area: effectiveArea,
-              title: t.title.trim(),
-              due_date: t.due_date || null,
-              priority: 'medium',
-              status: 'pending',
-            }))
-        )
-        .select('*');
-      createdOneOffTasks = (tRows || []) as ConquoTask[];
     }
 
     let insertedRes: WeeklyResource[] = [];
@@ -480,19 +414,15 @@ export async function createObjectiveAndChallenge(
     await clearUserOnboardingDraft(userId);
     await adjustUserXp(userId, 100);
 
-    return Object.assign(
-      {
-        ...(insertedCh as Omit<Challenge, 'activities' | 'resources'>),
-        objective: resolvedObjective,
-        activities: insertedActs,
-        resources: insertedRes,
-      },
-      { _createdTasks: createdOneOffTasks }
-    );
+    return {
+      ...(insertedCh as Omit<Challenge, 'activities' | 'resources'>),
+      objective: resolvedObjective,
+      activities: insertedActs,
+      resources: insertedRes,
+    };
   }
 
   // Branch B: Create brand-new Objective + Challenge atomically via SQL RPC
-  const objectiveTitle = params.draft.objectiveTitle?.trim() || params.draft.title;
   const { data: bundleData, error: rpcErr } = await db.rpc('create_objective_bundle', {
     p_user_id: userId,
     p_area: params.area,
@@ -505,78 +435,21 @@ export async function createObjectiveAndChallenge(
       description: a.description || null,
       days_of_week: a.days_of_week,
       target_per_week: a.target_per_week || a.days_of_week.length || 3,
-      scheduled_time: a.scheduled_time || null,
-      action_kind: a.action_kind || 'session',
-      metric_key: a.metric_key || null,
-      metric_label: a.metric_label || null,
-      quantity_unit: a.quantity_unit || null,
-      planned_quantity: a.planned_quantity ?? null,
-      log_mode: a.log_mode || 'check_note',
     })),
     p_resources: params.draft.resources.map(r => ({
       title: r.title,
       content: r.content,
     })),
     p_messages: msgRows,
-    p_objective_meta: {
-      title: objectiveTitle,
-      target_date: params.draft.targetDateTbd ? null : params.draft.targetDate || null,
-      target_date_tbd: Boolean(params.draft.targetDateTbd),
-      target_period_label: params.draft.targetPeriodLabel || null,
-      success_criteria: params.draft.successCriteria || null,
-      is_measurable: Boolean(params.draft.isMeasurable),
-      metric_name: params.draft.metricName || null,
-      metric_unit: params.draft.metricUnit || null,
-      baseline_value: params.draft.baselineValue ?? null,
-      target_value: params.draft.targetValue ?? null,
-      milestones: params.draft.milestones || [],
-    },
-    p_challenge_meta: {
-      title: params.draft.title,
-      front_label: params.draft.frontLabel || null,
-      verifiable_outcome: params.draft.verifiableOutcome || null,
-      duration_weeks: durationWeeks,
-      start_date: resolvedStartDate,
-      end_date: resolvedEndDate,
-      weekly_plan: resolvedWeeklyPlan,
-    },
   });
 
   if (!rpcErr && bundleData?.challenge) {
-    const createdObj = bundleData.objective as Objective;
-    const createdCh = bundleData.challenge as Omit<Challenge, 'activities' | 'resources'>;
-
-    let createdOneOffTasks: ConquoTask[] = [];
-    if (params.draft.oneOffTasks && params.draft.oneOffTasks.length > 0) {
-      const { data: tRows } = await db
-        .from('tasks')
-        .insert(
-          params.draft.oneOffTasks
-            .filter(t => t.title?.trim())
-            .map(t => ({
-              user_id: userId,
-              objective_id: createdObj.id,
-              challenge_id: createdCh.id,
-              area: params.area,
-              title: t.title.trim(),
-              due_date: t.due_date || null,
-              priority: 'medium',
-              status: 'pending',
-            }))
-        )
-        .select('*');
-      createdOneOffTasks = (tRows || []) as ConquoTask[];
-    }
-
-    return Object.assign(
-      {
-        ...createdCh,
-        objective: createdObj,
-        activities: (bundleData.activities || []) as Activity[],
-        resources: (bundleData.resources || []) as WeeklyResource[],
-      },
-      { _createdTasks: createdOneOffTasks }
-    );
+    return {
+      ...(bundleData.challenge as Omit<Challenge, 'activities' | 'resources'>),
+      objective: bundleData.objective as Objective,
+      activities: (bundleData.activities || []) as Activity[],
+      resources: (bundleData.resources || []) as WeeklyResource[],
+    };
   }
 
   console.error('[Conquo Data] Error en RPC create_objective_bundle:', rpcErr);
@@ -652,16 +525,6 @@ export async function updateObjectiveFields(
     statement?: string;
     motivation?: string | null;
     status?: 'active' | 'paused' | 'completed';
-    target_date?: string | null;
-    target_date_tbd?: boolean;
-    target_period_label?: string | null;
-    success_criteria?: string | null;
-    is_measurable?: boolean;
-    metric_name?: string | null;
-    metric_unit?: string | null;
-    baseline_value?: number | null;
-    target_value?: number | null;
-    milestones?: ObjectiveMilestone[];
     pause_start?: string | null;
     paused_until?: string | null;
   },
@@ -744,11 +607,6 @@ export async function updateChallengeFields(
     title?: string;
     area?: AreaSlug;
     duration_weeks?: number;
-    front_label?: string | null;
-    verifiable_outcome?: string | null;
-    start_date?: string | null;
-    end_date?: string | null;
-    weekly_plan?: ChallengeWeekPlanItem[];
     status?: 'active' | 'paused' | 'completed';
     pause_start?: string | null;
     paused_until?: string | null;
@@ -760,16 +618,6 @@ export async function updateChallengeFields(
     topic?: string;
     statement?: string;
     motivation?: string | null;
-    target_date?: string | null;
-    target_date_tbd?: boolean;
-    target_period_label?: string | null;
-    success_criteria?: string | null;
-    is_measurable?: boolean;
-    metric_name?: string | null;
-    metric_unit?: string | null;
-    baseline_value?: number | null;
-    target_value?: number | null;
-    milestones?: ObjectiveMilestone[];
     status?: 'active' | 'paused' | 'completed';
     pause_start?: string | null;
     paused_until?: string | null;
@@ -945,12 +793,6 @@ export async function addActivityToChallenge(
     days_of_week: number[];
     description?: string | null;
     scheduled_time?: string | null;
-    action_kind?: string;
-    metric_key?: string | null;
-    metric_label?: string | null;
-    quantity_unit?: string | null;
-    planned_quantity?: number | null;
-    log_mode?: string;
     sortOrder?: number;
   }
 ): Promise<Activity | null> {
@@ -965,18 +807,10 @@ export async function addActivityToChallenge(
       days_of_week: params.days_of_week,
       target_per_week: params.days_of_week.length || 3,
       scheduled_time: params.scheduled_time || null,
-      action_kind: params.action_kind || 'session',
-      metric_key: params.metric_key || null,
-      metric_label: params.metric_label || null,
-      quantity_unit: params.quantity_unit || null,
-      planned_quantity: params.planned_quantity ?? null,
-      log_mode: params.log_mode || 'check_note',
       status: 'active',
       sort_order: params.sortOrder ?? 99,
     })
-    .select(
-      'id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, action_kind, metric_key, metric_label, quantity_unit, planned_quantity, log_mode, status, sort_order, created_at'
-    )
+    .select('id, user_id, challenge_id, title, description, frequency_type, days_of_week, target_per_week, scheduled_time, status, sort_order, created_at')
     .single();
 
   if (error || !data) return null;
@@ -1003,12 +837,6 @@ export async function updateActivityFields(
     description?: string | null;
     days_of_week?: number[];
     scheduled_time?: string | null;
-    action_kind?: string;
-    metric_key?: string | null;
-    metric_label?: string | null;
-    quantity_unit?: string | null;
-    planned_quantity?: number | null;
-    log_mode?: string;
     status?: 'active' | 'paused';
     pause_start?: string | null;
     paused_until?: string | null;
@@ -1033,9 +861,6 @@ export async function deleteActivityById(activityId: string): Promise<boolean> {
   return !error;
 }
 
-const ACTIVITY_LOG_SELECT_COLS =
-  'id, user_id, challenge_id, activity_id, log_date, completed, occurrence_status, actual_quantity, quantity_unit, metric_key, original_scheduled_date, rescheduled_to_date, session_group_id, notes, completed_at';
-
 /** Saves or updates "Mis reseñas" note for a daily activity log — Flow 11 */
 export async function saveActivityReviewNote(params: {
   userId: string;
@@ -1053,14 +878,12 @@ export async function saveActivityReviewNote(params: {
         activity_id: params.activityId,
         log_date: params.logDate,
         completed: true,
-        occurrence_status: 'completed',
         notes: params.notes.trim(),
         completed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
       },
       { onConflict: 'activity_id,log_date' }
     )
-    .select(ACTIVITY_LOG_SELECT_COLS)
+    .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
     .single();
 
   return (data as ActivityLog) || null;
@@ -1073,10 +896,9 @@ export async function toggleActivityLogForDate(params: {
   activityId: string;
   logDate: string;
   currentlyCompleted: boolean;
-  todayDateStr?: string;
 }): Promise<{ log: ActivityLog | null; gamification: UserGamification }> {
   const db = conquoDb();
-  const today = params.todayDateStr || getLocalDateStr();
+  const today = getLocalDateStr();
 
   // Guard against completing habits in the future
   if (params.logDate > today && !params.currentlyCompleted) {
@@ -1104,261 +926,14 @@ export async function toggleActivityLogForDate(params: {
         activity_id: params.activityId,
         log_date: params.logDate,
         completed: true,
-        occurrence_status: 'completed',
         completed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
       },
       { onConflict: 'activity_id,log_date' }
     )
-    .select(ACTIVITY_LOG_SELECT_COLS)
+    .select('id, user_id, challenge_id, activity_id, log_date, completed, notes, completed_at')
     .single();
 
   const gamification = await adjustUserXp(params.userId, 50);
-  return { log: (data as ActivityLog) || null, gamification };
-}
-
-/**
- * Registers or edits a canonical real-world session (`session_group_id`).
- * - A session is registered ONCE with real date, optional real quantity (null = "sin registrar", never 0),
- *   and optional note.
- * - If the session contributes to >1 challenge of the same Objective (`linkedTargets`), all rows share
- *   the SAME `session_group_id` so weekly aggregation counts 1 session + its quantity ONCE.
- * - Editing an existing session updates all rows in that `session_group_id` (including date changes)
- *   and recalculates the week cleanly.
- */
-export async function registerOrUpdateSessionExecution(params: {
-  userId: string;
-  challengeId: string;
-  activityId: string;
-  realDate: string;
-  previousLogDate?: string | null;
-  existingSessionGroupId?: string | null;
-  wasAlreadyCompleted?: boolean;
-  actualQuantity: number | null;
-  quantityUnit?: string | null;
-  metricKey?: string | null;
-  notes?: string | null;
-  originalScheduledDate?: string | null;
-  linkedTargets?: {
-    challengeId: string;
-    activityId: string;
-    metricKey?: string | null;
-    quantityUnit?: string | null;
-  }[];
-  todayDateStr?: string;
-}): Promise<{ logs: ActivityLog[]; removedLogIds: string[]; gamification: UserGamification }> {
-  const db = conquoDb();
-  const today = params.todayDateStr || getLocalDateStr();
-  const safeRealDate = params.realDate > today ? today : params.realDate;
-  const sessionGroupId =
-    params.existingSessionGroupId ||
-    (typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-0000-4000-8000-000000000000`);
-
-  const allTargets: {
-    challengeId: string;
-    activityId: string;
-    metricKey?: string | null;
-    quantityUnit?: string | null;
-  }[] = [
-    {
-      challengeId: params.challengeId,
-      activityId: params.activityId,
-      metricKey: params.metricKey || null,
-      quantityUnit: params.quantityUnit || null,
-    },
-    ...(params.linkedTargets || []).filter(t => t.activityId !== params.activityId),
-  ];
-
-  const removedLogIds: string[] = [];
-
-  // If editing an existing session group and either the date changed or targets were unselected, clean stale rows first
-  if (params.existingSessionGroupId) {
-    const { data: prevGroupRows } = await db
-      .from('activity_logs')
-      .select('id, activity_id, log_date')
-      .eq('user_id', params.userId)
-      .eq('session_group_id', params.existingSessionGroupId);
-
-    const keepActivityIds = new Set(allTargets.map(t => t.activityId));
-    const toDeleteIds = (prevGroupRows || [])
-      .filter(r => r.log_date !== safeRealDate || !keepActivityIds.has(r.activity_id))
-      .map(r => r.id as string);
-
-    if (toDeleteIds.length > 0) {
-      await db.from('activity_logs').delete().in('id', toDeleteIds);
-      removedLogIds.push(...toDeleteIds);
-    }
-  } else if (
-    params.wasAlreadyCompleted &&
-    params.previousLogDate &&
-    params.previousLogDate !== safeRealDate
-  ) {
-    const { data: oldRow } = await db
-      .from('activity_logs')
-      .delete()
-      .eq('activity_id', params.activityId)
-      .eq('log_date', params.previousLogDate)
-      .select('id');
-    if (oldRow?.[0]?.id) removedLogIds.push(oldRow[0].id as string);
-  }
-
-  const nowIso = new Date().toISOString();
-  const cleanQty =
-    params.actualQuantity != null && Number.isFinite(Number(params.actualQuantity))
-      ? Number(params.actualQuantity)
-      : null;
-
-  const upsertRows = allTargets.map((t, idx) => {
-    const resolvedMetricKey = idx === 0 ? params.metricKey || null : t.metricKey || params.metricKey || null;
-    const sharesSameMetric = !resolvedMetricKey || resolvedMetricKey === (params.metricKey || null);
-    return {
-      user_id: params.userId,
-      challenge_id: t.challengeId,
-      activity_id: t.activityId,
-      log_date: safeRealDate,
-      completed: true,
-      occurrence_status: 'completed',
-      actual_quantity: sharesSameMetric ? cleanQty : null,
-      quantity_unit: sharesSameMetric ? params.quantityUnit || null : t.quantityUnit || null,
-      metric_key: resolvedMetricKey,
-      original_scheduled_date: idx === 0 ? params.originalScheduledDate || null : null,
-      rescheduled_to_date: null,
-      session_group_id: sessionGroupId,
-      notes: params.notes?.trim() || null,
-      completed_at: nowIso,
-      updated_at: nowIso,
-    };
-  });
-
-  const { data: savedRows, error: upsertErr } = await db
-    .from('activity_logs')
-    .upsert(upsertRows, { onConflict: 'activity_id,log_date' })
-    .select(ACTIVITY_LOG_SELECT_COLS);
-
-  if (upsertErr) {
-    console.error('[Conquo Data] Error guardando registro de sesión:', upsertErr);
-  }
-
-  const xpDelta = params.wasAlreadyCompleted ? 0 : 50;
-  const gamification = await adjustUserXp(params.userId, xpDelta);
-
-  return {
-    logs: (savedRows || []) as ActivityLog[],
-    removedLogIds,
-    gamification,
-  };
-}
-
-/**
- * Reschedules an occurrence from `fromDate` to `toDate` WITHOUT duplicating the activity
- * and WITHOUT marking it completed, while preserving `original_scheduled_date` in history.
- */
-export async function rescheduleActivityOccurrence(params: {
-  userId: string;
-  challengeId: string;
-  activityId: string;
-  fromDate: string;
-  toDate: string;
-  originalScheduledDate?: string | null;
-  notes?: string | null;
-}): Promise<ActivityLog | null> {
-  if (!params.toDate || params.toDate === params.fromDate) return null;
-  const db = conquoDb();
-  const nowIso = new Date().toISOString();
-  const canonicalOriginDate = params.originalScheduledDate || params.fromDate;
-
-  const { data, error } = await db
-    .from('activity_logs')
-    .upsert(
-      {
-        user_id: params.userId,
-        challenge_id: params.challengeId,
-        activity_id: params.activityId,
-        log_date: canonicalOriginDate,
-        completed: false,
-        occurrence_status: 'rescheduled',
-        actual_quantity: null,
-        original_scheduled_date: canonicalOriginDate,
-        rescheduled_to_date: params.toDate,
-        notes: params.notes?.trim() || null,
-        completed_at: nowIso,
-        updated_at: nowIso,
-      },
-      { onConflict: 'activity_id,log_date' }
-    )
-    .select(ACTIVITY_LOG_SELECT_COLS)
-    .single();
-
-  if (error || !data) {
-    console.error('[Conquo Data] Error reprogramando actividad:', error);
-    return null;
-  }
-  return data as ActivityLog;
-}
-
-/**
- * Marks an occurrence on `logDate` as "Omitida" (`skipped`) or clears an override/completion
- * back to "Programada".
- */
-export async function setActivityOccurrenceSkippedOrClear(params: {
-  userId: string;
-  challengeId: string;
-  activityId: string;
-  logDate: string;
-  action: 'skip' | 'clear';
-  wasCompleted?: boolean;
-  existingSessionGroupId?: string | null;
-  notes?: string | null;
-}): Promise<{ log: ActivityLog | null; removedGroupId?: string | null; gamification: UserGamification }> {
-  const db = conquoDb();
-  const nowIso = new Date().toISOString();
-
-  if (params.action === 'clear') {
-    if (params.existingSessionGroupId) {
-      await db
-        .from('activity_logs')
-        .delete()
-        .eq('user_id', params.userId)
-        .eq('session_group_id', params.existingSessionGroupId);
-    } else {
-      await db
-        .from('activity_logs')
-        .delete()
-        .eq('activity_id', params.activityId)
-        .eq('log_date', params.logDate);
-    }
-    const gamification = await adjustUserXp(params.userId, params.wasCompleted ? -50 : 0);
-    return {
-      log: null,
-      removedGroupId: params.existingSessionGroupId || null,
-      gamification,
-    };
-  }
-
-  const { data } = await db
-    .from('activity_logs')
-    .upsert(
-      {
-        user_id: params.userId,
-        challenge_id: params.challengeId,
-        activity_id: params.activityId,
-        log_date: params.logDate,
-        completed: false,
-        occurrence_status: 'skipped',
-        actual_quantity: null,
-        rescheduled_to_date: null,
-        notes: params.notes?.trim() || null,
-        completed_at: nowIso,
-        updated_at: nowIso,
-      },
-      { onConflict: 'activity_id,log_date' }
-    )
-    .select(ACTIVITY_LOG_SELECT_COLS)
-    .single();
-
-  const gamification = await adjustUserXp(params.userId, params.wasCompleted ? -50 : 0);
   return { log: (data as ActivityLog) || null, gamification };
 }
 
@@ -1509,12 +1084,6 @@ export async function toggleTaskCompletedInDb(params: {
     .single();
 
   const gamification = await adjustUserXp(params.userId, params.currentlyCompleted ? -25 : 25);
-  void recordFutureSelfPactResolutionByTask(
-    params.userId,
-    params.taskId,
-    params.currentlyCompleted ? 'pending' : 'completed',
-    nowIso
-  );
   return { task: (data as ConquoTask) || null, gamification };
 }
 
@@ -1638,12 +1207,7 @@ export async function sendMessageToConqui(params: {
   conversationId: string;
   text: string;
   history: ConquiMessage[];
-  objectives?: Objective[];
   challenges?: Challenge[];
-  activityLogs?: ActivityLog[];
-  tasks?: ConquoTask[];
-  customCategories?: UserCategory[];
-  todayDateStr?: string;
   gamification?: UserGamification;
   recentDiarySummary?: string;
 }): Promise<{ userMsg: ConquiMessage | null; assistantMsg: ConquiMessage | null }> {
@@ -1664,12 +1228,7 @@ export async function sendMessageToConqui(params: {
     firstName: params.firstName,
     text: params.text,
     history: params.history,
-    objectives: params.objectives,
     challenges: params.challenges,
-    activityLogs: params.activityLogs,
-    tasks: params.tasks,
-    customCategories: params.customCategories,
-    todayDateStr: params.todayDateStr,
     gamification: params.gamification,
     recentDiarySummary: params.recentDiarySummary,
   });
@@ -1708,657 +1267,4 @@ export async function sendMessageToConqui(params: {
     userMsg: (userMsg as ConquiMessage) || null,
     assistantMsg: (assistantMsg as ConquiMessage) || null,
   };
-}
-
-/* ==========================================================================
-   RITUAL «TU YO DE +10 AÑOS» CRUD — conquo_obj.future_self_profiles & sessions
-   Includes seamless owner-scoped local cache mirroring so the feature works
-   100% reliably both before and after running migration 012 in SQL Editor.
-   ========================================================================== */
-
-const FUTURE_PROFILE_COLS =
-  'id, user_id, base_age, horizon_years, visual_mode, subtlety, source_photo_path, aged_photo_path, non_negotiable_value, biggest_drift_fear, synthetic_backstory, portraits_generated_count, encounters_completed_count, last_encounter_at, consent_accepted_at, updated_at';
-
-const FUTURE_SESSION_COLS =
-  'id, user_id, session_number, horizon_years, mode_focus, turns, key_insight, letter_title, letter_body, pact_title, saved_diary_note_id, created_task_id, created_at';
-
-interface LocalFutureSelfMirror {
-  profile: FutureSelfProfile | null;
-  sessions: FutureSelfSessionRecord[];
-}
-
-function getLocalFutureSelfKey(userId: string): string {
-  return `conquo_future_self_v1_${userId}`;
-}
-
-function getLocalFutureSelfMetricsKey(userId: string): string {
-  return `conquo_future_self_metrics_v1_${userId}`;
-}
-
-function readLocalFutureSelfMirror(userId: string): LocalFutureSelfMirror {
-  if (typeof window === 'undefined' || !userId) {
-    return { profile: null, sessions: [] };
-  }
-  try {
-    const raw = window.localStorage.getItem(getLocalFutureSelfKey(userId));
-    if (!raw) return { profile: null, sessions: [] };
-    const parsed = JSON.parse(raw) as Partial<LocalFutureSelfMirror>;
-    return {
-      profile: parsed.profile || null,
-      sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
-    };
-  } catch {
-    return { profile: null, sessions: [] };
-  }
-}
-
-function writeLocalFutureSelfMirror(userId: string, next: LocalFutureSelfMirror): void {
-  if (typeof window === 'undefined' || !userId) return;
-  try {
-    window.localStorage.setItem(getLocalFutureSelfKey(userId), JSON.stringify(next));
-  } catch {
-    // Ignore storage quota warnings on large data URLs
-  }
-}
-
-export async function fetchFutureSelfBundle(userId: string): Promise<{
-  profile: FutureSelfProfile | null;
-  sessions: FutureSelfSessionRecord[];
-}> {
-  if (!userId) return { profile: null, sessions: [] };
-
-  const local = readLocalFutureSelfMirror(userId);
-  const db = conquoDb();
-
-  const [profRes, sessRes] = await Promise.all([
-    db.from('future_self_profiles').select(FUTURE_PROFILE_COLS).eq('user_id', userId).maybeSingle(),
-    db
-      .from('future_self_sessions')
-      .select(FUTURE_SESSION_COLS)
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(12),
-  ]);
-
-  const dbProfile = !profRes.error && profRes.data ? (profRes.data as FutureSelfProfile) : null;
-  const dbSessions =
-    !sessRes.error && Array.isArray(sessRes.data)
-      ? (sessRes.data as FutureSelfSessionRecord[])
-      : null;
-
-  const mergedProfile: FutureSelfProfile | null = dbProfile
-    ? {
-        ...dbProfile,
-        include_diary: local.profile?.include_diary ?? true,
-        in_progress_draft: local.profile?.in_progress_draft ?? null,
-        source_photo_data_url: local.profile?.source_photo_data_url || null,
-        aged_photo_data_url: local.profile?.aged_photo_data_url || null,
-      }
-    : local.profile;
-
-  // Merge DB sessions with any locally stored sessions (deduped by id)
-  const sessionMap = new Map<string, FutureSelfSessionRecord>();
-  for (const s of dbSessions || []) sessionMap.set(s.id, s);
-  for (const s of local.sessions || []) {
-    if (!sessionMap.has(s.id)) sessionMap.set(s.id, s);
-  }
-  const mergedSessions = Array.from(sessionMap.values()).sort((a, b) =>
-    b.created_at.localeCompare(a.created_at)
-  );
-
-  if (mergedProfile || mergedSessions.length > 0) {
-    writeLocalFutureSelfMirror(userId, {
-      profile: mergedProfile,
-      sessions: mergedSessions,
-    });
-  }
-
-  return { profile: mergedProfile, sessions: mergedSessions };
-}
-
-export async function upsertFutureSelfProfileInDb(
-  userId: string,
-  patch: {
-    base_age?: number | null;
-    horizon_years?: number;
-    visual_mode?: FutureSelfVisualMode;
-    subtlety?: FutureSelfSubtlety;
-    include_diary?: boolean;
-    in_progress_draft?: FutureSelfInProgressDraft | null;
-    source_photo_path?: string | null;
-    aged_photo_path?: string | null;
-    source_photo_data_url?: string | null;
-    aged_photo_data_url?: string | null;
-    non_negotiable_value?: string;
-    biggest_drift_fear?: string;
-    synthetic_backstory?: string;
-    portraits_generated_count?: number;
-    encounters_completed_count?: number;
-    last_encounter_at?: string | null;
-    consent_accepted_at?: string | null;
-  }
-): Promise<FutureSelfProfile> {
-  const local = readLocalFutureSelfMirror(userId);
-  const nowIso = new Date().toISOString();
-
-  const resolvedBaseAge =
-    patch.base_age !== undefined ? patch.base_age : (local.profile?.base_age ?? null);
-
-  const mergedRow: FutureSelfProfile = {
-    id: local.profile?.id || `local-fs-${userId}`,
-    user_id: userId,
-    base_age: resolvedBaseAge,
-    horizon_years: patch.horizon_years ?? local.profile?.horizon_years ?? 10,
-    visual_mode: patch.visual_mode ?? local.profile?.visual_mode ?? 'editorial_silhouette',
-    subtlety: patch.subtlety ?? local.profile?.subtlety ?? 'natural',
-    include_diary: patch.include_diary ?? local.profile?.include_diary ?? true,
-    in_progress_draft:
-      patch.in_progress_draft !== undefined
-        ? patch.in_progress_draft
-        : (local.profile?.in_progress_draft ?? null),
-    source_photo_path:
-      patch.source_photo_path !== undefined
-        ? patch.source_photo_path
-        : (local.profile?.source_photo_path ?? null),
-    aged_photo_path:
-      patch.aged_photo_path !== undefined
-        ? patch.aged_photo_path
-        : (local.profile?.aged_photo_path ?? null),
-    source_photo_data_url:
-      patch.source_photo_data_url !== undefined
-        ? patch.source_photo_data_url
-        : (local.profile?.source_photo_data_url ?? null),
-    aged_photo_data_url:
-      patch.aged_photo_data_url !== undefined
-        ? patch.aged_photo_data_url
-        : (local.profile?.aged_photo_data_url ?? null),
-    non_negotiable_value:
-      patch.non_negotiable_value ?? local.profile?.non_negotiable_value ?? '',
-    biggest_drift_fear: patch.biggest_drift_fear ?? local.profile?.biggest_drift_fear ?? '',
-    synthetic_backstory: patch.synthetic_backstory ?? local.profile?.synthetic_backstory ?? '',
-    portraits_generated_count:
-      patch.portraits_generated_count ?? local.profile?.portraits_generated_count ?? 0,
-    encounters_completed_count:
-      patch.encounters_completed_count ?? local.profile?.encounters_completed_count ?? 0,
-    last_encounter_at:
-      patch.last_encounter_at !== undefined
-        ? patch.last_encounter_at
-        : (local.profile?.last_encounter_at ?? null),
-    consent_accepted_at:
-      patch.consent_accepted_at !== undefined
-        ? patch.consent_accepted_at
-        : (local.profile?.consent_accepted_at ?? null),
-    updated_at: nowIso,
-  };
-
-  // Note: legacy DB constraint before migration 012 update might require non-null integer base_age;
-  // only send non-null base_age to DB if legacy constraint rejects null, preserving null in mergedRow.
-  const dbPayload: Record<string, unknown> = {
-    user_id: userId,
-    base_age: mergedRow.base_age,
-    horizon_years: mergedRow.horizon_years,
-    visual_mode: mergedRow.visual_mode,
-    subtlety: mergedRow.subtlety,
-    source_photo_path: mergedRow.source_photo_path,
-    aged_photo_path: mergedRow.aged_photo_path,
-    non_negotiable_value: mergedRow.non_negotiable_value,
-    biggest_drift_fear: mergedRow.biggest_drift_fear,
-    synthetic_backstory: mergedRow.synthetic_backstory,
-    portraits_generated_count: mergedRow.portraits_generated_count,
-    encounters_completed_count: mergedRow.encounters_completed_count,
-    last_encounter_at: mergedRow.last_encounter_at,
-    consent_accepted_at: mergedRow.consent_accepted_at,
-    updated_at: nowIso,
-  };
-
-  const { data, error } = await conquoDb()
-    .from('future_self_profiles')
-    .upsert(dbPayload, { onConflict: 'user_id' })
-    .select(FUTURE_PROFILE_COLS)
-    .single();
-
-  const finalProfile: FutureSelfProfile =
-    !error && data
-      ? {
-          ...(data as FutureSelfProfile),
-          base_age: mergedRow.base_age,
-          include_diary: mergedRow.include_diary,
-          in_progress_draft: mergedRow.in_progress_draft,
-          source_photo_data_url: mergedRow.source_photo_data_url,
-          aged_photo_data_url: mergedRow.aged_photo_data_url,
-        }
-      : mergedRow;
-
-  writeLocalFutureSelfMirror(userId, {
-    profile: finalProfile,
-    sessions: local.sessions,
-  });
-
-  return finalProfile;
-}
-
-export async function saveFutureSelfInProgressDraft(
-  userId: string,
-  draft: FutureSelfInProgressDraft | null
-): Promise<void> {
-  const local = readLocalFutureSelfMirror(userId);
-  if (!local.profile && !draft) return;
-  const nowIso = new Date().toISOString();
-  const nextProfile: FutureSelfProfile = local.profile
-    ? { ...local.profile, in_progress_draft: draft, updated_at: nowIso }
-    : {
-        id: `local-fs-${userId}`,
-        user_id: userId,
-        base_age: draft?.baseAge ?? null,
-        horizon_years: draft?.horizonYears ?? 10,
-        visual_mode: draft?.visualMode ?? 'editorial_silhouette',
-        subtlety: 'natural',
-        include_diary: draft?.includeDiary ?? true,
-        source_photo_path: null,
-        aged_photo_path: null,
-        non_negotiable_value: draft?.nonNegotiableValue ?? '',
-        biggest_drift_fear: draft?.biggestDriftFear ?? '',
-        synthetic_backstory: draft?.syntheticBackstory ?? '',
-        in_progress_draft: draft,
-        portraits_generated_count: 0,
-        encounters_completed_count: 0,
-        last_encounter_at: null,
-        consent_accepted_at: null,
-        updated_at: nowIso,
-      };
-  writeLocalFutureSelfMirror(userId, {
-    profile: nextProfile,
-    sessions: local.sessions,
-  });
-}
-
-export async function saveFutureSelfSessionInDb(
-  userId: string,
-  params: {
-    existing_session_id?: string | null;
-    session_number: number;
-    horizon_years: number;
-    mode_focus: FutureSelfFocusMode;
-    turns: FutureSelfTurn[];
-    key_insight: string;
-    letter_title: string | null;
-    letter_body: string | null;
-    pact_title: string | null;
-    saved_diary_note_id?: string | null;
-    created_task_id?: string | null;
-  }
-): Promise<{ session: FutureSelfSessionRecord; gamification?: UserGamification }> {
-  const nowIso = new Date().toISOString();
-  const local = readLocalFutureSelfMirror(userId);
-
-  if (params.existing_session_id) {
-    const existingLocal = local.sessions.find(s => s.id === params.existing_session_id);
-    const updatedPatch = {
-      letter_title: params.letter_title ?? existingLocal?.letter_title ?? null,
-      letter_body: params.letter_body ?? existingLocal?.letter_body ?? null,
-      pact_title: params.pact_title ?? existingLocal?.pact_title ?? null,
-      saved_diary_note_id:
-        params.saved_diary_note_id !== undefined
-          ? params.saved_diary_note_id
-          : (existingLocal?.saved_diary_note_id ?? null),
-      created_task_id:
-        params.created_task_id !== undefined
-          ? params.created_task_id
-          : (existingLocal?.created_task_id ?? null),
-    };
-
-    if (!params.existing_session_id.startsWith('local-sess-')) {
-      await conquoDb()
-        .from('future_self_sessions')
-        .update(updatedPatch)
-        .eq('id', params.existing_session_id);
-    }
-
-    const updatedSession: FutureSelfSessionRecord = {
-      ...(existingLocal || {
-        id: params.existing_session_id,
-        user_id: userId,
-        session_number: params.session_number,
-        horizon_years: params.horizon_years,
-        mode_focus: params.mode_focus,
-        turns: params.turns,
-        key_insight: params.key_insight,
-        created_at: nowIso,
-      }),
-      ...updatedPatch,
-    };
-
-    const nextSessions = [
-      updatedSession,
-      ...local.sessions.filter(s => s.id !== updatedSession.id),
-    ].slice(0, 12);
-    writeLocalFutureSelfMirror(userId, {
-      profile: local.profile,
-      sessions: nextSessions,
-    });
-    return { session: updatedSession };
-  }
-
-  const { data, error } = await conquoDb()
-    .from('future_self_sessions')
-    .insert({
-      user_id: userId,
-      session_number: params.session_number,
-      horizon_years: params.horizon_years,
-      mode_focus: params.mode_focus,
-      turns: params.turns,
-      key_insight: params.key_insight,
-      letter_title: params.letter_title,
-      letter_body: params.letter_body,
-      pact_title: params.pact_title,
-      saved_diary_note_id: params.saved_diary_note_id ?? null,
-      created_task_id: params.created_task_id ?? null,
-    })
-    .select(FUTURE_SESSION_COLS)
-    .single();
-
-  const session: FutureSelfSessionRecord =
-    !error && data
-      ? (data as FutureSelfSessionRecord)
-      : {
-          id: `local-sess-${Date.now()}`,
-          user_id: userId,
-          session_number: params.session_number,
-          horizon_years: params.horizon_years,
-          mode_focus: params.mode_focus,
-          turns: params.turns,
-          key_insight: params.key_insight,
-          letter_title: params.letter_title,
-          letter_body: params.letter_body,
-          pact_title: params.pact_title,
-          saved_diary_note_id: params.saved_diary_note_id ?? null,
-          created_task_id: params.created_task_id ?? null,
-          created_at: nowIso,
-        };
-
-  const nextSessions = [session, ...local.sessions.filter(s => s.id !== session.id)].slice(0, 12);
-  writeLocalFutureSelfMirror(userId, {
-    profile: local.profile,
-    sessions: nextSessions,
-  });
-
-  const gamification = await adjustUserXp(userId, 40);
-  return { session, gamification };
-}
-
-export async function updateFutureSelfSessionLinksInDb(
-  userId: string,
-  sessionId: string,
-  patch: {
-    saved_diary_note_id?: string | null;
-    created_task_id?: string | null;
-  }
-): Promise<void> {
-  const local = readLocalFutureSelfMirror(userId);
-  const updatedSessions = local.sessions.map(s =>
-    s.id === sessionId ? { ...s, ...patch } : s
-  );
-  writeLocalFutureSelfMirror(userId, {
-    profile: local.profile,
-    sessions: updatedSessions,
-  });
-
-  if (!sessionId.startsWith('local-sess-')) {
-    await conquoDb().from('future_self_sessions').update(patch).eq('id', sessionId);
-  }
-}
-
-export async function purgeFutureSelfDataInDb(
-  userId: string,
-  authId?: string
-): Promise<void> {
-  const local = readLocalFutureSelfMirror(userId);
-  const paths = [local.profile?.source_photo_path, local.profile?.aged_photo_path];
-
-  if (typeof window !== 'undefined') {
-    try {
-      window.localStorage.removeItem(getLocalFutureSelfKey(userId));
-    } catch {
-      // ignore
-    }
-  }
-
-  await Promise.all([
-    deleteFutureSelfPortraitsFromStorage(authId, paths),
-    conquoDb().from('future_self_sessions').delete().eq('user_id', userId),
-    conquoDb().from('future_self_profiles').delete().eq('user_id', userId),
-  ]);
-}
-
-/* ==========================================================================
-   DESCRIPTIVE PRODUCT METRICS (STRICT ZERO-PII)
-   Tracks ONLY: inicio, pacto elegido, pacto completado <= 7d, separated by
-   con foto vs. sin foto. NEVER sends or stores photos, Diary text, or chat text.
-   ========================================================================== */
-
-const ALLOWED_METRIC_KEYS: ReadonlySet<string> = new Set([
-  'encounterId',
-  'visualMode',
-  'diaryIncluded',
-  'startedAt',
-  'pactChosenAt',
-  'pactTaskId',
-  'pactResolution',
-  'pactCompletedAt',
-  'completedWithin7d',
-]);
-
-export function sanitizeFutureSelfMetricZeroPii(
-  rec: FutureSelfMetricRecord
-): FutureSelfMetricRecord {
-  const clean: FutureSelfMetricRecord = {
-    encounterId: String(rec.encounterId || '').slice(0, 64),
-    visualMode: rec.visualMode === 'photo' ? 'photo' : 'editorial_silhouette',
-    diaryIncluded: Boolean(rec.diaryIncluded),
-    startedAt: String(rec.startedAt || new Date().toISOString()).slice(0, 32),
-    pactChosenAt: rec.pactChosenAt ? String(rec.pactChosenAt).slice(0, 32) : null,
-    pactTaskId: rec.pactTaskId ? String(rec.pactTaskId).slice(0, 64) : null,
-    pactResolution: rec.pactResolution || null,
-    pactCompletedAt: rec.pactCompletedAt ? String(rec.pactCompletedAt).slice(0, 32) : null,
-    completedWithin7d: Boolean(rec.completedWithin7d),
-  };
-
-  for (const k of Object.keys(clean)) {
-    if (!ALLOWED_METRIC_KEYS.has(k)) {
-      delete (clean as unknown as Record<string, unknown>)[k];
-    }
-  }
-  return clean;
-}
-
-function readLocalMetricRecords(userId: string): FutureSelfMetricRecord[] {
-  if (typeof window === 'undefined' || !userId) return [];
-  try {
-    const raw = window.localStorage.getItem(getLocalFutureSelfMetricsKey(userId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.map(sanitizeFutureSelfMetricZeroPii);
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalMetricRecords(userId: string, records: FutureSelfMetricRecord[]): void {
-  if (typeof window === 'undefined' || !userId) return;
-  try {
-    const sanitized = records.map(sanitizeFutureSelfMetricZeroPii).slice(0, 100);
-    window.localStorage.setItem(getLocalFutureSelfMetricsKey(userId), JSON.stringify(sanitized));
-  } catch {
-    // ignore
-  }
-}
-
-export async function recordFutureSelfEncounterStart(params: {
-  userId: string;
-  encounterId: string;
-  visualMode: FutureSelfVisualMode;
-  diaryIncluded: boolean;
-  startedAt?: string;
-}): Promise<void> {
-  const existing = readLocalMetricRecords(params.userId);
-  if (existing.some(r => r.encounterId === params.encounterId)) return;
-
-  const entry = sanitizeFutureSelfMetricZeroPii({
-    encounterId: params.encounterId,
-    visualMode: params.visualMode,
-    diaryIncluded: params.diaryIncluded,
-    startedAt: params.startedAt || new Date().toISOString(),
-    pactChosenAt: null,
-    pactTaskId: null,
-    pactResolution: null,
-    pactCompletedAt: null,
-    completedWithin7d: false,
-  });
-
-  writeLocalMetricRecords(params.userId, [entry, ...existing]);
-
-  await conquoDb()
-    .from('future_self_metrics')
-    .upsert(
-      {
-        encounter_id: entry.encounterId,
-        user_id: params.userId,
-        visual_mode: entry.visualMode,
-        diary_included: entry.diaryIncluded,
-        started_at: entry.startedAt,
-      },
-      { onConflict: 'encounter_id' }
-    )
-    .then(() => null, () => null);
-}
-
-export async function recordFutureSelfPactChosen(params: {
-  userId: string;
-  encounterId: string;
-  visualMode: FutureSelfVisualMode;
-  diaryIncluded: boolean;
-  pactTaskId: string | null;
-  chosenAt?: string;
-}): Promise<void> {
-  const chosenIso = params.chosenAt || new Date().toISOString();
-  const list = readLocalMetricRecords(params.userId);
-  const idx = list.findIndex(r => r.encounterId === params.encounterId);
-
-  const updatedEntry: FutureSelfMetricRecord = sanitizeFutureSelfMetricZeroPii(
-    idx >= 0
-      ? {
-          ...list[idx],
-          pactChosenAt: chosenIso,
-          pactTaskId: params.pactTaskId,
-          pactResolution: 'pending',
-        }
-      : {
-          encounterId: params.encounterId,
-          visualMode: params.visualMode,
-          diaryIncluded: params.diaryIncluded,
-          startedAt: chosenIso,
-          pactChosenAt: chosenIso,
-          pactTaskId: params.pactTaskId,
-          pactResolution: 'pending',
-          pactCompletedAt: null,
-          completedWithin7d: false,
-        }
-  );
-
-  const next =
-    idx >= 0
-      ? list.map((item, i) => (i === idx ? updatedEntry : item))
-      : [updatedEntry, ...list];
-  writeLocalMetricRecords(params.userId, next);
-
-  await conquoDb()
-    .from('future_self_metrics')
-    .upsert(
-      {
-        encounter_id: updatedEntry.encounterId,
-        user_id: params.userId,
-        visual_mode: updatedEntry.visualMode,
-        diary_included: updatedEntry.diaryIncluded,
-        started_at: updatedEntry.startedAt,
-        pact_chosen_at: updatedEntry.pactChosenAt,
-        pact_task_id: updatedEntry.pactTaskId,
-        pact_resolution: 'pending',
-      },
-      { onConflict: 'encounter_id' }
-    )
-    .then(() => null, () => null);
-}
-
-export async function recordFutureSelfPactResolutionByTask(
-  userId: string,
-  taskId: string,
-  resolution: FutureSelfPactResolution,
-  eventAtIso: string = new Date().toISOString()
-): Promise<void> {
-  if (!userId || !taskId) return;
-  const list = readLocalMetricRecords(userId);
-  const target = list.find(r => r.pactTaskId === taskId);
-  if (!target) return;
-
-  let within7d = false;
-  if (resolution === 'completed' && target.pactChosenAt) {
-    const diffMs = new Date(eventAtIso).getTime() - new Date(target.pactChosenAt).getTime();
-    within7d = diffMs >= -60_000 && diffMs <= 7 * 86_400_000;
-  }
-
-  const nextEntry = sanitizeFutureSelfMetricZeroPii({
-    ...target,
-    pactResolution: resolution,
-    pactCompletedAt: resolution === 'completed' ? eventAtIso : null,
-    completedWithin7d: resolution === 'completed' ? within7d : false,
-  });
-
-  writeLocalMetricRecords(
-    userId,
-    list.map(r => (r.encounterId === nextEntry.encounterId ? nextEntry : r))
-  );
-
-  await conquoDb()
-    .from('future_self_metrics')
-    .update({
-      pact_resolution: nextEntry.pactResolution,
-      pact_completed_at: nextEntry.pactCompletedAt,
-      completed_within_7d: nextEntry.completedWithin7d,
-    })
-    .eq('encounter_id', nextEntry.encounterId)
-    .then(() => null, () => null);
-}
-
-export function computeFutureSelfDescriptiveSummary(
-  records: FutureSelfMetricRecord[]
-): FutureSelfDescriptiveSummary {
-  const empty = () => ({ starts: 0, pactsChosen: 0, pactsCompletedWithin7d: 0 });
-  const withPhoto = empty();
-  const withoutPhoto = empty();
-
-  for (const r of records) {
-    const bucket = r.visualMode === 'photo' ? withPhoto : withoutPhoto;
-    bucket.starts += 1;
-    if (r.pactChosenAt) bucket.pactsChosen += 1;
-    if (r.completedWithin7d) bucket.pactsCompletedWithin7d += 1;
-  }
-
-  return {
-    withPhoto,
-    withoutPhoto,
-    total: {
-      starts: withPhoto.starts + withoutPhoto.starts,
-      pactsChosen: withPhoto.pactsChosen + withoutPhoto.pactsChosen,
-      pactsCompletedWithin7d:
-        withPhoto.pactsCompletedWithin7d + withoutPhoto.pactsCompletedWithin7d,
-    },
-  };
-}
-
-export function getLocalFutureSelfMetricsSummary(
-  userId: string
-): { records: FutureSelfMetricRecord[]; summary: FutureSelfDescriptiveSummary } {
-  const records = readLocalMetricRecords(userId);
-  return { records, summary: computeFutureSelfDescriptiveSummary(records) };
 }
