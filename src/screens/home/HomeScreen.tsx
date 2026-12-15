@@ -470,8 +470,8 @@ export function HomeScreen({
         quantityUnit?: string | null;
       }[];
     }) => {
-      if (!userId) return;
-      const { logs, removedLogIds, gamification: updatedGam } =
+      if (!userId) throw new Error('Sign-in required to save a session');
+      const { logs, removedLogIds, gamification: updatedGam, cleanupPending } =
         await registerOrUpdateSessionExecution({
           userId,
           challengeId: payload.challengeId,
@@ -489,7 +489,7 @@ export function HomeScreen({
           todayDateStr,
         });
 
-      applyGamificationUpdate(updatedGam);
+      if (updatedGam) applyGamificationUpdate(updatedGam);
       setActivityLogs(prev => {
         const removedSet = new Set(removedLogIds);
         const filtered = prev.filter(l => {
@@ -507,9 +507,11 @@ export function HomeScreen({
       });
 
       pushToast(
-        payload.wasAlreadyCompleted
-          ? 'Registro actualizado · Semana recalculada ✓'
-          : '¡Sesión registrada! (+50 XP) ✓'
+        cleanupPending
+          ? 'Cambios guardados. No se pudo retirar el registro anterior; revisá el historial.'
+          : payload.wasAlreadyCompleted
+            ? 'Registro actualizado ✓'
+            : 'Sesión registrada ✓'
       );
     },
     [userId, todayDateStr, applyGamificationUpdate, pushToast]

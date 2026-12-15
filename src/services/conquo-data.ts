@@ -1146,7 +1146,7 @@ export async function registerOrUpdateSessionExecution(params: {
     quantityUnit?: string | null;
   }[];
   todayDateStr?: string;
-}): Promise<{ logs: ActivityLog[]; removedLogIds: string[]; gamification: UserGamification }> {
+}): Promise<{ logs: ActivityLog[]; removedLogIds: string[]; gamification: UserGamification | null; cleanupPending: boolean }> {
   const db = conquoDb();
   const today = params.todayDateStr || getLocalDateStr();
   const safeRealDate = params.realDate > today ? today : params.realDate;
@@ -1173,35 +1173,19 @@ export async function registerOrUpdateSessionExecution(params: {
 
   const removedLogIds: string[] = [];
 
-  // If editing an existing session group and either the date changed or targets were unselected, clean stale rows first
+  // Read the old group first; never remove it until the new record is confirmed.
+  let staleGroupIds: string[] = [];
   if (params.existingSessionGroupId) {
-    const { data: prevGroupRows } = await db
+    const { data: prevGroupRows, error: readErr } = await db
       .from('activity_logs')
       .select('id, activity_id, log_date')
       .eq('user_id', params.userId)
       .eq('session_group_id', params.existingSessionGroupId);
-
+    if (readErr || !prevGroupRows) throw new Error('Unable to read current session group');
     const keepActivityIds = new Set(allTargets.map(t => t.activityId));
-    const toDeleteIds = (prevGroupRows || [])
+    staleGroupIds = prevGroupRows
       .filter(r => r.log_date !== safeRealDate || !keepActivityIds.has(r.activity_id))
       .map(r => r.id as string);
-
-    if (toDeleteIds.length > 0) {
-      await db.from('activity_logs').delete().in('id', toDeleteIds);
-      removedLogIds.push(...toDeleteIds);
-    }
-  } else if (
-    params.wasAlreadyCompleted &&
-    params.previousLogDate &&
-    params.previousLogDate !== safeRealDate
-  ) {
-    const { data: oldRow } = await db
-      .from('activity_logs')
-      .delete()
-      .eq('activity_id', params.activityId)
-      .eq('log_date', params.previousLogDate)
-      .select('id');
-    if (oldRow?.[0]?.id) removedLogIds.push(oldRow[0].id as string);
   }
 
   const nowIso = new Date().toISOString();
@@ -1237,18 +1221,48 @@ export async function registerOrUpdateSessionExecution(params: {
     .upsert(upsertRows, { onConflict: 'activity_id,log_date' })
     .select(ACTIVITY_LOG_SELECT_COLS);
 
-  if (upsertErr) {
-    console.error('[Conquo Data] Error guardando registro de sesión:', upsertErr);
+  if (upsertErr || !savedRows || savedRows.length !== upsertRows.length) {
+    throw new Error('Session upsert not confirmed');
   }
 
-  const xpDelta = params.wasAlreadyCompleted ? 0 : 50;
-  const gamification = await adjustUserXp(params.userId, xpDelta);
+  let cleanupPending = false;
+  try {
+    if (staleGroupIds.length > 0) {
+      const { data, error } = await db
+        .from('activity_logs')
+        .delete()
+        .eq('user_id', params.userId)
+        .in('id', staleGroupIds)
+        .select('id');
+      if (error) throw error;
+      removedLogIds.push(...(data || []).map(r => r.id as string));
+      cleanupPending = removedLogIds.length !== staleGroupIds.length;
+    } else if (
+      !params.existingSessionGroupId &&
+      params.wasAlreadyCompleted &&
+      params.previousLogDate &&
+      params.previousLogDate !== safeRealDate
+    ) {
+      const { data, error } = await db
+        .from('activity_logs')
+        .delete()
+        .eq('user_id', params.userId)
+        .eq('activity_id', params.activityId)
+        .eq('log_date', params.previousLogDate)
+        .select('id');
+      if (error) throw error;
+      removedLogIds.push(...(data || []).map(r => r.id as string));
+      cleanupPending = removedLogIds.length === 0;
+    }
+  } catch {
+    cleanupPending = true;
+  }
 
-  return {
-    logs: (savedRows || []) as ActivityLog[],
-    removedLogIds,
-    gamification,
-  };
+  // Progress feedback is best-effort after persistence: never ask the user to
+  // re-enter a session solely because updating XP failed.
+  const xpDelta = params.wasAlreadyCompleted ? 0 : 50;
+  const gamification = await adjustUserXp(params.userId, xpDelta).catch(() => null);
+  return { logs: savedRows as ActivityLog[], removedLogIds, gamification, cleanupPending };
 }
 
 /**

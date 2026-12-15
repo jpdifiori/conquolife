@@ -108,6 +108,9 @@ export function ActionExecutionSheet({
     item.rescheduledToDate || suggestedNextDate
   );
   const [saving, setSaving] = useState<boolean>(false);
+  const logSaveInFlight = useRef(false);
+  const [logSaveError, setLogSaveError] = useState(false);
+  const logSaveErrorId = useId();
   const [validationMsg, setValidationMsg] = useState<string | null>(null);
 
   const compatibleSiblings = useMemo(
@@ -149,7 +152,7 @@ export function ActionExecutionSheet({
 
   const handleSubmitLog = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || logSaveInFlight.current) return;
     if (realDate > todayDateStr) {
       setValidationMsg('Solo podés registrar como hechas sesiones hasta la fecha de hoy. Si querés pasarla a futuro, usá Reprogramar.');
       return;
@@ -167,6 +170,8 @@ export function ActionExecutionSheet({
     }
 
     setValidationMsg(null);
+    setLogSaveError(false);
+    logSaveInFlight.current = true;
     setSaving(true);
     const linkedTargets = compatibleSiblings
       .filter(s => selectedSiblingActIds.includes(s.activity.id))
@@ -177,22 +182,28 @@ export function ActionExecutionSheet({
         quantityUnit: s.discipline.quantityUnit,
       }));
 
-    await onSaveLog({
-      challengeId: item.challenge.id,
-      activityId: item.activity.id,
-      realDate,
-      previousLogDate: item.log?.log_date || item.dateStr,
-      existingSessionGroupId: item.sessionGroupId,
-      wasAlreadyCompleted: isCompleted,
-      actualQuantity: parsedQty,
-      quantityUnit: unit,
-      metricKey: item.discipline.metricKey,
-      notes,
-      originalScheduledDate: item.originalScheduledDate,
-      linkedTargets,
-    });
-    setSaving(false);
-    onClose();
+    try {
+      await onSaveLog({
+        challengeId: item.challenge.id,
+        activityId: item.activity.id,
+        realDate,
+        previousLogDate: item.log?.log_date || item.dateStr,
+        existingSessionGroupId: item.sessionGroupId,
+        wasAlreadyCompleted: isCompleted,
+        actualQuantity: parsedQty,
+        quantityUnit: unit,
+        metricKey: item.discipline.metricKey,
+        notes,
+        originalScheduledDate: item.originalScheduledDate,
+        linkedTargets,
+      });
+      onClose();
+    } catch {
+      setLogSaveError(true);
+    } finally {
+      logSaveInFlight.current = false;
+      setSaving(false);
+    }
   };
 
   const handleSubmitReschedule = async (e: React.FormEvent) => {
@@ -262,10 +273,11 @@ export function ActionExecutionSheet({
       className="exec-sheet-dialog"
       aria-labelledby={titleId}
       onClose={onClose}
+      onCancel={e => {
+        if (logSaveInFlight.current) e.preventDefault();
+      }}
       onClick={e => {
-        if (e.target === dialogRef.current) {
-          onClose();
-        }
+        if (e.target === dialogRef.current && !logSaveInFlight.current) onClose();
       }}
     >
       <div className="exec-sheet">
@@ -281,6 +293,7 @@ export function ActionExecutionSheet({
             type="button"
             className="exec-sheet__close"
             onClick={onClose}
+            disabled={saving}
             aria-label="Cerrar"
           >
             ✕
@@ -293,6 +306,7 @@ export function ActionExecutionSheet({
             <button
               type="button"
               className="exec-lineage__chip exec-lineage__chip--objective"
+              disabled={saving}
               onClick={() => {
                 onClose();
                 onOpenObjective(item.objective!.id);
@@ -315,6 +329,7 @@ export function ActionExecutionSheet({
             <button
               type="button"
               className="exec-lineage__chip exec-lineage__chip--challenge"
+              disabled={saving}
               onClick={() => {
                 onClose();
                 onOpenChallenge(item.challenge.id);
@@ -362,6 +377,7 @@ export function ActionExecutionSheet({
           <button
             type="button"
             role="tab"
+            disabled={saving}
             aria-selected={tab === 'log'}
             className={`exec-sheet__tab ${tab === 'log' ? 'is-active' : ''}`}
             onClick={() => {
@@ -375,6 +391,7 @@ export function ActionExecutionSheet({
           <button
             type="button"
             role="tab"
+            disabled={saving}
             aria-selected={tab === 'reschedule'}
             className={`exec-sheet__tab ${tab === 'reschedule' ? 'is-active' : ''}`}
             onClick={() => {
@@ -388,6 +405,7 @@ export function ActionExecutionSheet({
           <button
             type="button"
             role="tab"
+            disabled={saving}
             aria-selected={tab === 'skip'}
             className={`exec-sheet__tab ${tab === 'skip' ? 'is-active' : ''}`}
             onClick={() => {
@@ -489,18 +507,26 @@ export function ActionExecutionSheet({
               />
             </label>
 
+            {logSaveError && (
+              <p id={logSaveErrorId} className="exec-sheet__alert" role="alert">
+                No pudimos confirmar el guardado. Tus datos siguen en este formulario. Reintentá cuando tengas conexión.
+              </p>
+            )}
             <div className="exec-sheet__actions">
               <button
                 type="submit"
                 className="exec-btn exec-btn--primary"
                 disabled={saving || isFutureSelectedForCompletion}
+                aria-describedby={logSaveError ? logSaveErrorId : undefined}
                 id="btn-exec-save-log"
               >
                 {saving
-                  ? 'Guardando...'
-                  : isCompleted
-                    ? 'Guardar corrección'
-                    : 'Registrar como hecha'}
+                  ? 'Guardando…'
+                  : logSaveError
+                    ? 'Reintentar guardado'
+                    : isCompleted
+                      ? 'Guardar corrección'
+                      : 'Registrar como hecha'}
               </button>
 
               {(isCompleted || item.status !== 'scheduled' || item.isMovedIn) && (
