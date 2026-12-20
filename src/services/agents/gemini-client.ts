@@ -5,7 +5,12 @@
    ========================================================================== */
 
 import { supabase } from '../../lib/supabase';
-import { getAreaLabel, type AreaSlug, type Challenge } from '../../types/conquo';
+import {
+  getAreaLabel,
+  normalizeObjectiveSkills,
+  type AreaSlug,
+  type Challenge,
+} from '../../types/conquo';
 import type { GeneratedChallengeDraft, PortfolioDiagnosis } from './types';
 
 const DAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
@@ -199,5 +204,6 @@ export function sanitizeChallengeDraft(draft: GeneratedChallengeDraft): Generate
       title: (r.title || 'Recurso semanal').trim(),
       content: (r.content || '').trim(),
     })),
+    skills_to_learn: normalizeObjectiveSkills(draft.skills_to_learn),
   };
 }

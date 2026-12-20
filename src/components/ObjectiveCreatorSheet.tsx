@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
+import { ObjectiveSkillsCard } from './ObjectiveSkillsCard';
 import { prefersReducedMotion, useChatStreamScroll, useSheetExit } from '../lib/motion';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../lib/speech';
 import { buildAllAreas } from '../data/areas';
@@ -395,6 +396,7 @@ export function ObjectiveCreatorSheet({
             coachSummary: draft.coachSummary,
             activities: draft.activities,
             resources: draft.resources,
+            skills_to_learn: draft.skills_to_learn,
           }
         : null,
       savedAt: new Date().toISOString(),
@@ -1782,6 +1784,20 @@ export function ObjectiveCreatorSheet({
                       rows={3}
                     />
                   </div>
+
+                  <ObjectiveSkillsCard
+                    variant="creator"
+                    firstName={firstName}
+                    area={area}
+                    topic={topic}
+                    title={draft.title}
+                    statement={draft.statement}
+                    motivation={draft.motivation}
+                    skills={draft.skills_to_learn || []}
+                    onChangeSkills={nextSkills =>
+                      setDraft({ ...draft, skills_to_learn: nextSkills })
+                    }
+                  />
                 </>
               )}
 

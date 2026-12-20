@@ -5,6 +5,10 @@ import { Button } from '../../../components/Button';
 import { CategoryFilterStrip } from '../../../components/CreateCategorySheet';
 import { TaskCardItem, TaskQuickAddBar } from '../../../components/TaskCardItem';
 import {
+  ObjectiveSkillsCard,
+  ObjectiveSkillsPreviewPills,
+} from '../../../components/ObjectiveSkillsCard';
+import {
   CONQUO_WEEK_DAYS_CHECK,
   ConquoActionMenu,
   ConquoDeleteReasonSheet,
@@ -31,6 +35,7 @@ import {
   type ConquoTask,
   type Objective,
   type ObjectiveEditPatch,
+  type ObjectiveSkill,
   type PausePeriodPayload,
   type TaskCreatorLaunchConfig,
   type UserCategory,
@@ -40,6 +45,7 @@ export { resolveObjectiveDisplayTitle };
 export type DesafiosViewMode = 'challenges' | 'objectives' | 'tasks';
 
 interface DesafiosTabProps {
+  firstName?: string;
   objectives?: Objective[];
   challenges: Challenge[];
   activityLogs?: ActivityLog[];
@@ -68,6 +74,7 @@ interface DesafiosTabProps {
   onDeleteTask?: (task: ConquoTask) => void;
   onOpenCreateCategory?: () => void;
   onUpdateObjective?: (objective: Objective, patch: ObjectiveEditPatch) => Promise<void>;
+  onUpdateObjectiveSkills?: (objective: Objective, skills: ObjectiveSkill[]) => Promise<void>;
   onToggleObjectiveStatus?: (
     objective: Objective,
     pausePeriod?: PausePeriodPayload
@@ -113,6 +120,7 @@ interface DesafiosTabProps {
 }
 
 export function DesafiosTab({
+  firstName = 'vos',
   objectives = [],
   challenges,
   activityLogs = [],
@@ -135,6 +143,7 @@ export function DesafiosTab({
   onDeleteTask,
   onOpenCreateCategory,
   onUpdateObjective,
+  onUpdateObjectiveSkills,
   onToggleObjectiveStatus,
   onDeleteObjective,
   onUpdateChallenge,
@@ -539,6 +548,18 @@ export function DesafiosTab({
               'Sostener hábitos conscientes alineados con tu bienestar y propósito personal.'}
           </p>
         </div>
+
+        <ObjectiveSkillsCard
+          variant="detail"
+          firstName={firstName}
+          area={selectedObjective.area}
+          topic={selectedObjective.topic}
+          title={objTitle}
+          statement={selectedObjective.statement}
+          motivation={selectedObjective.motivation}
+          skills={selectedObjective.skills_to_learn || []}
+          onChangeSkills={next => void onUpdateObjectiveSkills?.(selectedObjective, next)}
+        />
 
         <div className="fig-lime-pill-brush">
           <svg viewBox="0 0 210 40" fill="none" preserveAspectRatio="none" aria-hidden="true">
@@ -1519,6 +1540,7 @@ export function DesafiosTab({
                     {obj.statement && (
                       <p className="fig-objective-card__statement">{obj.statement}</p>
                     )}
+                    <ObjectiveSkillsPreviewPills skills={obj.skills_to_learn} />
                   </div>
                 </div>
 

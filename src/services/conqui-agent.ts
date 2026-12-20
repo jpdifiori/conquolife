@@ -7,6 +7,7 @@
    ========================================================================== */
 
 import {
+  createObjectiveSkill,
   getAreaLabel,
   resolveObjectiveDisplayTitle,
   type AreaSlug,
@@ -458,6 +459,176 @@ INSTRUCCIONES PARA TU RESPUESTA JSON:
   };
 }
 
+function buildFallbackSkillsForArea(
+  area: AreaSlug,
+  topic?: string,
+  existingSkills: string[] = []
+): { name: string; why: string }[] {
+  const existingSet = new Set(existingSkills.map(s => s.trim().toLowerCase()).filter(Boolean));
+  const label = topic?.trim() || getAreaLabel(area);
+
+  const pool: Record<BuiltinAreaSlug, { name: string; why: string }[]> = {
+    relaciones: [
+      {
+        name: 'Escucha activa',
+        why: 'Te ayuda a comprender el trasfondo antes de responder y reducir malentendidos.',
+      },
+      {
+        name: 'Comunicación asertiva',
+        why: 'Permite expresar necesidades y acuerdos claros sin caer en el conflicto o el silencio.',
+      },
+      {
+        name: 'Poner límites sanos',
+        why: 'Sostiene vínculos equilibrados cuidando tu tiempo y tu energía emocional.',
+      },
+      {
+        name: 'Gestión emocional',
+        why: 'Facilita pausar antes de reaccionar en conversaciones difíciles.',
+      },
+    ],
+    bienestar: [
+      {
+        name: 'Gestión de energía',
+        why: 'Organizás tus hábitos según tus momentos reales de foco y descanso.',
+      },
+      {
+        name: 'Diseño de micro-hábitos',
+        why: 'Te permite sostener la constancia incluso en días de baja motivación.',
+      },
+      {
+        name: 'Regulación del estrés',
+        why: 'Evita abandonar el plan cuando sube la presión o el cansancio.',
+      },
+      {
+        name: 'Planificación semanal',
+        why: 'Asegura bloques reales en tu agenda antes de que se llenen con urgencias.',
+      },
+    ],
+    finanzas: [
+      {
+        name: 'Presupuesto consciente',
+        why: 'Te da claridad inmediata sobre dónde va tu plata y qué podés priorizar.',
+      },
+      {
+        name: 'Registro y análisis de gastos',
+        why: 'Permite detectar fugas silenciosas y tomar decisiones con datos reales.',
+      },
+      {
+        name: 'Criterio de ahorro e inversión',
+        why: 'Ordena cómo resguardar e invertir tu excedente según tu horizonte.',
+      },
+      {
+        name: 'Control de impulsos de compra',
+        why: 'Alinea tus decisiones de consumo con tus objetivos de mediano plazo.',
+      },
+    ],
+  };
+
+  const base =
+    area in pool
+      ? pool[area as BuiltinAreaSlug]
+      : [
+          {
+            name: `Fundamentos de ${label.slice(0, 28)}`,
+            why: `Te da la base práctica para avanzar con seguridad en ${label.toLowerCase()}.`,
+          },
+          {
+            name: 'Planificación semanal',
+            why: 'Convierte tu intención en bloques concretos y sostenibles en tu agenda.',
+          },
+          {
+            name: 'Práctica deliberada',
+            why: 'Acelera tu aprendizaje enfocándote en lo que mayor impacto genera.',
+          },
+          {
+            name: 'Revisión y feedback',
+            why: 'Permite ajustar rápido lo que no funciona y consolidar lo que sí.',
+          },
+        ];
+
+  return base.filter(s => !existingSet.has(s.name.toLowerCase())).slice(0, 4);
+}
+
+/**
+ * Identifica con Conqui IA (o fallback experto del área) 3 a 4 skills concretas
+ * que el usuario necesita aprender o reforzar para lograr un Objetivo.
+ */
+export async function suggestSkillsForObjective(params: {
+  firstName: string;
+  area: AreaSlug;
+  topic?: string;
+  title: string;
+  statement: string;
+  motivation?: string | null;
+  existingSkills?: string[];
+}): Promise<{ name: string; why: string }[]> {
+  const agent = getObjectiveAgent(params.area);
+  const areaLabel = getAreaLabel(params.area);
+  const existing = (params.existingSkills || []).map(s => s.trim()).filter(Boolean);
+  const existingSet = new Set(existing.map(s => s.toLowerCase()));
+
+  const aiRes = await callGeminiStructured<{ skills: { name: string; why: string }[] }>({
+    systemInstruction: agent.systemPrompt,
+    contents: [
+      {
+        role: 'user',
+        parts: [
+          {
+            text: `Usuario: ${params.firstName}
+Área: ${areaLabel}${params.topic ? ` · Tema: ${params.topic}` : ''}
+Objetivo: "${params.title}"
+Descripción: "${params.statement}"
+${params.motivation ? `Motivación: "${params.motivation}"` : ''}
+${existing.length > 0 ? `Skills YA agregadas (NO repetir): ${existing.join(', ')}` : ''}
+
+Identificá exactamente 3 o 4 skills/habilidades concretas que ${params.firstName} necesita aprender o entrenar para lograr este objetivo con éxito.
+Reglas:
+- "name": nombre corto y accionable de la skill (máx 45 caracteres, ej: "Comunicación asertiva", "Excel financiero", "Lectura rápida").
+- "why": 1 oración breve y práctica explicando cómo esa skill destraba este objetivo (máx 115 caracteres).
+- Sin repetir skills ya agregadas ni usar generalidades vacías.`,
+          },
+        ],
+      },
+    ],
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        skills: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              why: { type: 'STRING' },
+            },
+            required: ['name', 'why'],
+          },
+        },
+      },
+      required: ['skills'],
+    },
+    temperature: 0.45,
+  });
+
+  if (aiRes && Array.isArray(aiRes.skills)) {
+    const seen = new Set<string>(existingSet);
+    const cleaned: { name: string; why: string }[] = [];
+    for (const s of aiRes.skills) {
+      const name = typeof s?.name === 'string' ? s.name.trim().slice(0, 48) : '';
+      const why = typeof s?.why === 'string' ? s.why.trim().slice(0, 120) : '';
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleaned.push({ name, why });
+      if (cleaned.length >= 4) break;
+    }
+    if (cleaned.length > 0) return cleaned;
+  }
+
+  return buildFallbackSkillsForArea(params.area, params.topic, existing);
+}
+
 /**
  * Step 4 Synthesis: El agente especialista del área construye el Desafío de 4 Semanas
  * aplicando su propio `fourWeekBlueprint`, evitando trampas comunes y balanceando días.
@@ -519,7 +690,8 @@ REGLAS ESTRICTAS DE SALIDA:
    - "description": Micro-guía práctica de 1 oración sobre cómo ejecutarla con mínima fricción.
    - "days_of_week": Array de enteros (0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb) respetando sus días preferidos o los días más livianos (${portfolio.leastLoadedDays.join(', ')}).
    - "target_per_week": Cantidad de días en "days_of_week".
-6. "resources": Exactamente 4 guías semanales siguiendo la Arquitectura de Progresión de 4 Semanas de ${areaLabel} adaptada al caso puntual de ${params.firstName}.`,
+6. "resources": Exactamente 4 guías semanales siguiendo la Arquitectura de Progresión de 4 Semanas de ${areaLabel} adaptada al caso puntual de ${params.firstName}.
+7. "skills_to_learn": 2 o 3 skills/habilidades concretas que ${params.firstName} necesita aprender o entrenar para lograr este objetivo ("name" corto máx 45 caracteres + "why" de 1 oración práctica máx 115 caracteres).`,
           },
         ],
       },
@@ -553,6 +725,17 @@ REGLAS ESTRICTAS DE SALIDA:
               content: { type: 'STRING' },
             },
             required: ['title', 'content'],
+          },
+        },
+        skills_to_learn: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              why: { type: 'STRING' },
+            },
+            required: ['name', 'why'],
           },
         },
       },
@@ -602,6 +785,9 @@ REGLAS ESTRICTAS DE SALIDA:
       title: `Semana ${idx + 1}`,
       content: desc,
     })),
+    skills_to_learn: buildFallbackSkillsForArea(params.area, params.topic)
+      .slice(0, 3)
+      .map(s => createObjectiveSkill(s.name, s.why)),
   });
 }
 
@@ -668,13 +854,32 @@ Devolvé el plan completo actualizado aplicando ese pedido con criterio experto 
             required: ['title', 'content'],
           },
         },
+        skills_to_learn: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            properties: {
+              name: { type: 'STRING' },
+              why: { type: 'STRING' },
+            },
+            required: ['name', 'why'],
+          },
+        },
       },
       required: ['title', 'statement', 'motivation', 'coachSummary', 'activities', 'resources'],
     },
     temperature: 0.5,
   });
 
-  return refined ? sanitizeChallengeDraft(refined) : null;
+  return refined
+    ? sanitizeChallengeDraft({
+        ...refined,
+        skills_to_learn:
+          Array.isArray(refined.skills_to_learn) && refined.skills_to_learn.length > 0
+            ? refined.skills_to_learn
+            : params.currentDraft.skills_to_learn,
+      })
+    : null;
 }
 
 const LEGACY_STATIC_FALLBACK_SNIPPET =

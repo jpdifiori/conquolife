@@ -1,4 +1,4 @@
-import type { AreaSlug, Challenge } from '../../types/conquo';
+import type { AreaSlug, Challenge, ObjectiveSkill } from '../../types/conquo';
 
 export const TOTAL_INTERVIEW_QUESTIONS = 5;
 
@@ -46,6 +46,7 @@ export interface GeneratedChallengeDraft {
     title: string;
     content: string;
   }[];
+  skills_to_learn?: ObjectiveSkill[];
 }
 
 /**

@@ -3398,6 +3398,347 @@
   text-align: center;
 }
 
+/* ---- Skills a aprender por Objetivo ---- */
+.fig-skills-card {
+  width: 100%;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.fig-skills-card__header,
+.fig-skills-card__creator-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fig-skills-card__meta {
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6B3DC9;
+}
+
+.fig-skills-ai-btn {
+  border: 1px solid #DFCAFF;
+  background: #F4EDFF;
+  color: #6B3DC9;
+  font-family: var(--font-poppins);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.fig-skills-ai-btn:hover:not(:disabled) {
+  background: #EADFFF;
+  border-color: #C7A4FF;
+}
+
+.fig-skills-ai-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.fig-skills-ai-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+.fig-skills-empty {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 13px;
+  line-height: 19px;
+  color: #7D7D7D;
+  text-align: left;
+}
+
+.fig-skills-empty strong {
+  color: #1A1A1A;
+  font-weight: 600;
+}
+
+.fig-skills-suggestions {
+  width: 100%;
+  background: #FAF6FF;
+  border: 1px solid #E5D6FF;
+  border-radius: 16px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fig-skills-suggestions__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fig-skills-suggestions__label {
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6B3DC9;
+}
+
+.fig-skills-suggestions__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fig-skills-suggestions__add-all {
+  border: none;
+  background: #1A1A1A;
+  color: #D1FF74;
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.fig-skills-suggestions__dismiss {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: #FFFFFF;
+  color: #5C5C5C;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.fig-skills-suggestions__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fig-skill-suggestion-chip {
+  width: 100%;
+  border: 1px solid #E7DCFC;
+  background: #FFFFFF;
+  border-radius: 12px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.fig-skill-suggestion-chip:hover {
+  border-color: #B98DFF;
+  background: #FDFBFF;
+}
+
+.fig-skill-suggestion-chip__plus {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #D1FF74;
+  color: #1A1A1A;
+  font-family: var(--font-poppins);
+  font-weight: 700;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.fig-skill-suggestion-chip__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fig-skill-suggestion-chip__body strong {
+  font-family: var(--font-poppins);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #1A1A1A;
+}
+
+.fig-skill-suggestion-chip__body span {
+  font-family: var(--font-noto-sans);
+  font-size: 11.5px;
+  line-height: 16px;
+  color: #6B6B6B;
+}
+
+.fig-skills-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fig-skill-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #FAF8FF;
+  border: 1px solid #EFE8FC;
+}
+
+.fig-skill-row--creator {
+  background: #FFFFFF;
+}
+
+.fig-skill-row--learned {
+  background: #F4FEE1;
+  border-color: #DCFA9B;
+}
+
+.fig-skill-row__content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  cursor: pointer;
+}
+
+.fig-skill-row--creator .fig-skill-row__content {
+  cursor: default;
+}
+
+.fig-skill-row__content strong {
+  font-family: var(--font-poppins);
+  font-size: 13px;
+  font-weight: 600;
+  color: #1A1A1A;
+}
+
+.fig-skill-row--learned .fig-skill-row__content strong {
+  text-decoration: line-through;
+  color: #4D6222;
+}
+
+.fig-skill-row__content p {
+  margin: 0;
+  font-family: var(--font-noto-sans);
+  font-size: 12px;
+  line-height: 17px;
+  color: #6B6B6B;
+}
+
+.fig-skill-row__remove {
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #8C8C8C;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.fig-skill-row__remove:hover {
+  background: #F1ECF9;
+  color: #1A1A1A;
+}
+
+.fig-skills-add-row {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.fig-skills-add-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border-radius: 12px;
+  border: 1px solid #E4E4E4;
+  background: #FFFFFF;
+  padding: 0 12px;
+  font-family: var(--font-noto-sans);
+  font-size: 14px;
+  color: #1A1A1A;
+  outline: none;
+  transition: border-color 0.16s ease;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.fig-skills-add-row input:focus {
+  border-color: #B98DFF;
+}
+
+.fig-skills-add-row button {
+  border: none;
+  border-radius: 12px;
+  background: #1A1A1A;
+  color: #D1FF74;
+  padding: 0 14px;
+  font-family: var(--font-poppins);
+  font-weight: 600;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.fig-skills-add-row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.obj-ready-skills-card {
+  gap: 10px;
+}
+
+.fig-objective-skills-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.fig-objective-skill-pill {
+  font-family: var(--font-poppins);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #F4EDFF;
+  color: #6B3DC9;
+}
+
+.fig-objective-skill-pill--learned {
+  background: #EAFCC2;
+  color: #36500A;
+}
+
+.fig-objective-skill-pill--more {
+  background: #F2F2F2;
+  color: #5C5C5C;
+}
+
 .fig-act-week-checks {
   width: 100%;
   display: flex;

@@ -12,6 +12,7 @@ import {
 import {
   getAreaLabel,
   getLocalDateStr,
+  normalizeObjectiveSkills,
   resolveLevelFromXp,
   slugifyCategoryName,
   type Activity,
@@ -24,6 +25,7 @@ import {
   type DiaryNote,
   type Objective,
   type ObjectiveDraftSession,
+  type ObjectiveSkill,
   type SubtopicOption,
   type SupportTicket,
   type TaskPriority,
@@ -47,6 +49,52 @@ export interface DashboardBundle {
   onboardingDraft: ObjectiveDraftSession | null;
 }
 
+const OBJECTIVE_SKILLS_STORAGE_PREFIX = 'conquo_obj_skills_';
+
+function readLocalObjectiveSkillsMap(userId: string): Record<string, ObjectiveSkill[]> {
+  if (typeof window === 'undefined' || !userId) return {};
+  try {
+    const raw = window.localStorage.getItem(`${OBJECTIVE_SKILLS_STORAGE_PREFIX}${userId}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object') return {};
+    const map: Record<string, ObjectiveSkill[]> = {};
+    for (const [objId, list] of Object.entries(parsed as Record<string, unknown>)) {
+      map[objId] = normalizeObjectiveSkills(list);
+    }
+    return map;
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalObjectiveSkills(
+  userId: string,
+  objectiveId: string,
+  skills: ObjectiveSkill[]
+): void {
+  if (typeof window === 'undefined' || !userId || !objectiveId) return;
+  try {
+    const map = readLocalObjectiveSkillsMap(userId);
+    map[objectiveId] = normalizeObjectiveSkills(skills);
+    window.localStorage.setItem(
+      `${OBJECTIVE_SKILLS_STORAGE_PREFIX}${userId}`,
+      JSON.stringify(map)
+    );
+  } catch {
+    // Ignore storage quota/privacy mode errors
+  }
+}
+
+function isMissingSkillsColumnError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    (typeof err.message === 'string' && err.message.includes('skills_to_learn'))
+  );
+}
+
 /** Loads all user domain data in parallel from conquo_obj */
 export async function fetchDashboardBundle(userId: string): Promise<DashboardBundle> {
   const db = conquoDb();
@@ -61,7 +109,7 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
       db
         .from('objectives')
         .select(
-          'id, user_id, title, area, topic, statement, motivation, status, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
+          'id, user_id, title, area, topic, statement, motivation, skills_to_learn, status, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
         )
         .eq('user_id', userId)
         .neq('status', 'archived')
@@ -107,7 +155,29 @@ export async function fetchDashboardBundle(userId: string): Promise<DashboardBun
         .maybeSingle(),
     ]);
 
-  const objectives = (objRes.data || []) as Objective[];
+  let rawObjectives = (objRes.data || []) as Objective[];
+  if (objRes.error && isMissingSkillsColumnError(objRes.error)) {
+    const fallbackObjRes = await db
+      .from('objectives')
+      .select(
+        'id, user_id, title, area, topic, statement, motivation, status, paused_at, pause_start, paused_until, cancellation_reason, archived_at, created_at'
+      )
+      .eq('user_id', userId)
+      .neq('status', 'archived')
+      .order('created_at', { ascending: false });
+    rawObjectives = (fallbackObjRes.data || []) as Objective[];
+  }
+
+  const localSkillsMap = readLocalObjectiveSkillsMap(userId);
+  const objectives = rawObjectives.map(obj => {
+    const dbSkills = normalizeObjectiveSkills(obj.skills_to_learn);
+    if (dbSkills.length > 0) {
+      writeLocalObjectiveSkills(userId, obj.id, dbSkills);
+      return { ...obj, skills_to_learn: dbSkills };
+    }
+    return { ...obj, skills_to_learn: localSkillsMap[obj.id] || [] };
+  });
+
   const activities = (actRes.data || []) as Activity[];
   const resources = (resRes.data || []) as WeeklyResource[];
   const objMap = new Map(objectives.map(o => [o.id, o]));
@@ -444,9 +514,14 @@ export async function createObjectiveAndChallenge(
   });
 
   if (!rpcErr && bundleData?.challenge) {
+    const createdObj = bundleData.objective as Objective;
+    const initialSkills = normalizeObjectiveSkills(params.draft.skills_to_learn);
+    if (initialSkills.length > 0 && createdObj?.id) {
+      await updateObjectiveSkills(createdObj.id, userId, initialSkills);
+    }
     return {
       ...(bundleData.challenge as Omit<Challenge, 'activities' | 'resources'>),
-      objective: bundleData.objective as Objective,
+      objective: { ...createdObj, skills_to_learn: initialSkills },
       activities: (bundleData.activities || []) as Activity[],
       resources: (bundleData.resources || []) as WeeklyResource[],
     };
@@ -510,6 +585,37 @@ export async function completeChallengeInDb(
 
   const gamification = await adjustUserXp(userId, 200);
   return { ok: true, completedAt, gamification };
+}
+
+/**
+ * Persists the skills_to_learn list for an Objective.
+ * Falls back cleanly to localStorage if migration 011 hasn't been applied yet in Supabase.
+ */
+export async function updateObjectiveSkills(
+  objectiveId: string,
+  userId: string,
+  skills: ObjectiveSkill[]
+): Promise<boolean> {
+  const normalized = normalizeObjectiveSkills(skills);
+  writeLocalObjectiveSkills(userId, objectiveId, normalized);
+
+  const db = conquoDb();
+  const { error } = await db
+    .from('objectives')
+    .update({ skills_to_learn: normalized, updated_at: new Date().toISOString() })
+    .eq('id', objectiveId);
+
+  if (error) {
+    if (isMissingSkillsColumnError(error)) {
+      console.warn(
+        '[Conquo Data] Columna objectives.skills_to_learn no encontrada; usando cache local hasta ejecutar sql/011_conquo_obj_objective_skills.sql.'
+      );
+      return true;
+    }
+    return false;
+  }
+
+  return true;
 }
 
 /**

@@ -154,6 +154,13 @@ export interface ConquoUser {
   preferences?: UserPreferences;
 }
 
+export interface ObjectiveSkill {
+  id: string;
+  name: string;
+  why?: string | null;
+  learned: boolean;
+}
+
 export interface Objective {
   id: string;
   user_id: string;
@@ -162,6 +169,7 @@ export interface Objective {
   topic: string;
   statement: string;
   motivation: string | null;
+  skills_to_learn?: ObjectiveSkill[];
   status: 'active' | 'paused' | 'completed' | 'archived';
   paused_at?: string | null;
   pause_start?: string | null;
@@ -213,6 +221,7 @@ export interface ObjectiveDraftSession {
       title: string;
       content: string;
     }[];
+    skills_to_learn?: ObjectiveSkill[];
   } | null;
   savedAt: string;
 }
@@ -876,4 +885,48 @@ export function computeChallengeWeeklyStats(params: {
   const earnedXp = habitCompleted * 50 + taskCompleted * 25;
 
   return { completedUnits, targetUnits, pct, earnedXp };
+}
+
+/** Creates a normalized ObjectiveSkill item with a stable unique id */
+export function createObjectiveSkill(name: string, why?: string | null): ObjectiveSkill {
+  const id =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `skill_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const cleanWhy = typeof why === 'string' ? why.trim().slice(0, 140) : '';
+  return {
+    id,
+    name: name.trim().slice(0, 60),
+    why: cleanWhy || null,
+    learned: false,
+  };
+}
+
+/** Sanitizes, deduplicates (case-insensitive) and caps objective skills (max 12) */
+export function normalizeObjectiveSkills(raw: unknown): ObjectiveSkill[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: ObjectiveSkill[] = [];
+
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const rawName = typeof rec.name === 'string' ? rec.name.trim() : '';
+    if (!rawName) continue;
+    const key = rawName.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    const rawId = typeof rec.id === 'string' && rec.id.trim() ? rec.id.trim() : '';
+    const rawWhy = typeof rec.why === 'string' ? rec.why.trim().slice(0, 140) : '';
+    result.push({
+      id: rawId || createObjectiveSkill(rawName).id,
+      name: rawName.slice(0, 60),
+      why: rawWhy || null,
+      learned: Boolean(rec.learned),
+    });
+    if (result.length >= 12) break;
+  }
+
+  return result;
 }

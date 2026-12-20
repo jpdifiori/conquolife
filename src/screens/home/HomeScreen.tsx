@@ -40,6 +40,7 @@ import {
   updateChallengeFields,
   updateDiaryNoteFields,
   updateObjectiveFields,
+  updateObjectiveSkills,
   updateTaskFields,
 } from '../../services/conquo-data';
 import {
@@ -60,6 +61,7 @@ import {
   type Objective,
   type ObjectiveDraftSession,
   type ObjectiveEditPatch,
+  type ObjectiveSkill,
   type PausePeriodPayload,
   type TaskCreatorLaunchConfig,
   type TaskPriority,
@@ -455,6 +457,33 @@ export function HomeScreen({
       );
     },
     []
+  );
+
+  const handleUpdateObjectiveSkills = useCallback(
+    async (obj: Objective, nextSkills: ObjectiveSkill[]) => {
+      const updatedObj: Objective = {
+        ...obj,
+        skills_to_learn: nextSkills,
+      };
+      setObjectives(prev => {
+        const exists = prev.some(o => o.id === obj.id);
+        return exists ? prev.map(o => (o.id === obj.id ? updatedObj : o)) : [updatedObj, ...prev];
+      });
+      setChallenges(prev =>
+        prev.map(c =>
+          c.objective_id === obj.id
+            ? {
+                ...c,
+                objective: updatedObj,
+              }
+            : c
+        )
+      );
+      if (userId) {
+        await updateObjectiveSkills(obj.id, userId, nextSkills);
+      }
+    },
+    [userId]
   );
 
   const handleToggleObjectiveStatus = useCallback(
@@ -1323,6 +1352,7 @@ export function HomeScreen({
 
           {activeTab === 'desafios' && (
             <DesafiosTab
+              firstName={firstName}
               objectives={objectives}
               challenges={challenges}
               activityLogs={activityLogs}
@@ -1353,6 +1383,7 @@ export function HomeScreen({
               onDeleteTask={t => void handleDeleteTask(t)}
               onOpenCreateCategory={handleOpenCreateCategory}
               onUpdateObjective={handleUpdateObjective}
+              onUpdateObjectiveSkills={handleUpdateObjectiveSkills}
               onToggleObjectiveStatus={handleToggleObjectiveStatus}
               onDeleteObjective={handleDeleteObjective}
               onUpdateChallenge={handleUpdateChallenge}

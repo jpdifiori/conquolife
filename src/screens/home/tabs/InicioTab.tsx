@@ -9,6 +9,7 @@ import {
   PausePeriodSheet,
 } from '../../../components/ConquoEntityActions';
 import { TaskCardItem, TaskQuickAddBar } from '../../../components/TaskCardItem';
+import { ObjectiveSkillsPreviewPills } from '../../../components/ObjectiveSkillsCard';
 import { useHorizontalCarousel } from '../../../lib/motion';
 import { startSpanishSpeechDictation, type SpeechSessionHandle } from '../../../lib/speech';
 import {
@@ -1154,6 +1155,7 @@ export function InicioTab({
                       {obj.statement && (
                         <p className="fig-objective-card__statement">{obj.statement}</p>
                       )}
+                      <ObjectiveSkillsPreviewPills skills={obj.skills_to_learn} />
                     </div>
                   </div>
 
