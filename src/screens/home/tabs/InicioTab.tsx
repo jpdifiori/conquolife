@@ -909,6 +909,73 @@ export function InicioTab({
     </section>
   );
 
+  // 3. Dual-Tone Diary + Instant Flash Note Card (Figma 2198:176642 exact match)
+  const diaryFlashCardSection = (
+    <section className="fig-home-diary-flash-card" id="inicio-diary-flash-card">
+      <button
+        type="button"
+        className="fig-home-diary-flash__top"
+        onClick={() =>
+          onOpenLatestNote ? onOpenLatestNote(resumeNote?.id) : onOpenDiary?.()
+        }
+      >
+        <div className="fig-home-diary-flash__meta">
+          <h3 className="fig-home-diary-flash__title">Retomá tu última nota</h3>
+          <span className="fig-home-diary-flash__date">
+            {resumeNote ? resumeDateLabel : `Sin notas previas · ${resumeDateLabel}`}
+          </span>
+        </div>
+
+        <span className="fig-home-diary-flash__open-btn" aria-hidden="true">
+          <Icon name="arrow-forward" size={18} />
+        </span>
+      </button>
+
+      <div className="fig-home-diary-flash__bottom">
+        <h4 className="fig-home-diary-flash__subtitle">Ingresá una nota instantánea</h4>
+
+        <form className="fig-home-flash-form" onSubmit={handleFlashSubmit}>
+          <button
+            type="button"
+            className={`fig-home-flash-mic ${dictatingFlash ? 'fig-home-flash-mic--active' : ''}`}
+            onClick={handleToggleFlashMic}
+            aria-label={dictatingFlash ? 'Detener dictado' : 'Dictar nota instantánea'}
+          >
+            <Icon name="mic" size={18} />
+          </button>
+
+          <label htmlFor="input-home-flash-note" className="sr-only">
+            Nota Flash
+          </label>
+          <input
+            id="input-home-flash-note"
+            type="text"
+            className="fig-home-flash-input"
+            placeholder={dictatingFlash ? 'Escuchando...' : 'Nota Flash ...'}
+            value={flashText}
+            disabled={savingFlash}
+            onChange={e => setFlashText(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              }
+            }}
+          />
+
+          <button
+            type="submit"
+            id="btn-home-flash-send"
+            className="fig-home-flash-send"
+            disabled={!flashText.trim() || savingFlash}
+            aria-label="Guardar nota instantánea"
+          >
+            <Icon name="send" size={18} />
+          </button>
+        </form>
+      </div>
+    </section>
+  );
+
   // FIRST-TIME EMPTY STATE (Figma home-inicio.png + Tus tareas + selected day diary notes if any)
   if (challenges.length === 0 && visibleObjectives.length === 0) {
     const hasAreaTasks = tasks.some(t => Boolean(t.area) && t.status !== 'paused');
@@ -919,6 +986,7 @@ export function InicioTab({
         <div className="inicio-empty-top-stack">
           {tasksSection}
           {hasAreaTasks && ringsCardSection}
+          {diaryFlashCardSection}
         </div>
 
         {notesForSelectedDay.length > 0 && (
@@ -1112,69 +1180,7 @@ export function InicioTab({
       )}
 
       {/* 3. Dual-Tone Diary + Instant Flash Note Card (Figma 2198:176642 exact match) */}
-      <section className="fig-home-diary-flash-card" id="inicio-diary-flash-card">
-        <button
-          type="button"
-          className="fig-home-diary-flash__top"
-          onClick={() =>
-            onOpenLatestNote ? onOpenLatestNote(resumeNote?.id) : onOpenDiary?.()
-          }
-        >
-          <div className="fig-home-diary-flash__meta">
-            <h3 className="fig-home-diary-flash__title">Retomá tu última nota</h3>
-            <span className="fig-home-diary-flash__date">
-              {resumeNote ? resumeDateLabel : `Sin notas previas · ${resumeDateLabel}`}
-            </span>
-          </div>
-
-          <span className="fig-home-diary-flash__open-btn" aria-hidden="true">
-            <Icon name="arrow-forward" size={18} />
-          </span>
-        </button>
-
-        <div className="fig-home-diary-flash__bottom">
-          <h4 className="fig-home-diary-flash__subtitle">Ingresá una nota instantánea</h4>
-
-          <form className="fig-home-flash-form" onSubmit={handleFlashSubmit}>
-            <button
-              type="button"
-              className={`fig-home-flash-mic ${dictatingFlash ? 'fig-home-flash-mic--active' : ''}`}
-              onClick={handleToggleFlashMic}
-              aria-label={dictatingFlash ? 'Detener dictado' : 'Dictar nota instantánea'}
-            >
-              <Icon name="mic" size={18} />
-            </button>
-
-            <label htmlFor="input-home-flash-note" className="sr-only">
-              Nota Flash
-            </label>
-            <input
-              id="input-home-flash-note"
-              type="text"
-              className="fig-home-flash-input"
-              placeholder={dictatingFlash ? 'Escuchando...' : 'Nota Flash ...'}
-              value={flashText}
-              disabled={savingFlash}
-              onChange={e => setFlashText(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter') {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                }
-              }}
-            />
-
-            <button
-              type="submit"
-              id="btn-home-flash-send"
-              className="fig-home-flash-send"
-              disabled={!flashText.trim() || savingFlash}
-              aria-label="Guardar nota instantánea"
-            >
-              <Icon name="send" size={18} />
-            </button>
-          </form>
-        </div>
-      </section>
+      {diaryFlashCardSection}
 
       {/* 4. Creá un nuevo objetivo empezando por un área + Interactive Mouse/Touch Carousel */}
       <AreaCategoryCarousel

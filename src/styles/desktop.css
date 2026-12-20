@@ -1227,6 +1227,17 @@
   content: ' ';
 }
 
+.app-container[data-layout="desktop"] .diario-tab__cta-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  max-width: 780px;
+}
+
+.app-container[data-layout="desktop"] .diario-tab__cta-row .diario-tab__card {
+  max-width: none;
+}
+
 .app-container[data-layout="desktop"] .diario-tab__card {
   max-width: 480px;
 }

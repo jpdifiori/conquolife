@@ -57,6 +57,11 @@
   max-width: 720px;
 }
 
+.inicio-empty-top-stack > .fig-home-diary-flash-card {
+  margin: 0;
+  width: 100%;
+}
+
 .area-card__desktop-top,
 .area-card__desktop-tag,
 .area-card__cta-label,
@@ -361,6 +366,15 @@
   font-size: 22px;
 }
 
+.diario-tab__cta-row {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  z-index: 2;
+}
+
 .diario-tab__card {
   width: 100%;
   background: var(--white);
@@ -395,6 +409,19 @@
 
 .diario-tab__card-icon svg {
   color: #1A1A1A;
+}
+
+.diario-tab__card--flash {
+  background: #F4FEE1;
+  border: 1px solid #DCFA9B;
+}
+
+.diario-tab__card-icon--flash {
+  background: #1A1A1A;
+}
+
+.diario-tab__card-icon--flash svg {
+  color: #D1FF74;
 }
 
 .diario-tab__card-content {
@@ -3977,8 +4004,13 @@
   font-size: 17px;
   color: #1A1A1A;
   outline: none;
+  transition: border-color 0.16s ease;
   user-select: text;
   -webkit-user-select: text;
+}
+
+.fig-editor-title-input:focus {
+  border-bottom-color: #B98DFF;
 }
 
 .fig-editor-textarea {

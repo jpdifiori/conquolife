@@ -164,6 +164,7 @@ export function DiarioTab({
   const wizardBackdropRef = useRef<HTMLDivElement>(null);
   const detailBackdropRef = useRef<HTMLDivElement>(null);
   const filterBackdropRef = useRef<HTMLDivElement>(null);
+  const bodyTextareaRef = useRef<HTMLTextAreaElement>(null);
 
   const closeWizardSheet = useCallback(() => {
     void animateElementClose(wizardBackdropRef.current, () => setWizardStep(null));
@@ -312,6 +313,8 @@ export function DiarioTab({
     setSelectedTags([]);
     setNoteTitle('');
     setNoteBody('');
+    setCustomTagInput('');
+    setShowTagInput(false);
     setWizardDir('forward');
     setWizardStep('editor');
   };
@@ -404,23 +407,45 @@ export function DiarioTab({
         )}
       </div>
 
-      <button
-        type="button"
-        className={`diario-tab__card ${wizardStep ? 'diario-tab__card--active' : ''}`}
-        id="btn-crear-nota"
-        onClick={openNoteWizard}
-      >
-        <div className="diario-tab__card-icon">
-          <Icon name="pen-diary" size={20} />
-        </div>
-        <div className="diario-tab__card-content">
-          <span className="diario-tab__card-title">Crear una nueva nota</span>
-          <span className="diario-tab__card-date">{selectedDateFormatted}</span>
-        </div>
-        <span className="diario-tab__card-arrow">
-          <Icon name="arrow-right" size={20} />
-        </span>
-      </button>
+      <div className="diario-tab__cta-row">
+        <button
+          type="button"
+          className={`diario-tab__card ${wizardStep && !isFlashMode ? 'diario-tab__card--active' : ''}`}
+          id="btn-crear-nota"
+          onClick={openNoteWizard}
+        >
+          <div className="diario-tab__card-icon">
+            <Icon name="pen-diary" size={20} />
+          </div>
+          <div className="diario-tab__card-content">
+            <span className="diario-tab__card-title">Crear una nueva nota</span>
+            <span className="diario-tab__card-date">{selectedDateFormatted}</span>
+          </div>
+          <span className="diario-tab__card-arrow">
+            <Icon name="arrow-right" size={20} />
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`diario-tab__card diario-tab__card--flash ${
+            wizardStep && isFlashMode ? 'diario-tab__card--active' : ''
+          }`}
+          id="btn-crear-nota-rapida"
+          onClick={openFlashQuick}
+        >
+          <div className="diario-tab__card-icon diario-tab__card-icon--flash">
+            <Icon name="flash-book" size={20} />
+          </div>
+          <div className="diario-tab__card-content">
+            <span className="diario-tab__card-title">Nota rápida</span>
+            <span className="diario-tab__card-date">Escribí directo sin elegir categoría</span>
+          </div>
+          <span className="diario-tab__card-arrow">
+            <Icon name="arrow-right" size={20} />
+          </span>
+        </button>
+      </div>
 
       {/* Date Context Bar linking WeekCalendar selection <-> Diary Notes */}
       {notes.length > 0 && (
@@ -821,16 +846,24 @@ export function DiarioTab({
                   placeholder="Comienza con un título"
                   value={noteTitle}
                   onChange={e => setNoteTitle(e.target.value)}
+                  enterKeyHint="next"
+                  onKeyDown={e => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      bodyTextareaRef.current?.focus();
+                    }
+                  }}
+                  autoFocus
                   id="input-diary-title"
                 />
 
                 <textarea
+                  ref={bodyTextareaRef}
                   className="fig-editor-textarea"
                   placeholder="Escribe aquí"
                   value={noteBody}
                   onChange={e => setNoteBody(e.target.value)}
                   rows={5}
-                  autoFocus
                   id="input-flash-note"
                 />
 
@@ -876,7 +909,7 @@ export function DiarioTab({
                     <button
                       type="button"
                       className="fig-tool-circle fig-tool-circle--text"
-                      onClick={() => document.getElementById('input-flash-note')?.focus()}
+                      onClick={() => bodyTextareaRef.current?.focus()}
                       aria-label="Formato de texto"
                     >
                       Aa
