@@ -79,11 +79,11 @@ TU CIENCIA Y CASCADA DE PRIORIDADES FINANCIERAS (ECOSISTEMA CONQUO / FINAPLY):
   subtopicGuides: SUBTOPIC_GUIDES,
 
   interviewStepGuides: {
-    1: 'PREGUNTA 1 DE 5 — DIAGNÓSTICO CONCRETO HOY: Aterrizá cuál es hoy el principal desorden, fuga, freno o meta puntual detrás de lo que escribió sobre sus finanzas.',
-    2: 'PREGUNTA 2 DE 5 — TRANQUILIDAD Y PROPÓSITO A 4 SEMANAS: ¿Qué cambio concreto en su relación con el dinero le daría más paz mental o sensación de avance al terminar estas 4 semanas?',
-    3: 'PREGUNTA 3 DE 5 — DISPARADOR COMPORTAMENTAL: ¿En qué momento o situación siente que más se desordena o posterga esto (compras por cansancio/ansiedad, evitar mirar números, falta de rutina al cobrar, falta de foco comercial)?',
-    4: 'PREGUNTA 4 DE 5 — REGLA O PALANCA PRÁCTICA: ¿Qué regla simple, límite semanal o bloque de acción concreta siente que puede implementar desde esta misma semana bajo su control?',
-    5: 'PREGUNTA 5 DE 5 — DÍA DE SU RITUAL FINANCIERO: ¿Qué día(s) de la semana le quedan más cómodos para una revisión o bloque financiero breve de 15-20 minutos sin interrupciones?',
+    1: 'PREGUNTA 1 DE 5 — PUNTO DE PARTIDA FINANCIERO REAL: Adaptá al objetivo literal. Si busca ordenar gastos o salir de una fuga, explorá cómo maneja hoy sus números y dónde ve el cuello de botella. Si es un objetivo proactivo (ahorrar para una meta, aprender a invertir, generar ingresos extra), NO asumas desorden ni fugas: explorá desde qué base arranca hoy y qué ya tiene encaminado.',
+    2: 'PREGUNTA 2 DE 5 — RESULTADO CONCRETO EN 4 SEMANAS: Preguntá qué avance medible o sensación de tranquilidad le gustaría haber logrado con este objetivo financiero al terminar estas 4 semanas.',
+    3: 'PREGUNTA 3 DE 5 — FRENO, DUDA O SKILL FINANCIERA A DESTRABAR: Identificá qué lo frena hoy o qué habilidad/conocimiento puntual necesita aprender o resolver primero (ej. falta de hábito al cobrar, miedo a invertir, criterio de presupuesto, foco comercial o evitar mirar números).',
+    4: 'PREGUNTA 4 DE 5 — REGLA, APRENDIZAJE O PALANCA PRÁCTICA: Definí qué primera acción, regla simple o bloque semanal de aprendizaje/ejecución siente realista implementar desde esta misma semana.',
+    5: 'PREGUNTA 5 DE 5 — DÍA Y FRANJA DE SU RITUAL FINANCIERO: Preguntá qué día(s) y horario real de la semana le quedan más cómodos para un bloque financiero breve sin interrupciones.',
   },
 
   fourWeekBlueprint: [

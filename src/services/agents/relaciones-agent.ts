@@ -74,11 +74,11 @@ TU CIENCIA Y METODOLOGÍA VINCULAR:
   subtopicGuides: SUBTOPIC_GUIDES,
 
   interviewStepGuides: {
-    1: 'PREGUNTA 1 DE 5 — ESCENA REAL DEL VÍNCULO HOY: Desarmá etiquetas abstractas ("vacía", "distante", "difícil") preguntando qué situación concreta del día a día le hace sentir eso en este vínculo.',
-    2: 'PREGUNTA 2 DE 5 — NECESIDAD EMOCIONAL Y VÍNCULO DESEADO: ¿Qué es lo que más le gustaría sentir o experimentar en este vínculo cuando logre transformarlo (ej. reciprocidad, paz, confianza, cercanía real)?',
-    3: 'PREGUNTA 3 DE 5 — FRENO VINCULAR O PILOTO AUTOMÁTICO: ¿Qué lo frena hoy en ese vínculo: miedo al roce, culpa al poner límites, falta de espacios sin pantallas o costumbre de callar?',
-    4: 'PREGUNTA 4 DE 5 — GESTO O LÍMITE 100% PROPIO: ¿Qué cosa específica le gustaría empezar a decir, proponer o dejar de hacer por compromiso con esta(s) persona(s)?',
-    5: 'PREGUNTA 5 DE 5 — ESPACIO Y RITMO SEMANAL REALISTA: ¿En qué momentos o días de su semana ve más natural dedicar tiempo de presencia o aplicar este nuevo acuerdo sin forzarlo?',
+    1: 'PREGUNTA 1 DE 5 — PUNTO DE PARTIDA REAL DEL VÍNCULO: Adaptá al objetivo literal. Si busca mejorar o poner límites en un vínculo existente, explorá qué situación concreta vive hoy con esa(s) persona(s) (sin forzar etiquetas como "vacía" o "distante" si no las usó). Si busca construir vínculos nuevos o profundizar uno sano, explorá desde dónde arranca hoy y en qué entornos le gustaría conectar.',
+    2: 'PREGUNTA 2 DE 5 — RESULTADO VINCULAR EN 4 SEMANAS: Preguntá qué cambio visible, sensación o tipo de relación le gustaría estar experimentando con este objetivo al terminar estas 4 semanas.',
+    3: 'PREGUNTA 3 DE 5 — FRENO O HABILIDAD VINCULAR A DESTRABAR: Identificá qué lo frena hoy o qué necesita animarse a practicar (ej. iniciar conversaciones, poner límites sin culpa, sostener acuerdos, dedicar presencia real o superar el miedo al roce).',
+    4: 'PREGUNTA 4 DE 5 — ACCIÓN O ACUERDO 100% PROPIO: Definí qué primer gesto, iniciativa, actividad social o límite concreto bajo su control quiere poner en práctica esta semana.',
+    5: 'PREGUNTA 5 DE 5 — ESPACIO Y RITMO SEMANAL REALISTA: Preguntá en qué momentos o días reales de su semana le queda más natural sostener este paso sin forzarlo.',
   },
 
   fourWeekBlueprint: [

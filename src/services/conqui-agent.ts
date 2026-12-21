@@ -56,6 +56,16 @@ export const OBJECTIVE_AGENTS: Record<BuiltinAreaSlug, AreaObjectiveAgent> = {
   finanzas: finanzasAgent,
 };
 
+const INTERVIEW_PERSONALIZATION_RULES = `REGLAS DE PERSONALIZACIÓN REAL (OBLIGATORIAS EN PREGUNTAS 1 A 5 Y EN CHIPS):
+- Anclá cada pregunta y los 3 "quickSuggestions" directamente en el objetivo literal que escribió el usuario (no hables en abstracto del área si el usuario nombró una actividad, habilidad o meta puntual).
+- Adaptá el enfoque de forma implícita según el tipo de objetivo (sin mostrar etiquetas técnicas):
+  • Si quiere aprender una habilidad o proyecto práctico (ej. andar en moto, idioma, instrumento, programar): explorá nivel actual, si ya cuenta con equipo/escuela/recursos, qué habilidad o temor clave necesita destrabar y qué formato de práctica le sirve.
+  • Si quiere iniciar una actividad, hobby o taller externo (ej. taller de arte, deporte, curso): explorá si ya eligió lugar/modalidad/disciplina, qué le falta resolver para inscribirse o arrancar, qué podría frenarlo y cuánto tiempo real puede comprometer.
+  • Si busca un hábito cotidiano de salud, calma o foco (ej. dormir mejor, bajar estrés, leer a diario): explorá su rutina/disparador actual, el cambio buscado, la fricción cotidiana y la versión mínima sostenible.
+  • Si es proactivo/constructivo en Relaciones o Finanzas (ej. hacer nuevos amigos, aprender a invertir, generar un ingreso extra): NO asumas conflicto, vacío, culpa ni desorden financiero; enfocá en punto de partida, estrategia y próximo paso concreto.
+- PROHIBIDO repetir frases plantilla como "desgaste o ruido mental", "al cerrar la notebook", "amistad vacía" o "fugas/desorden" salvo que el usuario las haya mencionado o encajen literalmente con su meta.
+- Memoria progresiva (turnos 2 a 5): retomá detalles de las respuestas previas, nunca repreguntes algo que ya contó o quedó implícito, y si aparece una habilidad por aprender o duda técnica, registrála para orientar el plan y las skills a aprender.`;
+
 /**
  * Construye dinámicamente un agente especialista de Conqui para cualquier categoría
  * personalizada creada por el usuario (+ Nueva Categoría).
@@ -80,11 +90,11 @@ function buildCustomAreaAgent(area: AreaSlug, customLabel?: string): AreaObjecti
 Ayudás al usuario a aterrizar objetivos claros, motivadores y 100% bajo su control consciente dentro de "${label}", diseñando hábitos semanales realistas y libres de fricción.`,
     subtopicGuides: { default: defaultGuide },
     interviewStepGuides: {
-      1: `Explorá qué cambio concreto quiere ver o sentir en ${label} en las próximas 4 semanas.`,
-      2: `Identificá su punto de partida actual en ${label} y qué ya viene haciendo.`,
-      3: `Detectá el principal obstáculo o freno cotidiano que suele postergar su avance en ${label}.`,
-      4: `Definí en qué días y momentos reales de su semana tiene mejor energía para accionar.`,
-      5: `Elegí la primera micro-acción mínima con la que sabe que va a cumplir sí o sí esta semana.`,
+      1: `Explorá el punto de partida real del usuario con ESTE objetivo concreto en ${label} (nivel actual, qué ya tiene encaminado o qué necesita elegir/resolver primero).`,
+      2: `Definí qué avance visible o resultado concreto le gustaría haber logrado con este objetivo en ${label} en las próximas 4 semanas.`,
+      3: `Detectá el principal freno, duda o habilidad clave que hoy necesita destrabar para avanzar en la práctica.`,
+      4: `Definí qué formato y primer paso realista (clase, bloques de práctica o micro-hábito) siente que sí puede sostener incluso en una semana cargada.`,
+      5: `Definí en qué días y horarios reales de su semana tiene mejor espacio para proteger este objetivo.`,
     },
     fourWeekBlueprint: [
       `Semana 1 · Arranque liviano: instalar el espacio y el primer hábito mínimo en ${label}.`,
@@ -288,12 +298,14 @@ ${params.parentObjective ? `Nuevo enfoque de desafío que quiere sumar ${params.
 
 ${parentCtx ? `${parentCtx}\n\n` : ''}${portfolio.schedulingDirective}
 
+${INTERVIEW_PERSONALIZATION_RULES}
+
 TAREA — APERTURA DE ENTREVISTA DEL AGENTE DE ${areaLabel.toUpperCase()} (PREGUNTA 1 DE ${TOTAL_INTERVIEW_QUESTIONS}):
-1. En "greeting": Saludá a ${params.firstName} ("Hola ${params.firstName}! 👋✨"), validá con criterio experto un detalle puntual de lo que escribió sobre ${params.topic.toLowerCase()} (demostrando comprensión real) y contale que vas a hacerle ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave para diseñar su desafío a medida ("Van ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇"). Usá saltos de línea limpios.
+1. En "greeting": Saludá a ${params.firstName} ("Hola ${params.firstName}! 👋✨"), validá con criterio experto un detalle puntual de lo que escribió sobre "${params.rawObjective.trim()}" (demostrando comprensión real) y contale que vas a hacerle ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave para diseñar su desafío a medida ("Van ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇"). Usá saltos de línea limpios.
 2. En "question": Formulá ÚNICAMENTE la Pregunta 1 (sin emoji numérico adelante, la interfaz ya lo agrega) siguiendo esta directriz de tu especialidad:
    ${agent.interviewStepGuides[1]}
-   Máximo 22 palabras, cercana y concreta.
-3. En "quickSuggestions": 3 respuestas breves en primera persona (máx 9 palabras c/u) pensadas específicamente para esa pregunta.
+   Debe referirse explícitamente a lo que escribió ${params.firstName}. Máximo 26 palabras, cercana y concreta.
+3. En "quickSuggestions": 3 respuestas breves en primera persona (máx 9 palabras c/u) que mencionen la situación real de "${params.rawObjective.trim()}".
 4. En "coachTip": 1 oración breve desde tu rol de ${agent.specialistTitle} explicando qué destraba esta pregunta.`,
           },
         ],
@@ -322,11 +334,18 @@ TAREA — APERTURA DE ENTREVISTA DEL AGENTE DE ${areaLabel.toUpperCase()} (PREGU
     };
   }
 
+  const cleanGoal = params.rawObjective.trim();
+  const goalSnippet = cleanGoal.length > 52 ? `${cleanGoal.slice(0, 49)}...` : cleanGoal;
+
   return {
-    greeting: `Hola ${params.firstName}! 👋✨\n\n¡Qué buen foco elegiste trabajar en ${params.topic.toLowerCase()}! 🚀\n\nDesde mi mirada en ${areaLabel.toLowerCase()}, quiero profundizar en algunos detalles para armar un desafío realmente a tu medida.\n\nVan ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇`,
-    question: `¿Qué situación concreta de tu día a día te hizo sentir que hoy querés transformar esto en ${params.topic.toLowerCase()}?`,
-    quickSuggestions: subGuide.starterExamples.map(s => s.slice(0, 44)),
-    coachTip: `Aterrizar una escena real nos permite diseñar hábitos concretos en ${areaLabel.toLowerCase()}.`,
+    greeting: `Hola ${params.firstName}! 👋✨\n\n¡Qué buen objetivo te propusiste: "${goalSnippet}"! 🚀\n\nDesde mi mirada en ${areaLabel.toLowerCase()}, quiero entender bien tu punto de partida para armar un desafío realmente a tu medida.\n\nVan ${TOTAL_INTERVIEW_QUESTIONS} preguntas clave: 👇`,
+    question: `Pensando en "${goalSnippet}", ¿cómo es hoy tu punto de partida y qué sentís que ya tenés resuelto o te falta definir para arrancar?`,
+    quickSuggestions: [
+      'Arranco de cero y necesito ordenarme',
+      'Ya investigué un poco pero no empecé',
+      'Ya di un primer paso y quiero constancia',
+    ],
+    coachTip: `Entender tu punto de partida real nos permite diseñar pasos concretos y sin fricción.`,
     agentBadge: agent.specialistTitle,
   };
 }
@@ -375,6 +394,8 @@ Agente especialista activo: ${agent.specialistTitle}
 Área: ${areaLabel} — Subtema: ${params.topic} (${subGuide.focus})
 Enfoque del usuario: "${params.rawObjective.trim()}"
 ${parentCtx ? `${parentCtx}\n` : ''}${portfolio.schedulingDirective}
+
+${INTERVIEW_PERSONALIZATION_RULES}
 
 HISTORIAL PREVIO DE LA ENTREVISTA:
 ${transcript || '(Sin turnos previos)'}
@@ -691,7 +712,7 @@ REGLAS ESTRICTAS DE SALIDA:
    - "days_of_week": Array de enteros (0=Dom, 1=Lun, 2=Mar, 3=Mié, 4=Jue, 5=Vie, 6=Sáb) respetando sus días preferidos o los días más livianos (${portfolio.leastLoadedDays.join(', ')}).
    - "target_per_week": Cantidad de días en "days_of_week".
 6. "resources": Exactamente 4 guías semanales siguiendo la Arquitectura de Progresión de 4 Semanas de ${areaLabel} adaptada al caso puntual de ${params.firstName}.
-7. "skills_to_learn": 2 o 3 skills/habilidades concretas que ${params.firstName} necesita aprender o entrenar para lograr este objetivo ("name" corto máx 45 caracteres + "why" de 1 oración práctica máx 115 caracteres).`,
+7. "skills_to_learn": 2 o 3 skills/habilidades concretas que ${params.firstName} necesita aprender o entrenar para lograr este objetivo ("name" corto máx 45 caracteres + "why" de 1 oración práctica máx 115 caracteres), incorporando cualquier habilidad, duda técnica o aprendizaje que haya surgido en las 5 respuestas de la entrevista.`,
           },
         ],
       },
